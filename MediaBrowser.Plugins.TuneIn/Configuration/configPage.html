@@ -889,6 +889,13 @@
         .tuneInFieldHeading > .tuneInHelp {
             flex: none;
         }
+        .tuneInObservationRow {
+            flex-wrap: wrap;
+            gap: .35em;
+        }
+        .tuneInObservationRow > .emby-checkbox-label {
+            max-inline-size: 100%;
+        }
         .tuneInAdvancedSettings .inputContainer {
             display: flex;
             align-items: center;
@@ -1361,6 +1368,16 @@
                         </details>
                         <details>
                             <summary>Playback &amp; diagnostics</summary>
+                        <div class="tuneInFieldHeading tuneInObservationRow"><label class="emby-checkbox-label">
+                            <input type="checkbox" is="emby-checkbox" class="verifyStoredLibraryAfterImport" aria-describedby="tuneInStoredLibraryVerificationHint" disabled />
+                            <span>Observe stored library after import</span>
+                        </label>
+                        <label for="tuneInStoredLibraryObservationSeconds">Wait (seconds)</label>
+                        <input id="tuneInStoredLibraryObservationSeconds" class="storedLibraryObservationSeconds" type="number" min="5" max="600" step="1" aria-describedby="tuneInStoredLibraryVerificationHint" required disabled />
+                        <details class="tuneInHelp"><summary aria-label="Help: stored library observation">?</summary>
+                            <p class="fieldDescription" id="tuneInStoredLibraryVerificationHint">Off by default. After a verified import, check stored folder membership for the configured wait (5–600 seconds, default 90); Emby must honor cancellation for this limit. Missing or ambiguous results remain unconfirmed because Emby may update its library later. This does not repair or change the library.</p>
+                        </details>
+                        </div>
                         <div class="tuneInFieldHeading"><label class="emby-checkbox-label">
                             <input type="checkbox" is="emby-checkbox" class="enableCatalogIdentityDiagnostics" aria-describedby="tuneInIdentityDiagnosticsHint" disabled />
                             <span>Enable catalog identity diagnostics</span>

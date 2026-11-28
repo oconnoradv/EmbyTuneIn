@@ -68,6 +68,7 @@ namespace MediaBrowser.Plugins.TuneIn
             string probe = null, renamed = null;
             try
             {
+                var resolved = Path.GetFullPath(root);
                 try
                 {
                     Directory.CreateDirectory(root);
@@ -91,9 +92,15 @@ namespace MediaBrowser.Plugins.TuneIn
                     if (probe != null) File.Delete(probe);
                     if (renamed != null) File.Delete(renamed);
                 }
-                return new TuneInArtworkStorageStatus { Writable = true, Message = "Artwork storage is writable." };
+                return new TuneInArtworkStorageStatus
+                {
+                    Writable = true,
+                    Message = "Artwork storage is writable. Configured folder: '" + root
+                        + "'. Resolved folder: '" + resolved + "'."
+                };
             }
-            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException
+                || error is ArgumentException || error is NotSupportedException)
             {
                 return Failure("Artwork storage check failed for '" + root + "': " + error.Message);
             }

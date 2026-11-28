@@ -203,7 +203,7 @@ namespace MediaBrowser.Plugins.TuneIn
             CategoryStationIds(folderId, token)?.Count;
 
         internal TuneInCategorySnapshot ReadCategorySnapshot(ConfigurationSnapshot snapshot, string category, CancellationToken token,
-            TuneInCategorySnapshot previous = null)
+            TuneInCategorySnapshot previous = null, bool requireExactInventory = false)
         {
             if (library == null) return null;
             directory.CheckCurrent(snapshot, token);
@@ -220,12 +220,23 @@ namespace MediaBrowser.Plugins.TuneIn
                 && (previous != null || category != "presets" && (category != "local" || snapshot.LocalSource != "coordinates")
                     || item.ExternalId == rootId)).ToArray();
             if (roots.Length == 0) return null;
+            if (requireExactInventory && (roots.Length != 1 || !(roots[0] is Folder)
+                || roots[0].ParentId != channels[0].InternalId || roots[0].ExternalId != rootId))
+                throw new InvalidOperationException("The stored TuneIn category root is ambiguous.");
             var items = library.GetItemList(new InternalItemsQuery
             { ParentIds = roots.Select(item => item.InternalId).ToArray(), Recursive = true, Limit = TuneInStagedImport.MaxItems + 1 }, token);
             if (items.Length > TuneInStagedImport.MaxItems)
                 throw new InvalidOperationException("Existing TuneIn category exceeds its inventory limit.");
             // Recursive queries over several roots can repeat items reachable through more than one root.
             var rootIds = new HashSet<long>(roots.Select(item => item.InternalId));
+            if (requireExactInventory && items.Any(item => rootIds.Contains(item.InternalId) &&
+                (item.ParentId != roots[0].ParentId || item.ExternalId != roots[0].ExternalId
+                    || item.GetType() != roots[0].GetType())))
+                throw new InvalidOperationException("The stored TuneIn category root has conflicting identities.");
+            if (requireExactInventory && items.GroupBy(item => item.InternalId).Any(group =>
+                group.Any(item => item.ParentId != group.First().ParentId
+                    || item.ExternalId != group.First().ExternalId || item.GetType() != group.First().GetType())))
+                throw new InvalidOperationException("The stored TuneIn inventory contains ambiguous internal identities.");
             items = items.Where(item => !rootIds.Contains(item.InternalId))
                 .GroupBy(item => item.InternalId).Select(group => group.First()).ToArray();
             var inventory = roots.Concat(items).ToDictionary(item => item.InternalId);
@@ -248,6 +259,8 @@ namespace MediaBrowser.Plugins.TuneIn
                 .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
             var folders = new Dictionary<string, TuneInFolderSnapshot>(StringComparer.Ordinal)
             { [rootId] = new TuneInFolderSnapshot { Id = rootId } };
+            var folderItemIds = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
+            { [rootId] = new HashSet<string>(StringComparer.Ordinal) };
             var children = items.ToLookup(item => item.ParentId);
             var pending = new Queue<(long InternalId, string FolderId)>(roots.Select(item => (item.InternalId, rootId)));
             var seen = new HashSet<long>(roots.Select(item => item.InternalId));
@@ -262,13 +275,20 @@ namespace MediaBrowser.Plugins.TuneIn
                     if (TuneInDirectory.GeneratedCategory(snapshot, item.ExternalId) != category)
                         throw new InvalidOperationException("Existing TuneIn category contains unverified entries; preservation cannot safely proceed.");
                     var id = directory.RebindOwned(snapshot, item.ExternalId);
-                    if (id == null) continue;
+                    if (id == null)
+                    {
+                        if (requireExactInventory) throw new InvalidOperationException("The stored TuneIn item is outside the current scope.");
+                        continue;
+                    }
                     var isFolder = item is Folder;
                     if (!isFolder && (!(item is MediaBrowser.Controller.Entities.Audio.Audio)
                         || !TuneInDirectory.GeneratedStation(snapshot, item.ExternalId)))
                         throw new InvalidOperationException("Existing TuneIn category contains an unsupported item type.");
                     var listing = folders[parent.FolderId];
-                    if (!listing.Items.Any(saved => saved.Id == id))
+                    var added = folderItemIds[parent.FolderId].Add(id);
+                    if (requireExactInventory && !added)
+                        throw new InvalidOperationException("The stored TuneIn folder contains ambiguous item identities.");
+                    if (added)
                     {
                         metadata.TryGetValue(directory.MembershipKey(snapshot, id), out var savedMetadata);
                         listing.Items.Add(new TuneInItemSnapshot
@@ -280,9 +300,15 @@ namespace MediaBrowser.Plugins.TuneIn
                     }
                     if (isFolder)
                     {
+                        if (requireExactInventory && folders.ContainsKey(id))
+                            throw new InvalidOperationException("The stored TuneIn folder identity is ambiguous.");
                         if (folders.Count == TuneInStagedImport.MaxFolders && !folders.ContainsKey(id))
                             throw new InvalidOperationException("Existing TuneIn category exceeds its folder limit.");
-                        if (!folders.ContainsKey(id)) folders[id] = new TuneInFolderSnapshot { Id = id };
+                        if (!folders.ContainsKey(id))
+                        {
+                            folders[id] = new TuneInFolderSnapshot { Id = id };
+                            folderItemIds[id] = new HashSet<string>(StringComparer.Ordinal);
+                        }
                         pending.Enqueue((item.InternalId, id));
                     }
                 }

@@ -56,8 +56,8 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.traversalDepthLimit': new Element('input'), '.podcastEpisodeOrder': new Element('select'),
         '.progressiveFirstEntries': new Element('input'), '.progressiveMinimumNewEntries': new Element('input'),
         '.progressiveMinimumGrowthPercent': new Element('input'), '.progressiveMinimumIntervalSeconds': new Element('input'),
-        '.progressiveMaximumPasses': new Element('input') };
-    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.allowPartialCatalogImport', '.enableCatalogIdentityDiagnostics', '.allowDirectHlsPlayback', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
+        '.progressiveMaximumPasses': new Element('input'), '.storedLibraryObservationSeconds': new Element('input') };
+    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.allowPartialCatalogImport', '.enableCatalogIdentityDiagnostics', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
         '.loginFields', '.globalFields', '.advancedFields', '.configurationFields', '.button-submit', '.status', '.refreshStatus', '.refreshAnnouncement', '.refreshError',
         '.catalogRefreshPrompt', '.settingsChangeNotice', '.stationDeletionNotice', '.playbackSecurityWarning', '.channelScheduleDialog', '.channelScheduleText',
         '.discoveryRiskDialog', '.discoveryRiskAccepted', '.discoveryRiskConfirm', '.discoveryRiskCancel', '.discoveryRiskUpgradeNotice', '.discoveryRiskPartialRequirement',
@@ -1296,6 +1296,46 @@ test('identity diagnostics load, save and lock with the advanced catalog setting
     assert.equal(app.writes[1].config.EnableCatalogIdentityDiagnostics, true);
     await settle();
     assert.equal(diagnostics.disabled, true);
+});
+
+test('stored-library observation is opt-in and follows the settings lock', async () => {
+    const app = harness();
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    await visit;
+    const control = app.elements['.verifyStoredLibraryAfterImport'];
+    const wait = app.elements['.storedLibraryObservationSeconds'];
+    assert.equal(control.checked, false);
+    assert.equal(control.disabled, false);
+    assert.equal(wait.disabled, true);
+    assert.equal(Number(wait.value), 90);
+    control.checked = true;
+    control.handlers.change();
+    assert.equal(wait.disabled, false);
+    wait.value = '4';
+    app.formHandlers.submit({ preventDefault() {} });
+    assert.equal(app.writes.length, 0);
+    assert.match(app.elements['.status'].textContent, /whole number from 5 to 600/);
+    wait.value = '600';
+    app.formHandlers.submit({ preventDefault() {} });
+    assert.equal(app.writes[0].config.VerifyStoredLibraryAfterImport, true);
+    assert.equal(app.writes[0].config.StoredLibraryObservationSeconds, 600);
+    await settle();
+    assert.equal(control.disabled, true);
+    app.instance.onPause();
+    const reopened = app.instance.onResume();
+    app.reads[1].resolve({ VerifyStoredLibraryAfterImport: true, StoredLibraryObservationSeconds: 125 });
+    await reopened;
+    assert.equal(control.checked, true);
+    assert.equal(Number(wait.value), 125);
+    assert.equal(wait.disabled, true);
+    app.elements['.settingsLocked'].checked = false;
+    await app.elements['.settingsLocked'].handlers.change();
+    assert.equal(wait.disabled, false);
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /class="verifyStoredLibraryAfterImport" aria-describedby="tuneInStoredLibraryVerificationHint" disabled/);
+    assert.match(html, /id="tuneInStoredLibraryObservationSeconds"[^>]*min="5" max="600"/);
+    assert.match(html, /id="tuneInStoredLibraryVerificationHint"[^>]*>Off by default/);
 });
 
 test('direct HLS playback is off by default and loads, saves and locks with advanced settings', async () => {
@@ -2991,6 +3031,45 @@ test('library refresh follows full-refresh order and marks only the current runn
     await poll({ State: 'Completed', Busy: false, Category: 'music', Categories: categories });
     assert.equal(music.row.attributes['data-refreshing'], 'false');
     assert.equal(music.indicator.hidden, true);
+    app.instance.onPause();
+});
+
+test('stored-library observation describes uncertain results without claiming a mismatch', async () => {
+    for (const [result, description] of [
+        ['matched', /membership observed/i],
+        ['unconfirmed', /unconfirmed because Emby may still be updating/i],
+        ['unavailable', /unavailable or ambiguous; unconfirmed/i]
+    ]) {
+        const app = harness(true);
+        const visit = app.instance.onResume();
+        app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+        app.reads[0].resolve({});
+        app.refresh[0].resolve({ State: 'Completed', Busy: false, Categories: [
+            { Category: 'talk', Name: 'Talk', State: 'Imported', StoredLibraryVerification: result }
+        ] });
+        await visit;
+        await settle();
+        assert.match(app.instance.refreshCategoryRows.get('talk').caption.textContent, description);
+        assert.match(app.elements['.refreshAnnouncement'].textContent, description);
+        app.instance.onPause();
+    }
+});
+
+test('unscoped interrupted imports mark all categories and explain blocked schedules', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'Error', Busy: false, DirtyCategory: 'talk',
+        DirtyImportWasScoped: false, ScheduleWaitingForRecovery: true, HasCompleteBaseline: true,
+        Categories: [{ Category: 'talk', Name: 'Talk', State: 'Imported' },
+            { Category: 'sports', Name: 'Sports', State: 'Imported' }] });
+    await visit;
+    await settle();
+    assert.match(app.instance.refreshCategoryRows.get('talk').caption.textContent, /reconciliation needed/);
+    assert.match(app.instance.refreshCategoryRows.get('sports').caption.textContent, /reconciliation needed/);
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /channel-wide import/i);
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /scheduled refreshes are waiting/i);
     app.instance.onPause();
 });
 

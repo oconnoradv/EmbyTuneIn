@@ -63,6 +63,8 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             {
                 var result = TuneInArtworkStorage.Check(root);
                 Assert.True(result.Writable);
+                Assert.Contains(root, result.Message);
+                Assert.Contains("Resolved folder", result.Message);
                 Assert.Empty(Directory.GetFileSystemEntries(root));
             }
             finally { if (Directory.Exists(root)) Directory.Delete(root); }
@@ -77,6 +79,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             {
                 var result = TuneInArtworkStorage.Check(Path.Combine(blocker, "artwork"));
                 Assert.False(result.Writable);
+                Assert.Contains(blocker, result.Message);
                 Assert.Contains("Emby service account", result.Message);
                 Assert.Contains("writable", result.Message);
             }

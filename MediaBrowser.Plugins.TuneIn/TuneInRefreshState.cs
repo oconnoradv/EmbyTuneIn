@@ -41,6 +41,18 @@ namespace MediaBrowser.Plugins.TuneIn
         public List<TuneInDiscoveryImportPacing> DiscoveryImports { get; set; } = new List<TuneInDiscoveryImportPacing>();
     }
 
+    public sealed class TuneInScheduleSlot
+    {
+        public string Category { get; set; }
+        public int IntervalHours { get; set; }
+        public DateTime DueUtc { get; set; }
+    }
+
+    public sealed class TuneInScheduleState
+    {
+        public List<TuneInScheduleSlot> Slots { get; set; } = new List<TuneInScheduleSlot>();
+    }
+
     public sealed class TuneInDiscoveryImportPacing
     {
         public string Category { get; set; }
@@ -116,10 +128,35 @@ namespace MediaBrowser.Plugins.TuneIn
         private static readonly XmlSerializer Serializer = new XmlSerializer(typeof(TuneInRefreshCheckpoint));
         private static readonly XmlSerializer DiscoverySerializer = new XmlSerializer(typeof(TuneInDiscoveryCheckpoint));
         private static readonly XmlSerializer RecoverySerializer = new XmlSerializer(typeof(TuneInRefreshRecovery));
+        private static readonly XmlSerializer ScheduleSerializer = new XmlSerializer(typeof(TuneInScheduleState));
         private string DiscoveryPath => string.IsNullOrEmpty(path) ? null : path + ".discovery";
         private string RecoveryPath => string.IsNullOrEmpty(path) ? null : path + ".recovery";
+        private string SchedulePath => string.IsNullOrEmpty(path) ? null : path + ".schedule";
 
         internal TuneInRefreshStore(string path) { this.path = path; }
+
+        internal TuneInScheduleState ReadSchedules()
+        {
+            var state = ReadState<TuneInScheduleState>(SchedulePath, ScheduleSerializer, 16384);
+            if (state == null) return null;
+            if (state.Slots == null || state.Slots.Count > ConfigurationSnapshot.CategoryKeys.Length
+                || state.Slots.Any(slot => slot == null || slot.DueUtc.Kind != DateTimeKind.Utc
+                    || !ConfigurationSnapshot.ValidSchedule(new Configuration.CategoryRefreshSchedule
+                        { Category = slot.Category, IntervalHours = slot.IntervalHours }))
+                || state.Slots.Select(slot => slot.Category).Distinct(StringComparer.Ordinal).Count() != state.Slots.Count)
+                throw new InvalidDataException("Invalid TuneIn schedule state.");
+            return state;
+        }
+
+        internal void WriteSchedules(TuneInScheduleState state)
+        {
+            if (state.Slots.Count == 0)
+            {
+                if (SchedulePath != null) File.Delete(SchedulePath);
+                return;
+            }
+            WriteState(SchedulePath, ScheduleSerializer, state, 16384);
+        }
 
         internal TuneInRefreshCheckpoint Read()
         {

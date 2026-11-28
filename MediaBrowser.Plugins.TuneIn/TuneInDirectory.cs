@@ -294,6 +294,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 throw new ArgumentException("TuneIn maximum rate-limit wait must be between 5 and 60 minutes.");
             if (value.MaximumConsecutiveRateLimitRetries < 0 || value.MaximumConsecutiveRateLimitRetries > 10)
                 throw new ArgumentException("TuneIn consecutive HTTP 429 retries must be between 0 and 10.");
+            ValidateStoredLibraryObservation(value);
             if (value.PodcastEpisodeOrder != null && !new[] { "Latest", "Oldest", "Provider" }.Contains(value.PodcastEpisodeOrder))
                 throw new ArgumentException("Invalid podcast episode order.");
             ValidateProgressiveSettings(value);
@@ -353,6 +354,13 @@ namespace MediaBrowser.Plugins.TuneIn
                 || value.ProgressiveMinimumIntervalSeconds < 1 || value.ProgressiveMinimumIntervalSeconds > 3600
                 || value.ProgressiveMaximumPasses < 1 || value.ProgressiveMaximumPasses > 100)
                 throw new ArgumentException("Invalid TuneIn during-discovery import pacing settings.");
+        }
+
+        internal static void ValidateStoredLibraryObservation(PluginConfiguration value)
+        {
+            if (value.VerifyStoredLibraryAfterImport &&
+                (value.StoredLibraryObservationSeconds < 5 || value.StoredLibraryObservationSeconds > 600))
+                throw new ArgumentException("TuneIn stored-library observation wait must be between 5 and 600 seconds.");
         }
     }
 

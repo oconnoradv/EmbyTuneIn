@@ -55,6 +55,8 @@ namespace MediaBrowser.Plugins.TuneIn
         public DateTime? StartedUtc { get; set; }
         public DateTime? FinishedUtc { get; set; }
         public string DirtyCategory { get; set; }
+        public bool DirtyImportWasScoped { get; set; }
+        public bool ScheduleWaitingForRecovery { get; set; }
         public string RecoveryCategory { get; set; }
         public string RecoveryId { get; set; }
         public bool RecoveryChoiceRequired { get; set; }
@@ -125,6 +127,7 @@ namespace MediaBrowser.Plugins.TuneIn
         public string State { get; set; }
         public string LimitReason { get; set; }
         public TuneInStationCounts StationCounts { get; set; }
+        public string StoredLibraryVerification { get; set; }
     }
 
     public sealed class TuneInRefreshFailureLog
@@ -177,13 +180,18 @@ namespace MediaBrowser.Plugins.TuneIn
         private TuneInRefreshRecovery activeRecovery;
         private readonly Dictionary<string, (int IntervalHours, DateTime DueUtc)> scheduled =
             new Dictionary<string, (int, DateTime)>(StringComparer.Ordinal);
+        private bool schedulesLoaded;
+        private bool schedulePersistencePending;
+        private bool scheduleWaitingForRecovery;
         private readonly Dictionary<string, string> categoryStates = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<string, TuneInStationCounts> categoryCounts = new Dictionary<string, TuneInStationCounts>(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> storedLibraryVerification = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> categoryLimitReasons = new Dictionary<string, string>(StringComparer.Ordinal);
         private string categoryStateKey;
         private bool hasCompleteBaseline;
         private bool hasSuccessfulCategoryRefresh;
         private string dirtyCategory;
+        private bool dirtyImportWasScoped;
         private CommittedCatalogue committed = new CommittedCatalogue(null,
             new Dictionary<string, ChannelItemResult>(StringComparer.Ordinal));
         private CancellationTokenSource cancellation;
@@ -206,6 +214,8 @@ namespace MediaBrowser.Plugins.TuneIn
         private bool maintenanceActive;
         private readonly Action lockSettings;
         private readonly Func<bool> backupBusy;
+        private readonly TimeSpan? inventoryWait;
+        private readonly TimeSpan inventoryPoll;
 
         private sealed class PendingImport
         {
@@ -241,7 +251,8 @@ namespace MediaBrowser.Plugins.TuneIn
             Func<TuneInChannel, string, CancellationToken, int?> countStations = null,
             TuneInLibraryCleanup libraryCleanup = null, bool allowScopedImport = false,
             Func<TuneInChannel, string, CancellationToken, HashSet<string>> stationIds = null,
-            Action lockSettings = null, Func<bool> backupBusy = null)
+            Action lockSettings = null, Func<bool> backupBusy = null,
+            TimeSpan? inventoryWait = null, TimeSpan? inventoryPoll = null)
         {
             this.directory = directory ?? throw new ArgumentNullException(nameof(directory));
             this.store = store ?? throw new ArgumentNullException(nameof(store));
@@ -256,6 +267,8 @@ namespace MediaBrowser.Plugins.TuneIn
             this.allowScopedImport = allowScopedImport;
             this.lockSettings = lockSettings;
             this.backupBusy = backupBusy ?? (() => false);
+            this.inventoryWait = inventoryWait;
+            this.inventoryPoll = inventoryPoll ?? TimeSpan.FromSeconds(5);
             this.countStations = countStations ?? ((channel, folder, token) => channel.CountCategoryStations(folder, token));
             this.stationIds = stationIds ?? (countStations == null
                 ? (Func<TuneInChannel, string, CancellationToken, HashSet<string>>)((channel, folder, token) => channel.CategoryStationIds(folder, token))
@@ -292,6 +305,8 @@ namespace MediaBrowser.Plugins.TuneIn
                     copy.Phase += copy.ImportTimeouts == 1
                         ? " (1 import timeout)" : $" ({copy.ImportTimeouts} import timeouts)";
                 copy.DirtyCategory = dirtyCategory;
+                copy.DirtyImportWasScoped = dirtyImportWasScoped;
+                copy.ScheduleWaitingForRecovery = scheduleWaitingForRecovery;
                 copy.RecoveryCategory = copy.Busy ? null : (snapshot.Enabled(dirtyCategory) ? dirtyCategory : null) ??
                     (copy.State == "Error" && snapshot.Enabled(activeRequest ?? copy.Category) ? activeRequest ?? copy.Category : null);
                 copy.RecoveryId = copy.RecoveryCategory == null ? null : recoveryId;
@@ -319,7 +334,8 @@ namespace MediaBrowser.Plugins.TuneIn
                         categoryStates.TryGetValue(category, out var state) ? state : "No recorded refresh",
                     LimitReason = categoryStates.TryGetValue(category, out var limitedState) && limitedState.StartsWith("Limited", StringComparison.Ordinal)
                         && categoryLimitReasons.TryGetValue(category, out var reason) ? reason : null,
-                    StationCounts = categoryCounts.TryGetValue(category, out var counts) ? CountsForStatus(counts) : null
+                    StationCounts = categoryCounts.TryGetValue(category, out var counts) ? CountsForStatus(category, counts) : null,
+                    StoredLibraryVerification = storedLibraryVerification.TryGetValue(category, out var verification) ? verification : null
                 }).ToArray();
                 Volatile.Write(ref lastStatus, copy);
                 return copy.Copy();
@@ -464,6 +480,8 @@ namespace MediaBrowser.Plugins.TuneIn
 
         private void Prepare(ConfigurationSnapshot snapshot, string category, TuneInRefreshRecovery recovery = null)
         {
+            scheduleWaitingForRecovery = false;
+            storedLibraryVerification.Clear();
             activeRecovery = recovery ?? new TuneInRefreshRecovery { ConfigurationKey = snapshot.Key, RequestedCategory = category };
             store.WriteRecovery(activeRecovery);
             cancellation?.Dispose();
@@ -859,32 +877,156 @@ namespace MediaBrowser.Plugins.TuneIn
                 var snapshot = directory.Snapshot();
                 statusConfiguration = snapshot;
                 var now = clock();
+                if (!schedulesLoaded)
+                {
+                    try
+                    {
+                        var saved = store.ReadSchedules();
+                        if (saved != null)
+                            foreach (var slot in saved.Slots)
+                                scheduled[slot.Category] = (slot.IntervalHours, slot.DueUtc);
+                    }
+                    catch (Exception error) when (error is IOException || error is UnauthorizedAccessException
+                        || error is InvalidOperationException)
+                    {
+                        logger?.Warn("TuneIn schedule state could not be read; schedules will be replanned ({0}).",
+                            error.GetType().Name);
+                    }
+                    schedulesLoaded = true;
+                }
                 var enabled = (snapshot.Value.RefreshSchedules ?? new List<Configuration.CategoryRefreshSchedule>())
                     .Where(schedule => ConfigurationSnapshot.ValidSchedule(schedule) && snapshot.Enabled(schedule.Category))
                     .ToArray();
                 var active = new HashSet<string>(enabled.Select(schedule => schedule.Category), StringComparer.Ordinal);
+                var changed = false;
                 foreach (var category in scheduled.Keys.Where(key => !active.Contains(key)).ToArray())
+                {
                     scheduled.Remove(category);
+                    changed = true;
+                }
                 foreach (var schedule in enabled)
                     if (!scheduled.TryGetValue(schedule.Category, out var slot) || slot.IntervalHours != schedule.IntervalHours)
+                    {
                         scheduled[schedule.Category] = (schedule.IntervalHours, now.AddHours(schedule.IntervalHours));
+                        changed = true;
+                    }
 
+                if (changed || schedulePersistencePending) SaveSchedules();
+                scheduleWaitingForRecovery = false;
                 if (work != null && !work.IsCompleted || !scheduled.Values.Any(slot => slot.DueUtc <= now)) return;
                 LoadCategoryStates(snapshot);
+                var recovery = store.ReadRecovery();
+                if ((dirtyCategory != null || recovery != null) && !hasCompleteBaseline)
+                {
+                    scheduleWaitingForRecovery = true;
+                    return;
+                }
                 if (!hasCompleteBaseline)
                 {
                     foreach (var category in scheduled.Keys.ToArray())
                         if (scheduled[category].DueUtc <= now)
                             scheduled[category] = (scheduled[category].IntervalHours, now.AddHours(scheduled[category].IntervalHours));
+                    SaveSchedules();
                     return;
                 }
                 var due = scheduled.Where(entry => entry.Value.DueUtc <= now &&
-                        (dirtyCategory == null || dirtyCategory == entry.Key))
+                        (dirtyCategory == null || dirtyCategory == entry.Key) &&
+                        (recovery == null || recovery.ConfigurationKey == snapshot.Key
+                            && recovery.RequestedCategory == entry.Key && recovery.Retries < InterruptionRetryLimit))
                     .OrderBy(entry => entry.Value.DueUtc).ThenBy(entry => entry.Key, StringComparer.Ordinal).FirstOrDefault();
-                if (due.Key == null) return;
+                if (due.Key == null)
+                {
+                    scheduleWaitingForRecovery = dirtyCategory != null || recovery != null;
+                    return;
+                }
                 pendingImport = null;
                 Begin(snapshot, due.Key, ResumeRecovery(snapshot, due.Key));
                 scheduled[due.Key] = (due.Value.IntervalHours, now.AddHours(due.Value.IntervalHours));
+                SaveSchedules();
+            }
+        }
+
+        private async Task ObserveStoredLibrary(ConfigurationSnapshot snapshot, TuneInChannel channel,
+            TuneInCategorySnapshot[] expected, CancellationToken token)
+        {
+            var pending = expected.ToDictionary(item => item.Category, StringComparer.Ordinal);
+            lock (gate)
+                foreach (var category in pending.Keys) storedLibraryVerification[category] = "unavailable";
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                deadline.CancelAfter(inventoryWait ?? TimeSpan.FromSeconds(snapshot.Value.StoredLibraryObservationSeconds));
+                Update(() => status.Phase = "Observing stored library");
+                try
+                {
+                    while (pending.Count != 0)
+                    {
+                        foreach (var category in pending.Keys.ToArray())
+                        {
+                            deadline.Token.ThrowIfCancellationRequested();
+                            TuneInCategorySnapshot actual = null;
+                            try
+                            {
+                                actual = channel.ReadCategorySnapshot(snapshot, category, deadline.Token,
+                                    pending[category], requireExactInventory: true);
+                            }
+                            catch (Exception error) when (error is InvalidOperationException || error is IOException
+                                || error is UnauthorizedAccessException || error is ArgumentException)
+                            {
+                                logger?.Warn("TuneIn stored-library observation for {0} is unavailable or ambiguous ({1}).",
+                                    category, error.GetType().Name);
+                            }
+                            deadline.Token.ThrowIfCancellationRequested();
+                            var result = actual == null ? "unavailable"
+                                : SameFolderMembership(pending[category], actual) ? "matched" : "unconfirmed";
+                            lock (gate) storedLibraryVerification[category] = result;
+                            if (result == "matched") pending.Remove(category);
+                        }
+                        if (pending.Count != 0) await Task.Delay(inventoryPoll, deadline.Token).ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException) when (deadline.IsCancellationRequested && !token.IsCancellationRequested)
+                {
+                    // A missing or delayed observation is not evidence that Emby committed a mismatch.
+                }
+            }
+        }
+
+        internal static bool SameFolderMembership(TuneInCategorySnapshot expected, TuneInCategorySnapshot actual)
+        {
+            if (expected.RootId != actual.RootId || expected.Folders.Count != actual.Folders.Count) return false;
+            var folders = actual.Folders.ToDictionary(folder => folder.Id, StringComparer.Ordinal);
+            foreach (var folder in expected.Folders)
+            {
+                if (!folders.TryGetValue(folder.Id, out var observed) || folder.Items.Count != observed.Items.Count)
+                    return false;
+                var entries = new HashSet<(string Type, string Id)>(folder.Items.Select(item => (item.Type, item.Id)));
+                if (entries.Count != folder.Items.Count ||
+                    !entries.SetEquals(observed.Items.Select(item => (item.Type, item.Id)))) return false;
+            }
+            return true;
+        }
+
+        private void SaveSchedules()
+        {
+            try
+            {
+                store.WriteSchedules(new TuneInScheduleState
+                {
+                    Slots = scheduled.Select(entry => new TuneInScheduleSlot
+                    {
+                        Category = entry.Key,
+                        IntervalHours = entry.Value.IntervalHours,
+                        DueUtc = entry.Value.DueUtc
+                    }).ToList()
+                });
+                schedulePersistencePending = false;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException
+                || error is InvalidOperationException)
+            {
+                schedulePersistencePending = true;
+                logger?.Warn("TuneIn schedule state could not be saved ({0}); schedules may be replanned after restart.",
+                    error.GetType().Name);
             }
         }
 
@@ -913,6 +1055,7 @@ namespace MediaBrowser.Plugins.TuneIn
             hasCompleteBaseline = false;
             hasSuccessfulCategoryRefresh = false;
             dirtyCategory = null;
+            dirtyImportWasScoped = false;
             categoryStateKey = snapshot.Key;
             try
             {
@@ -921,6 +1064,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 hasCompleteBaseline = HasCompleteBaseline(checkpoint);
                 hasSuccessfulCategoryRefresh = checkpoint.SuccessfulCategories.Any(snapshot.Enabled);
                 dirtyCategory = checkpoint.DirtyCategory;
+                dirtyImportWasScoped = checkpoint.DirtyImportWasScoped;
                 foreach (var category in checkpoint.Categories)
                 {
                     categoryStates[category.Category] = category.DiscoveryPartial ? "Partial (applied)"
@@ -946,10 +1090,10 @@ namespace MediaBrowser.Plugins.TuneIn
             checkpoint != null && (checkpoint.CompleteBaseline
                 ?? (checkpoint.ChannelImportVersion == ChannelImportVersion && checkpoint.Categories.Count > 0));
 
-        private TuneInStationCounts CountsForStatus(TuneInStationCounts counts)
+        private TuneInStationCounts CountsForStatus(string category, TuneInStationCounts counts)
         {
             var copy = counts.Copy();
-            if (dirtyCategory != null)
+            if (dirtyCategory != null && (!dirtyImportWasScoped || category == dirtyCategory))
             {
                 copy.EmbyCountError = "Import needs reconciliation";
                 copy.NotInLatestDiscovery = null;
@@ -1139,6 +1283,7 @@ namespace MediaBrowser.Plugins.TuneIn
                         throw new InvalidOperationException(status.Phase);
                     }
                     ConfigurationSnapshot.ValidateProgressiveSettings(snapshot.Value);
+                    ConfigurationSnapshot.ValidateStoredLibraryObservation(snapshot.Value);
                     discoveryDeadline = timeoutOverride ?? TimeSpan.FromHours(snapshot.Value.DiscoveryDeadlineHours);
                     checkpointMaxAge = TimeSpan.FromHours(Math.Max(48, snapshot.Value.DiscoveryDeadlineHours + 24));
                     if (!snapshot.Ready) throw new InvalidOperationException("TuneIn settings are not complete.");
@@ -1164,6 +1309,7 @@ namespace MediaBrowser.Plugins.TuneIn
                         lock (gate)
                         {
                             dirtyCategory = checkpoint.DirtyCategory;
+                            dirtyImportWasScoped = checkpoint.DirtyImportWasScoped;
                             status.Resumed = checkpoint.DirtyCategory != null;
                             status.ImportMayHavePartiallyApplied = checkpoint.DirtyCategory != null;
                         }
@@ -1562,6 +1708,8 @@ namespace MediaBrowser.Plugins.TuneIn
                         var importedListings = importedCategories.Select(category => listings[category]).ToArray();
                         var appliedCategories = restriction == null ? importedCategories : new[] { progressiveCategory ?? requestedCategory };
                         var appliedRoots = restriction == null ? importedRoots : importedRoots.Where(root => root.Id == restriction);
+                        lock (gate)
+                            foreach (var category in appliedCategories) storedLibraryVerification.Remove(category);
                         currentCategory = progressiveCategory ?? requestedCategory ?? dirtyAtStart ?? categories.First();
                         directory.CheckCurrent(snapshot, linked.Token);
                         timeout.CancelAfter(Timeout.InfiniteTimeSpan);
@@ -1719,6 +1867,9 @@ namespace MediaBrowser.Plugins.TuneIn
                                     : listings[category].DiscoveryLimitReason != null ? "Limited (imported)" : "Imported";
                                 categoryLimitReasons[category] = listings[category].DiscoveryLimitReason;
                             }
+                        if (snapshot.Value.VerifyStoredLibraryAfterImport && !discoveryPreview)
+                            await ObserveStoredLibrary(snapshot, channel, appliedCategories.Select(category => listings[category]).ToArray(),
+                                linked.Token).ConfigureAwait(false);
                     }
 
                     if (didImport)
@@ -1998,6 +2149,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 checkpoint.StartedUtc = started;
                 store.Write(checkpoint);
                 dirtyCategory = checkpoint.DirtyCategory;
+                dirtyImportWasScoped = checkpoint.DirtyImportWasScoped;
                 hasCompleteBaseline = HasCompleteBaseline(checkpoint);
                 status.ImportMayHavePartiallyApplied = checkpoint.DirtyCategory != null;
                 if (published != null) committed = published;

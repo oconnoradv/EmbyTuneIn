@@ -181,7 +181,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     if (operationTask.IsFaulted)
                     {
                         result.State = "error";
-                        result.Message = operationTask.Exception.GetBaseException().Message;
+                        result.Message = operationTask.Exception.Flatten().InnerExceptions[0].Message;
                     }
                     else if (operationTask.IsCanceled)
                     {
@@ -232,17 +232,27 @@ namespace MediaBrowser.Plugins.TuneIn
                 ensureUploadAllowed();
                 ClearCandidate();
                 lock (statusGate) { operation = null; operationTask = null; }
-                Directory.CreateDirectory(root);
-                staging = Path.Combine(root, ".tunein-upload-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(staging);
-                var archive = Path.Combine(staging, "upload.zip");
-                var content = Path.Combine(staging, "content");
-                Directory.CreateDirectory(content);
+                string archive, content;
+                try
+                {
+                    Directory.CreateDirectory(root);
+                    staging = Path.Combine(root, ".tunein-upload-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(staging);
+                    archive = Path.Combine(staging, "upload.zip");
+                    content = Path.Combine(staging, "content");
+                    Directory.CreateDirectory(content);
+                }
+                catch (IOException error) { throw StorageFailure(error); }
+                catch (UnauthorizedAccessException error) { throw StorageFailure(error); }
                 using (var receiveToken = CancellationTokenSource.CreateLinkedTokenSource(requestToken, timeout.Token))
                 {
                     var token = receiveToken.Token;
                     SetStatus("uploading");
-                    using (var output = new FileStream(archive, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+                    FileStream output;
+                    try { output = new FileStream(archive, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true); }
+                    catch (IOException error) { throw StorageFailure(error); }
+                    catch (UnauthorizedAccessException error) { throw StorageFailure(error); }
+                    using (output)
                     {
                         var buffer = new byte[81920];
                         long total = 0;
@@ -251,7 +261,9 @@ namespace MediaBrowser.Plugins.TuneIn
                         {
                             total += count;
                             if (total > TuneInArtworkArchive.MaxUploadBytes) throw new InvalidDataException("Artwork ZIP exceeds the upload limit.");
-                            await output.WriteAsync(buffer, 0, count, token).ConfigureAwait(false);
+                            try { await output.WriteAsync(buffer, 0, count, token).ConfigureAwait(false); }
+                            catch (IOException error) { throw StorageFailure(error); }
+                            catch (UnauthorizedAccessException error) { throw StorageFailure(error); }
                         }
                     }
                     token.ThrowIfCancellationRequested();
@@ -288,8 +300,14 @@ namespace MediaBrowser.Plugins.TuneIn
             {
                 var token = timeout.Token;
                 SetStatus("validating");
-                var manifest = TuneInArtworkArchive.ValidateAndExtract(archive, content, validateImage, token);
-                File.Delete(archive);
+                TuneInUploadManifest manifest;
+                try
+                {
+                    manifest = TuneInArtworkArchive.ValidateAndExtract(archive, content, validateImage, token);
+                    File.Delete(archive);
+                }
+                catch (IOException error) { throw StorageFailure(error); }
+                catch (UnauthorizedAccessException error) { throw StorageFailure(error); }
                 var staged = new Candidate { Token = Guid.NewGuid().ToString("N"), Staging = staging,
                     Manifest = manifest, ManifestHash = HashFile(Path.Combine(content, "tunein-artwork.json")),
                     Expires = DateTime.UtcNow.AddMinutes(30) };
@@ -329,11 +347,17 @@ namespace MediaBrowser.Plugins.TuneIn
                 var content = Path.Combine(selected.Staging, "content");
                 VerifyStaged(selected, content, requestToken);
                 string[] affected = null;
-                var cleanupPending = activate(() =>
+                bool cleanupPending;
+                try
                 {
-                    affected = Affected(selected);
-                    return TuneInArtworkInstall.Install(root, selected.Manifest.Scope, content);
-                });
+                    cleanupPending = activate(() =>
+                    {
+                        affected = Affected(selected);
+                        return TuneInArtworkInstall.Install(root, selected.Manifest.Scope, content);
+                    });
+                }
+                catch (IOException error) { throw StorageFailure(error); }
+                catch (UnauthorizedAccessException error) { throw StorageFailure(error); }
                 var result = Result(selected);
                 result.Token = null;
                 result.CleanupPending = cleanupPending;
@@ -351,6 +375,10 @@ namespace MediaBrowser.Plugins.TuneIn
             }
             finally { gate.Release(); }
         }
+
+        private IOException StorageFailure(Exception error) => new IOException(
+            "Artwork storage operation failed for configured folder '" + root + "': " + error.Message
+            + " Check the Emby service account's access and whether the filesystem or container mount is writable.", error);
 
         internal async Task Discard(string token, CancellationToken cancellationToken)
         {

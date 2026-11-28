@@ -797,6 +797,27 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Fact]
+        public async Task UnavailableArtworkRootReportsConfiguredPathWithoutFallback()
+        {
+            var blocker = Path.Combine(Path.GetTempPath(), "tunein-blocked-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(blocker, "keep");
+            var root = Path.Combine(blocker, "artwork");
+            try
+            {
+                var coordinator = new TuneInArtworkUploadCoordinator(root, (_, __) => { },
+                    (_, __) => TuneInArtworkScanner.Result.Clean, action => action(), () => { });
+                using var archive = CreateArchive();
+                var error = await Assert.ThrowsAsync<IOException>(() => coordinator.Start(archive, CancellationToken.None));
+                Assert.Contains(root, error.Message);
+                Assert.Contains("service account", error.Message);
+                Assert.NotNull(error.InnerException);
+                Assert.Equal(error.Message, coordinator.Status().Message);
+                Assert.Equal("keep", File.ReadAllText(blocker));
+            }
+            finally { File.Delete(blocker); }
+        }
+
+        [Fact]
         public async Task InterruptedUploadDoesNotStartBackgroundValidation()
         {
             var root = Path.Combine(Path.GetTempPath(), "tunein-interrupted-upload-" + Guid.NewGuid().ToString("N"));
@@ -861,6 +882,54 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 Assert.Null(installed.Token);
                 Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(Path.Combine(previous, "talk.jpg")));
                 Assert.Equal("installed", coordinator.Status().State);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
+        public async Task BackgroundExtractionStorageErrorKeepsConfiguredPathInStatus()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "tunein-extract-storage-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                var coordinator = new TuneInArtworkUploadCoordinator(root,
+                    (_, __) => throw new UnauthorizedAccessException("Cannot read staged image."),
+                    (_, __) => TuneInArtworkScanner.Result.Clean, action => action(), () => { });
+                using var archive = CreateArchive();
+                var started = await coordinator.Start(archive, CancellationToken.None);
+                Assert.True(SpinWait.SpinUntil(() => coordinator.Status(started.Operation).State == "error"
+                    && Directory.GetDirectories(root, ".tunein-upload-*").Length == 0, TimeSpan.FromSeconds(5)));
+                var message = coordinator.Status(started.Operation).Message;
+                Assert.Contains(root, message);
+                Assert.Contains("service account", message);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
+        public async Task InstallationStorageErrorReportsConfiguredRootAndRetainsCandidate()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "tunein-install-storage-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                var previous = Path.Combine(root, "categories");
+                Directory.CreateDirectory(previous);
+                File.WriteAllText(Path.Combine(previous, "talk.jpg"), "old");
+                var coordinator = new TuneInArtworkUploadCoordinator(root, (_, __) => { },
+                    (_, __) => TuneInArtworkScanner.Result.Clean,
+                    action => throw new UnauthorizedAccessException("Cannot write destination."), () => { });
+                using var archive = CreateArchive();
+                var pending = await coordinator.Prepare(archive, CancellationToken.None);
+                var error = await Assert.ThrowsAsync<IOException>(() =>
+                    coordinator.Install(pending.Token, false, CancellationToken.None));
+                Assert.Contains(root, error.Message);
+                Assert.Contains("service account", error.Message);
+                Assert.IsType<UnauthorizedAccessException>(error.InnerException);
+                Assert.Equal(error.Message, coordinator.Status().Message);
+                Assert.Equal("old", File.ReadAllText(Path.Combine(previous, "talk.jpg")));
+                await coordinator.Discard(pending.Token, CancellationToken.None);
             }
             finally { Directory.Delete(root, true); }
         }

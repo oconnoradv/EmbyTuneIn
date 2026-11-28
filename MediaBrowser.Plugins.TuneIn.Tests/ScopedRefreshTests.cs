@@ -167,6 +167,192 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Theory]
+        [InlineData(4, false)]
+        [InlineData(5, true)]
+        [InlineData(600, true)]
+        [InlineData(601, false)]
+        public void StoredLibraryObservationWaitIsBoundedWhenEnabled(int seconds, bool valid)
+        {
+            var config = new PluginConfiguration
+            {
+                VerifyStoredLibraryAfterImport = true, StoredLibraryObservationSeconds = seconds
+            };
+            if (valid) ConfigurationSnapshot.Validate(config);
+            else Assert.Throws<ArgumentException>(() => ConfigurationSnapshot.Validate(config));
+            config.VerifyStoredLibraryAfterImport = false;
+            ConfigurationSnapshot.Validate(config);
+        }
+
+        [Fact]
+        public void StoredLibraryObservationRejectsAmbiguousRoots()
+        {
+            var config = new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true };
+            var directory = new TuneInDirectory(() => config, (_, __) => throw new InvalidOperationException());
+            var snapshot = directory.Snapshot();
+            var library = new Mock<ILibraryManager>();
+            var channel = new TuneInChannel(directory, library: library.Object);
+            var root = channel.GetCategoryRoot(snapshot, "talk");
+            library.Setup(api => api.GetItemList(It.IsAny<InternalItemsQuery>(), It.IsAny<CancellationToken>()))
+                .Returns((InternalItemsQuery query, CancellationToken _) => query.IncludeItemTypes?.Contains(nameof(Channel)) == true
+                    ? new BaseItem[] { new Channel { InternalId = 1, Name = "TuneIn" } }
+                    : new BaseItem[] { new Folder { InternalId = 2, ParentId = 1, ExternalId = root.Id },
+                        new Folder { InternalId = 3, ParentId = 1, ExternalId = root.Id } });
+            Assert.Throws<InvalidOperationException>(() => channel.ReadCategorySnapshot(snapshot, "talk", CancellationToken.None,
+                requireExactInventory: true));
+        }
+
+        [Fact]
+        public void StoredLibraryObservationComparesEachFolderNotGlobalStationIds()
+        {
+            TuneInCategorySnapshot Snapshot() => new TuneInCategorySnapshot
+            {
+                RootId = "root",
+                Folders = new List<TuneInFolderSnapshot>
+                {
+                    new TuneInFolderSnapshot { Id = "root" },
+                    new TuneInFolderSnapshot { Id = "one" },
+                    new TuneInFolderSnapshot { Id = "two" }
+                }
+            };
+            var expected = Snapshot();
+            var actual = Snapshot();
+            expected.Folders[1].Items.Add(new TuneInItemSnapshot { Id = "station", Type = "Media" });
+            actual.Folders[2].Items.Add(new TuneInItemSnapshot { Id = "station", Type = "Media" });
+            Assert.False(TuneInRefresh.SameFolderMembership(expected, actual));
+            actual.Folders[2].Items.Clear();
+            actual.Folders[1].Items.Add(new TuneInItemSnapshot { Id = "station", Type = "Media" });
+            Assert.True(TuneInRefresh.SameFolderMembership(expected, actual));
+        }
+
+        [Theory]
+        [InlineData(false, true, true, null)]
+        [InlineData(true, true, true, "matched")]
+        [InlineData(true, true, false, "unconfirmed")]
+        [InlineData(true, false, false, "unavailable")]
+        public async Task StoredLibraryObservationIsOptionalAndNeverRepairs(bool enabled, bool available, bool matches, string result)
+        {
+            var config = new PluginConfiguration
+            {
+                SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true,
+                VerifyStoredLibraryAfterImport = enabled
+            };
+            var directory = new TuneInDirectory(() => config, (_, __) =>
+                Task.FromResult(XDocument.Parse("<opml><body><outline type='audio' guide_id='s1' text='Radio'/></body></opml>")));
+            var library = new Mock<ILibraryManager>();
+            BaseItem root = null;
+            BaseItem station = null;
+            var inventoryReads = 0;
+            library.Setup(api => api.GetItemList(It.IsAny<InternalItemsQuery>(), It.IsAny<CancellationToken>()))
+                .Returns((InternalItemsQuery query, CancellationToken _) =>
+                {
+                    inventoryReads++;
+                    if (query.IncludeItemTypes?.Contains(nameof(Channel)) == true)
+                        return new BaseItem[] { new Channel { InternalId = 1, Name = "TuneIn" } };
+                    if (!query.Recursive) return root == null ? Array.Empty<BaseItem>() : new[] { root };
+                    return station == null ? Array.Empty<BaseItem>() : new[] { station };
+                });
+            var channel = new TuneInChannel(directory, library: available ? library.Object : null);
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-observe-inventory-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            var imports = 0;
+            try
+            {
+                using var refresh = new TuneInRefresh(directory, store, () => channel,
+                    (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                    async (_, staged, __, token) =>
+                    {
+                        imports++;
+                        if (enabled && matches) await Task.Delay(150, token);
+                        var category = Assert.Single(staged.Read(null, token).Items);
+                        var item = Assert.Single(staged.Read(category.Id, token).Items);
+                        root = new Folder { InternalId = 2, ParentId = 1, ExternalId = category.Id };
+                        if (matches) station = new MediaBrowser.Controller.Entities.Audio.Audio
+                            { InternalId = 3, ParentId = 2, ExternalId = item.Id };
+                        inventoryReads = 0;
+                    }, null, countStations: (_, __, ___) => null,
+                    inventoryWait: TimeSpan.FromMilliseconds(100), inventoryPoll: TimeSpan.FromMilliseconds(10));
+                refresh.Start();
+                await WaitUntilIdle(refresh);
+                Assert.Equal("Completed", refresh.Status().State);
+                Assert.Equal(result, Assert.Single(refresh.Status().Categories).StoredLibraryVerification);
+                Assert.Equal(1, imports);
+                Assert.Null(store.Read().DirtyCategory);
+                if (!enabled) Assert.Equal(0, inventoryReads);
+            }
+            finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
+        }
+
+        [Fact]
+        public async Task CancellingStoredLibraryObservationDoesNotDirtyVerifiedImport()
+        {
+            var config = new PluginConfiguration
+            {
+                SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true,
+                VerifyStoredLibraryAfterImport = true
+            };
+            var directory = new TuneInDirectory(() => config, (_, __) =>
+                Task.FromResult(XDocument.Parse("<opml><body><outline type='audio' guide_id='s1' text='Radio'/></body></opml>")));
+            var channel = new TuneInChannel(directory);
+            var store = new TuneInRefreshStore(Path.Combine(Path.GetTempPath(), $"tunein-observe-cancel-{Guid.NewGuid():N}.xml"));
+            var imports = 0;
+            try
+            {
+                using var refresh = new TuneInRefresh(directory, store, () => channel,
+                    (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                    (_, staged, __, token) =>
+                    {
+                        imports++;
+                        ReadStagedTree(staged, token);
+                        return Task.CompletedTask;
+                    }, null, inventoryWait: TimeSpan.FromSeconds(30), inventoryPoll: TimeSpan.FromSeconds(1));
+                refresh.Start();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                while (refresh.Status().Categories?.Single().StoredLibraryVerification != "unavailable")
+                    await Task.Delay(10, timeout.Token);
+                refresh.Cancel();
+                await WaitUntilIdle(refresh);
+                Assert.Equal("Cancelled", refresh.Status().State);
+                Assert.Null(store.Read().DirtyCategory);
+                Assert.Equal(1, imports);
+            }
+            finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
+        }
+
+        [Fact]
+        public async Task StoredLibraryObservationUsesConfiguredWait()
+        {
+            var config = new PluginConfiguration
+            {
+                SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true,
+                VerifyStoredLibraryAfterImport = true, StoredLibraryObservationSeconds = 5
+            };
+            var directory = new TuneInDirectory(() => config, (_, __) =>
+                Task.FromResult(XDocument.Parse("<opml><body><outline type='audio' guide_id='s1' text='Radio'/></body></opml>")));
+            var channel = new TuneInChannel(directory);
+            var store = new TuneInRefreshStore(Path.Combine(Path.GetTempPath(), $"tunein-observe-wait-{Guid.NewGuid():N}.xml"));
+            var started = new TaskCompletionSource<DateTime>(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                using var refresh = new TuneInRefresh(directory, store, () => channel,
+                    (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                    (_, staged, __, token) =>
+                    {
+                        ReadStagedTree(staged, token);
+                        started.SetResult(DateTime.UtcNow);
+                        return Task.CompletedTask;
+                    }, null, inventoryPoll: TimeSpan.FromMilliseconds(20));
+                refresh.Start();
+                var importFinished = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await WaitUntilIdle(refresh);
+                var elapsed = DateTime.UtcNow - importFinished;
+                Assert.InRange(elapsed.TotalSeconds, 4.5, 14);
+                Assert.Equal("unavailable", Assert.Single(refresh.Status().Categories).StoredLibraryVerification);
+                Assert.Equal("Completed", refresh.Status().State);
+            }
+            finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
+        }
+
+        [Theory]
         [InlineData("local")]
         [InlineData("music")]
         [InlineData("language")]
@@ -4300,6 +4486,45 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task DirtyCountsOnlyNarrowWhenTheImportWasScoped(bool scoped)
+        {
+            var config = new PluginConfiguration
+            {
+                SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true, EnableSports = true
+            };
+            var directory = new TuneInDirectory(() => config, (_, __) => Task.FromResult(
+                XDocument.Parse("<opml><body><outline type='audio' guide_id='s1' text='Radio'/></body></opml>")));
+            var channel = new TuneInChannel(directory);
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-dirty-counts-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            TuneInRefresh Create() => new TuneInRefresh(directory, store, () => channel,
+                (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                (_, staged, __, token) => { ReadStagedTree(staged, token); return Task.CompletedTask; },
+                null, countStations: (_, __, ___) => 1);
+            try
+            {
+                using (var refresh = Create())
+                {
+                    refresh.Start();
+                    await WaitUntilIdle(refresh);
+                    Assert.Equal("Completed", refresh.Status().State);
+                }
+                var checkpoint = store.Read();
+                checkpoint.DirtyCategory = "talk";
+                checkpoint.DirtyImportWasScoped = scoped;
+                store.Write(checkpoint);
+                using var restored = Create();
+                var statuses = restored.Status().Categories.ToDictionary(category => category.Category);
+                Assert.Equal("Import needs reconciliation", statuses["talk"].StationCounts.EmbyCountError);
+                if (scoped) Assert.Null(statuses["sports"].StationCounts.EmbyCountError);
+                else Assert.Equal("Import needs reconciliation", statuses["sports"].StationCounts.EmbyCountError);
+            }
+            finally { File.Delete(path); }
+        }
+
+        [Theory]
         [InlineData(0)]
         [InlineData(7)]
         public async Task LastKnownEmbyCountSurvivesFailedReadsRestartAndReconciliation(int inventory)
@@ -5242,6 +5467,120 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 }
             }
             finally { File.Delete(path); }
+        }
+
+        [Fact]
+        public async Task ScheduledRefreshRunsAfterRestartWhenSavedDueDatePasses()
+        {
+            var now = new DateTime(2026, 11, 18, 8, 0, 0, DateTimeKind.Utc);
+            var config = new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true };
+            config.RefreshSchedules.Add(new CategoryRefreshSchedule { Category = "talk", IntervalHours = 6 });
+            var fetches = 0;
+            var directory = new TuneInDirectory(() => config, (request, token) =>
+            {
+                Interlocked.Increment(ref fetches);
+                return Task.FromResult(XDocument.Parse("<opml><body><outline type='audio' guide_id='s1' text='Radio'/></body></opml>"));
+            });
+            var channel = new TuneInChannel(directory);
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-scheduled-restart-{Guid.NewGuid():N}.xml");
+            TuneInRefresh Create() => new TuneInRefresh(directory, new TuneInRefreshStore(path), () => channel,
+                (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                (_, staged, __, token) => { ReadStagedTree(staged, token); return Task.CompletedTask; },
+                null, clock: () => now, timeoutOverride: TimeSpan.FromSeconds(10));
+            try
+            {
+                using (var first = Create())
+                {
+                    first.Start();
+                    await WaitUntilIdle(first);
+                    Assert.True(first.Status().HasCompleteBaseline);
+                    first.CheckSchedules();
+                }
+                now = now.AddHours(6);
+                using (var restarted = Create())
+                {
+                    restarted.CheckSchedules();
+                    await WaitUntilIdle(restarted);
+                    Assert.Equal("Completed", restarted.Status().State);
+                    Assert.Equal(2, fetches);
+                }
+            }
+            finally
+            {
+                File.Delete(path);
+                File.Delete(path + ".schedule");
+            }
+        }
+
+        [Fact]
+        public async Task DueScheduleWaitsForInterruptedCategoryReconciliationAcrossRestart()
+        {
+            var now = new DateTime(2026, 11, 18, 8, 0, 0, DateTimeKind.Utc);
+            var config = new PluginConfiguration
+            {
+                SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true, EnableSports = true
+            };
+            config.RefreshSchedules.Add(new CategoryRefreshSchedule { Category = "sports", IntervalHours = 6 });
+            var requests = new List<string>();
+            var directory = new TuneInDirectory(() => config, (request, token) =>
+            {
+                lock (requests) requests.Add(request.Parameters["c"]);
+                return Task.FromResult(XDocument.Parse("<opml><body><outline type='audio' guide_id='s1' text='Radio'/></body></opml>"));
+            });
+            var channel = new TuneInChannel(directory);
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-scheduled-reconcile-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            TuneInRefresh Create() => new TuneInRefresh(directory, store, () => channel,
+                (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                (_, staged, restriction, token) =>
+                {
+                    if (restriction == null) ReadStagedTree(staged, token);
+                    else staged.Read(restriction, token);
+                    return Task.CompletedTask;
+                },
+                null, clock: () => now, allowScopedImport: true);
+            try
+            {
+                using (var first = Create())
+                {
+                    first.Start();
+                    await WaitUntilIdle(first);
+                    first.CheckSchedules();
+                }
+                var checkpoint = store.Read();
+                checkpoint.DirtyCategory = "talk";
+                checkpoint.DirtyImportWasScoped = true;
+                store.Write(checkpoint);
+                store.WriteRecovery(new TuneInRefreshRecovery
+                {
+                    ConfigurationKey = directory.Snapshot().Key, RequestedCategory = "talk", Phase = "import"
+                });
+                now = now.AddHours(6);
+                requests.Clear();
+                using (var restarted = Create())
+                {
+                    restarted.CheckSchedules();
+                    Assert.False(restarted.Status().Busy);
+                    Assert.True(restarted.Status().ScheduleWaitingForRecovery);
+                    Assert.Empty(requests);
+                    Assert.Equal("talk", store.ReadRecovery().RequestedCategory);
+                    Assert.Equal(now, Assert.Single(store.ReadSchedules().Slots).DueUtc);
+                    restarted.Start("talk");
+                    await WaitUntilIdle(restarted);
+                    Assert.True(restarted.Status().State == "Completed", restarted.GetFailureLog()?.Text);
+                    Assert.Null(store.Read().DirtyCategory);
+                    restarted.CheckSchedules();
+                    await WaitUntilIdle(restarted);
+                    Assert.Equal(new[] { "talk", "sports" }, requests);
+                }
+            }
+            finally
+            {
+                store.Clear();
+                store.ClearRecovery();
+                store.ClearDiscovery();
+                File.Delete(path + ".schedule");
+            }
         }
 
         [Fact]

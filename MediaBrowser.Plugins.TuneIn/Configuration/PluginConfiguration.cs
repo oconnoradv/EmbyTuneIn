@@ -33,6 +33,8 @@ namespace MediaBrowser.Plugins.TuneIn.Configuration
         public int? MaxStationCount { get; set; } = 500;
         public int TraversalDepthLimit { get; set; } = DefaultTraversalDepthLimit;
         public bool EnableCatalogIdentityDiagnostics { get; set; }
+        public bool VerifyStoredLibraryAfterImport { get; set; }
+        public int StoredLibraryObservationSeconds { get; set; } = 90;
         public string DiagnosticsIssueRepository { get; set; }
         public bool HideRegionalGenres { get; set; } = true;
         public bool AllowPartialCatalogImport { get; set; } = true;

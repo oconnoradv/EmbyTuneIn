@@ -12,8 +12,8 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> [RC5.1](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.8-music-refresh-resilience-rc.5.1)
-> is a prerelease. The exact RC5.1 binary has not been validated against a live
+> [RC5.2](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.8-music-refresh-resilience-rc.5.2)
+> is a prerelease. The exact RC5.2 binary has not been validated against a live
 > Emby server. Back up Emby,
 > including library metadata and TuneIn configuration, before installing.
 > Reload the dashboard without its browser cache after updating.
@@ -82,13 +82,13 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 
 ## Install
 
-Download the [RC5.1 prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.8-music-refresh-resilience-rc.5.1),
+Download the [RC5.2 prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.8-music-refresh-resilience-rc.5.2),
 or build the source revision you intend to install using [Build and test](#build-and-test).
 A locally built Release DLL is written to
 `MediaBrowser.Plugins.TuneIn\bin\Release\netstandard2.0\MediaBrowser.Plugins.TuneIn.dll`.
 
 1. Stop Emby. Back up the plugin DLL, the TuneIn configuration,
-   `TuneIn.refresh.xml` (with its `.discovery` and `.recovery` sidecars) and
+   `TuneIn.refresh.xml` (with its `.discovery`, `.recovery` and `.schedule` sidecars) and
    `tunein-fork-settings-lock.xml` if present. A full server backup also
    preserves library metadata for rollback.
 2. Copy `MediaBrowser.Plugins.TuneIn.dll` into the plugins folder, replacing
@@ -239,6 +239,8 @@ Defaults apply to new configurations; existing saved values are not replaced.
 | Minimum growth between passes | 1–100% | 25% |
 | Minimum time between passes | 1–3,600 seconds | 45 |
 | Maximum discovery-time passes per category | 1–100 | 100 |
+| Observe stored library after import | on/off | off |
+| Stored-library observation wait | 5–600 seconds | 90 |
 | Enable catalog identity diagnostics | on/off | off |
 | Allow direct HLS playback | on/off | off |
 
@@ -287,7 +289,7 @@ and references such as playlists, favorites, history and other library links
 may still be affected. Emby writes library changes to its database; corruption
 has not been demonstrated, but database and broader server compatibility are
 unverified. Additional import passes can increase shared server load. The
-bridge may still fail if context is not carried. The exact RC5.1 binary has not
+bridge may still fail if context is not carried. The exact RC5.2 binary has not
 been validated against a live Emby server; changed-token behavior and traversal
 ordering remain to be verified on a real host.
 
@@ -296,6 +298,18 @@ ordering remain to be verified on a real host.
 **Catalog identity diagnostics** add aggregate catalog comparisons and
 unserved-folder details to logs and reports. Enable them only while
 troubleshooting.
+
+#### Stored library observation
+
+The optional stored-library observation checks folder-by-folder membership after
+strict staged traversal verification and import. It waits up to the configured
+time per
+import for Emby inventory to become visible. A match means those memberships
+were observed, not that this import created them. The wait limit depends
+on Emby honoring cancellation for its inventory queries. Missing, delayed, unsupported
+or ambiguous inventory remains **unconfirmed**; it does not trigger a repair
+or fail an otherwise successful import. The result is shown for the current
+refresh and is not retained across restart.
 
 #### Direct HLS playback
 
@@ -350,6 +364,11 @@ share the manual queue, and do not replay missed runs. The plugin does not
 run schedules until the first baseline is complete, and does not create or
 change Emby Scheduled Tasks. If Emby's **Refresh Internet Channels**
 task also has triggers, a dialog warns that both will run.
+Due dates survive a restart; an overdue schedule runs once when eligible.
+Removing a schedule removes its saved due date. While an interrupted import
+or recovery marker remains unresolved, other due schedules wait without losing
+their due dates. Retry the interrupted category or refresh all to reconcile it;
+a scheduled refresh for that same category can also reconcile it when eligible.
 
 ### Partial results
 
@@ -550,6 +569,10 @@ the normal schedule. Manual artwork changes appear on the next scan or when
 checks are run on demand. **Run Checks Now** also performs a fresh artwork
 storage write, rename and delete check. Storage is an advisory checklist item;
 it does not block setup or catalog refresh.
+The result reports the configured and resolved artwork root. Upload and install
+storage errors identify that root and suggest checking the Emby service account
+and filesystem or container mount. The plugin does not switch roots or change
+filesystem permissions.
 
 ### Upload and install
 
@@ -805,9 +828,8 @@ Keep those components updated and review their advisories separately.
 
 ## Limits and recovery
 
-Future enhancement: investigate [additive stored-inventory verification](https://github.com/oconnoradv/EmbyTuneIn/issues/21)
-that preserves strict staged-folder traversal verification. Matching station IDs
-alone cannot prove the correct folders were imported.
+Optional stored-library observation is additive to strict staged-folder
+traversal verification. See [Stored library observation](#stored-library-observation).
 
 | Limit | Value |
 | --- | --- |

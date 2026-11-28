@@ -76,6 +76,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         ago: '{duration} ago',
         queue: 'Waiting to refresh ({count}/2): {categories}',
         resultCategory: '{category} was interrupted. You can retry it or prioritize another category.',
+        resultUnscoped: 'A channel-wide import was interrupted. Any category may need reconciliation; refresh all enabled categories.',
+        scheduleWaitingForRecovery: 'Scheduled refreshes are waiting for interrupted work to be reconciled. Retry the interrupted refresh, or refresh all enabled categories.',
         providerRequests: 'Provider requests: {started} attempts, {completed} successful',
         cacheHits: { one: '{count} cached page replay', other: '{count} cached page replays' },
         activeRequests: { one: '{count} active HTTP request', other: '{count} active HTTP requests' },
@@ -139,7 +141,10 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         refreshCancelError: 'Could not cancel refresh. Check the current status before retrying.',
         progressiveValidation: 'Use a whole number from 1 to {maximum} for {setting}.',
         unknownBackupStatus: 'Unknown backup status: {status}. Check Scheduled Tasks before cleanup.',
-        importingOnly: 'Importing only {category}'
+        importingOnly: 'Importing only {category}',
+        storedLibraryMatched: 'Stored folder membership observed',
+        storedLibraryUnconfirmed: 'Stored folder membership differs; unconfirmed because Emby may still be updating',
+        storedLibraryUnavailable: 'Stored folder membership unavailable or ambiguous; unconfirmed'
     };
     var stateLabels = {
         NeverRun: 'Never run', Running: 'Running', Completed: 'Completed', Partial: 'Partial',
@@ -147,6 +152,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         Cancelled: 'Cancelled', BaselineRequired: 'Baseline required', Imported: 'Imported',
         Unchanged: 'Unchanged', Incomplete: 'Incomplete', Queued: 'Queued', Preparing: 'Preparing',
         Discovering: 'Discovering', Importing: 'Importing', 'Preparing import': 'Preparing import',
+        'Observing stored library': 'Observing stored library',
         'Finishing refresh': 'Finishing refresh', 'Cancelling and draining': 'Cancelling and draining',
         'Import deadline reached; draining': 'Import deadline reached; draining',
         'No recorded refresh': 'No recorded refresh', 'Partial (applied)': 'Partial (applied)',
@@ -205,6 +211,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
     }
     function statusLabel(value) {
         return value && (Object.prototype.hasOwnProperty.call(stateLabels, value) ? stateLabels[value] : value);
+    }
+    function storedLibraryLabel(value) {
+        return value === 'matched' ? messages.storedLibraryMatched :
+            value === 'unconfirmed' ? messages.storedLibraryUnconfirmed :
+            value === 'unavailable' ? messages.storedLibraryUnavailable : null;
     }
     function categoryLabel(value) {
         return value && (Object.prototype.hasOwnProperty.call(categoryLabels, value) ? categoryLabels[value] : value);
@@ -1121,6 +1132,9 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.view.querySelector('.traversalDepthLimit').disabled = catalogDisabled;
         instance.view.querySelector('.podcastEpisodeOrder').disabled = catalogDisabled;
         instance.view.querySelector('.enableCatalogIdentityDiagnostics').disabled = catalogDisabled;
+        instance.view.querySelector('.verifyStoredLibraryAfterImport').disabled = catalogDisabled;
+        instance.view.querySelector('.storedLibraryObservationSeconds').disabled = catalogDisabled
+            || !instance.view.querySelector('.verifyStoredLibraryAfterImport').checked;
         instance.view.querySelector('.allowDirectHlsPlayback').disabled = catalogDisabled;
         instance.view.querySelector('.enableDiscoveryProgressiveImport').disabled = catalogDisabled;
         progressiveSettings.forEach(function (setting) {
@@ -1865,10 +1879,15 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         else if (status.ErrorCode) description += '. ' + status.ErrorCode;
         if (status.ImportMayHavePartiallyApplied && status.Phase !== 'Importing')
             description += '. An interrupted import may have changed Emby metadata.';
+        var storedLibrarySummary = !status.Busy ? (status.Categories || []).map(function (item) {
+            var label = storedLibraryLabel(item.StoredLibraryVerification);
+            return label ? categoryLabel(item.Name) + ': ' + label : null;
+        }).filter(Boolean).join('. ') : '';
+        if (storedLibrarySummary) description += '. ' + storedLibrarySummary;
         feedbackMessage(instance.view.querySelector('.refreshStatus'), description, categoryOutcome(status.State) === 'Error');
         var urgentActivity = status.Activity && /deadline reached/i.test(status.Activity) ? status.Activity : null;
         var announcementKey = JSON.stringify([status.State, status.Phase, status.Category, status.LastHttpStatus,
-            status.ErrorCode, status.ImportMayHavePartiallyApplied, urgentActivity]);
+            status.ErrorCode, status.ImportMayHavePartiallyApplied, urgentActivity, storedLibrarySummary]);
         if (instance.refreshAnnouncementKey !== announcementKey) {
             instance.refreshAnnouncementKey = announcementKey;
             var announcement = status.State === 'NeverRun' ? 'No Control Panel refresh has run.' :
@@ -1880,6 +1899,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             else if (status.ErrorCode) announcement += '. ' + status.ErrorCode;
             if (status.ImportMayHavePartiallyApplied && status.Phase !== 'Importing')
                 announcement += '. An interrupted import may have changed Emby metadata.';
+            if (storedLibrarySummary) announcement += '. ' + storedLibrarySummary;
             instance.view.querySelector('.refreshAnnouncement').textContent = announcement;
         }
         var queued = status.QueuedRequests || [];
@@ -1914,8 +1934,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             note = 'Run Refresh all enabled categories to complete the initial baseline before refreshing a single category.';
         else if (status.DirtyCategory && !status.Busy) {
             var dirty = categories.find(function (category) { return category.Category === status.DirtyCategory; });
-            if (dirty) note = formatMessage('resultCategory', { category: categoryLabel(dirty.Name) });
+            if (!status.DirtyImportWasScoped) note = messages.resultUnscoped;
+            else if (dirty) note = formatMessage('resultCategory', { category: categoryLabel(dirty.Name) });
         }
+        if (status.ScheduleWaitingForRecovery && !status.Busy)
+            note += (note ? ' ' : '') + messages.scheduleWaitingForRecovery;
         instance.view.querySelector('.refreshCategoryNote').textContent = note;
         var rows = instance.refreshCategoryRows;
         if (Array.from(rows.keys()).join(',') !== categories.map(function (item) { return item.Category; }).join(',')) {
@@ -1989,7 +2012,10 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             if (row.indicator.textContent !== indicatorText) row.indicator.textContent = indicatorText;
             var text = formatMessage('categoryStatus', { category: categoryLabel(item.Name), state: statusLabel(state) });
             if (item.LimitReason && /^Limited\b/.test(state)) text += ' - ' + item.LimitReason;
-            if (!status.Busy && item.Category === status.DirtyCategory) text = formatMessage('categoryNeedsReconciliation', { status: text });
+            var observed = storedLibraryLabel(item.StoredLibraryVerification);
+            if (observed) text += ' - ' + observed;
+            if (!status.Busy && status.DirtyCategory && (!status.DirtyImportWasScoped || item.Category === status.DirtyCategory))
+                text = formatMessage('categoryNeedsReconciliation', { status: text });
             var metrics = item.StationCounts || {};
             if (item.Category === 'language' && state === 'Imported' && metrics.AvailableStations === 0 && !metrics.AvailablePartial)
                 text = formatMessage('categoryNoLanguageStations', { status: text });
@@ -2497,6 +2523,13 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             settingError(instance, '.traversalDepthLimit', 'Use a whole number from 3 to 50 for the traversal depth limit.');
             return false;
         }
+        var observationEnabled = instance.view.querySelector('.verifyStoredLibraryAfterImport').checked;
+        var observationWait = String(instance.view.querySelector('.storedLibraryObservationSeconds').value || '').trim();
+        var validObservationWait = /^[0-9]+$/.test(observationWait) && Number(observationWait) >= 5 && Number(observationWait) <= 600;
+        if (observationEnabled && !validObservationWait) {
+            settingError(instance, '.storedLibraryObservationSeconds', 'Use a whole number from 5 to 600 for the stored-library observation wait.');
+            return false;
+        }
         for (var i = 0; i < progressiveSettings.length; i++) {
             var setting = progressiveSettings[i];
             var value = String(instance.view.querySelector(setting[1]).value || '').trim();
@@ -2547,6 +2580,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         config.TraversalDepthLimit = Number(traversalDepth);
         config.PodcastEpisodeOrder = instance.view.querySelector('.podcastEpisodeOrder').value;
         config.EnableCatalogIdentityDiagnostics = instance.view.querySelector('.enableCatalogIdentityDiagnostics').checked;
+        config.VerifyStoredLibraryAfterImport = observationEnabled;
+        if (validObservationWait) config.StoredLibraryObservationSeconds = Number(observationWait);
         config.AllowDirectHlsPlayback = instance.view.querySelector('.allowDirectHlsPlayback').checked;
         config.HideRegionalGenres = instance.view.querySelector('.hideRegionalGenres').checked;
         config.AllowPartialCatalogImport = instance.view.querySelector('.allowPartialCatalogImport').checked;
@@ -2700,6 +2735,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         bindDisclosure(view.querySelector('.refreshSummary'), function () { instance.refreshDefaultPending = false; });
         view.querySelector('.settingsLocked').addEventListener('change', function () { return changeSettingsLock(instance); });
         view.querySelector('.configurationCompleted').addEventListener('change', function () { editing(instance); setupChanged(instance); });
+        view.querySelector('.verifyStoredLibraryAfterImport').addEventListener('change', function () { editing(instance); });
         view.querySelector('.tuneInAdvancedGuideLink').addEventListener('click', function (event) {
             event.preventDefault();
             event.stopPropagation();
@@ -3101,6 +3137,9 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 config.TraversalDepthLimit == null ? 10 : config.TraversalDepthLimit;
             view.querySelector('.podcastEpisodeOrder').value = config.PodcastEpisodeOrder || 'Latest';
             view.querySelector('.enableCatalogIdentityDiagnostics').checked = config.EnableCatalogIdentityDiagnostics === true;
+            view.querySelector('.verifyStoredLibraryAfterImport').checked = config.VerifyStoredLibraryAfterImport === true;
+            view.querySelector('.storedLibraryObservationSeconds').value =
+                config.StoredLibraryObservationSeconds == null ? 90 : config.StoredLibraryObservationSeconds;
             view.querySelector('.allowDirectHlsPlayback').checked = config.AllowDirectHlsPlayback === true;
             view.querySelector('.hideRegionalGenres').checked = config.HideRegionalGenres !== false;
             view.querySelector('.allowPartialCatalogImport').checked = config.AllowPartialCatalogImport !== false;
