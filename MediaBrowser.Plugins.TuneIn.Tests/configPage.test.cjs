@@ -618,6 +618,19 @@ test('unconfigured diagnostic destination preserves local download and blocks dr
     assert.match(app.elements['.diagnosticsMessage'].textContent, /DiagnosticsIssueRepository/);
 });
 
+test('omitted diagnostic destination still permits local pack selection', async () => {
+    const pack = diagnosticPack();
+    delete pack.Repository;
+    delete pack.DraftUrl;
+    pack.ReportingError = 'No reporting repository is configured.';
+    const app = await diagnosticsVisit([pack], null);
+    app.instance.diagnostics.reportingError = pack.ReportingError;
+    await diagnosticSelect(app, pack);
+    assert.equal(app.elements['.diagnosticsDownload'].disabled, false);
+    assert.equal(app.elements['.diagnosticsOpen'].disabled, true);
+    assert.equal(app.elements['.diagnosticsPreview'].textContent, pack.PreviewText);
+});
+
 test('unreadable diagnostic storage permits confirmed delete all and then restores capture', async () => {
     const app = harness(false, false, false, false, true);
     const visit = app.instance.onResume();

@@ -353,7 +353,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var selected = state.preview ? state.preview.Id : select.value;
         var matching = state.packs.find(function (item) { return item.Id === selected; });
         if (state.preview && (!matching || matching.Revision !== state.preview.Revision ||
-            state.preview.Repository !== state.repository)) {
+            (state.preview.Repository || null) !== state.repository)) {
             diagnosticsClearPreview(instance);
             selected = null;
         }
@@ -409,7 +409,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             if (!diagnosticsCurrent(instance, state) || version !== state.previewVersion ||
                 instance.view.querySelector('.diagnosticsPacks').value !== id) return;
             var item = state.packs.find(function (entry) { return entry.Id === id; });
-            if (!item || pack.Id !== id || pack.Revision !== item.Revision || pack.Repository !== state.repository) {
+            if (!item || pack.Id !== id || pack.Revision !== item.Revision || (pack.Repository || null) !== state.repository) {
                 diagnosticsMessage(instance, 'The pack or reporting destination changed. Refresh the list and review again.', true);
                 diagnosticsLoad(instance);
                 return;
