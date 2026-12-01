@@ -710,6 +710,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             }
         }
 
+        [Fact]
         public void FailedImageUpdateIsRetriedOnTheNextRefresh()
         {
             var config = new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true };
