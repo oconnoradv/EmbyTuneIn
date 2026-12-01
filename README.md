@@ -12,9 +12,7 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> [RC5.2](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.8-music-refresh-resilience-rc.5.2)
-> is a prerelease. The exact RC5.2 binary has not been validated against a live
-> Emby server. Back up Emby,
+> This revision has not been validated against a live Emby server. Back up Emby,
 > including library metadata and TuneIn configuration, before installing.
 > Reload the dashboard without its browser cache after updating.
 >
@@ -61,29 +59,26 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 - **Playback:** server-loopback relay, stream and playlist alternatives,
   introductions and stalled-stream handling; direct HLS is optional.
 - **Artwork:** built-in default category artwork, plus optional category, music
-  genre, language and location packs from
-  [EmbyTuneInArt](https://github.com/oconnoradv/EmbyTuneInArt), with upload
-  validation and installation controls.
+  genre, language and location packs with upload validation and installation controls.
 - **Security:** signed navigation IDs and public-address checks for relayed
   streams; see [Security](#security) for limitations.
 
 ### Future enhancement possibilities
 
-- Localize the Control Panel ([#10](https://github.com/oconnoradv/EmbyTuneIn/issues/10))
-- Establish reliable changed-token import identity ([#11](https://github.com/oconnoradv/EmbyTuneIn/issues/11))
-- Distinguish valid pagination from scope escapes ([#13](https://github.com/oconnoradv/EmbyTuneIn/issues/13))
-- Review incomplete-discovery policy for empty categories ([#14](https://github.com/oconnoradv/EmbyTuneIn/issues/14))
-- Overlap discovery and import across categories ([#15](https://github.com/oconnoradv/EmbyTuneIn/issues/15))
-- Investigate rejected By Location filters ([#16](https://github.com/oconnoradv/EmbyTuneIn/issues/16))
-- Evaluate a per-streak rate-limit wait budget ([#17](https://github.com/oconnoradv/EmbyTuneIn/issues/17))
-- Investigate playback cooldown test flakiness ([#18](https://github.com/oconnoradv/EmbyTuneIn/issues/18))
-- Complete real-Emby accessibility and compatibility checks ([#19](https://github.com/oconnoradv/EmbyTuneIn/issues/19))
-- Extend diagnostic packs to other modules ([#20](https://github.com/oconnoradv/EmbyTuneIn/issues/20))
+- Localize the Control Panel.
+- Establish reliable changed-token import identity.
+- Distinguish valid pagination from scope escapes.
+- Review incomplete-discovery policy for empty categories.
+- Overlap discovery and import across categories.
+- Investigate rejected By Location filters.
+- Evaluate a per-streak rate-limit wait budget.
+- Investigate playback cooldown test flakiness.
+- Complete real-Emby accessibility and compatibility checks.
+- Extend diagnostic packs to other modules.
 
 ## Install
 
-Download the [RC5.2 prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.8-music-refresh-resilience-rc.5.2),
-or build the source revision you intend to install using [Build and test](#build-and-test).
+Build the source revision you intend to install using [Build and test](#build-and-test).
 A locally built Release DLL is written to
 `MediaBrowser.Plugins.TuneIn\bin\Release\netstandard2.0\MediaBrowser.Plugins.TuneIn.dll`.
 
@@ -289,7 +284,7 @@ and references such as playlists, favorites, history and other library links
 may still be affected. Emby writes library changes to its database; corruption
 has not been demonstrated, but database and broader server compatibility are
 unverified. Additional import passes can increase shared server load. The
-bridge may still fail if context is not carried. The exact RC5.2 binary has not
+bridge may still fail if context is not carried. This revision has not
 been validated against a live Emby server; changed-token behavior and traversal
 ordering remain to be verified on a real host.
 
@@ -433,8 +428,7 @@ restart.
 
 ### Shareable diagnostic packs (Option 1)
 
-Implemented for discovery, catalog refresh and imports
-([#9](https://github.com/oconnoradv/EmbyTuneIn/issues/9)). Playback, artwork and
+Implemented for discovery, catalog refresh and imports. Playback, artwork and
 dashboard capture remain deferred.
 
 1. In **Catalog Refresh > TuneIn plugin support (GitHub)**, choose whether to include
@@ -488,15 +482,13 @@ Storage and reporting errors remain explicit; they do not trigger uploads.
 
 The optional `DiagnosticsIssueRepository` configuration property accepts a
 GitHub `owner/repo`, not a URL or another host. It has no dashboard settings
-control. When absent or empty, it follows the build default, currently
-`oconnoradv/EmbyTuneIn`; the effective default is not saved as an override.
-Maintainers can therefore change an upstream build's default without pinning
-existing installations to the fork.
+control. When absent or empty, issue drafting is disabled; local capture and
+download remain available. No repository is selected by default.
 
 For an explicit override, stop Emby, back up the plugin configuration and set,
-for example, `<DiagnosticsIssueRepository>MediaBrowser/TuneIn</DiagnosticsIssueRepository>`
+for example, `<DiagnosticsIssueRepository>owner/repo</DiagnosticsIssueRepository>`
 only when that repository accepts these reports, then restart Emby. Remove the
-override to follow the build default again. The resolved repository is always
+override to disable issue drafting again. The resolved repository is always
 shown before sharing. A changed destination or pack revision requires fresh
 review; invalid values disable reporting with an error but do not prevent
 refreshes, local capture or download. This property does not change catalog IDs.
@@ -543,6 +535,11 @@ matching cards are installed. Optional packs from
 supplement the built-in artwork. Obtain or create a pack that meets the
 [canonical schema 2 format](#canonical-artwork-pack-format-schema-2) below.
 Legacy v1 packs cannot be uploaded and are not supported.
+
+EmbyTuneInArt is a separate GPL-3.0-licensed repository; its downloadable
+packs are not bundled as plugin code. Maintainers should review its license,
+individual artwork rights and any redistribution implications before
+recommending or distributing packs.
 
 ### Automatic artwork checks
 
@@ -887,7 +884,7 @@ placeholders and plural forms. A future translated catalog must use its own
 language's plural rules; displayed numbers and dates already use the host locale.
 Provider and server diagnostic text may remain English until the server exposes
 structured message identifiers.
-The [German reference catalog](https://github.com/oconnoradv/EmbyTuneIn/blob/ff6f6cc6de7f3ad2b23a3eff3ffe8f402dab362d/docs/localization/README.md) is preserved for
+The [German reference catalog](docs/localization/README.md) is preserved for
 future work; it is not loaded by the plugin.
 
 ### Live-server and accessibility checks
@@ -900,8 +897,7 @@ introductions and changing settings during playback).
 Accessibility review is not a WCAG 2.2 AA conformance claim. The periodic banner
 honors reduced-motion preferences but has no separate pause control; an accessible
 pause or hide option remains recommended. Real-Emby keyboard, screen-reader,
-touch and theme checks remain tracked in
-[#19](https://github.com/oconnoradv/EmbyTuneIn/issues/19).
+touch and theme checks remain outstanding.
 
 ## License
 

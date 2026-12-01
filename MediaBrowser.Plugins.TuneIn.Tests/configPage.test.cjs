@@ -596,7 +596,7 @@ test('capture success preserves a highlighted reporting warning for an invalid r
     pack.ReportingError = 'Reporting repository is invalid.';
     app.diagnostics.at(-1).resolve(pack);
     await capture;
-    assert.match(app.elements['.diagnosticsMessage'].textContent, /saved locally.*Reporting is unavailable/);
+    assert.match(app.elements['.diagnosticsMessage'].textContent, /saved locally.*DiagnosticsIssueRepository/);
     assert.equal(app.elements['.diagnosticsMessage'].attributes['data-error'], 'true');
     assert.equal(app.elements['.diagnosticsDownload'].disabled, false);
     const list = diagnosticList([pack], 'invalid');
@@ -604,6 +604,18 @@ test('capture success preserves a highlighted reporting warning for an invalid r
     app.diagnostics.at(-1).resolve(list);
     await settle();
     assert.equal(app.elements['.diagnosticsMessage'].attributes['data-error'], 'true');
+});
+
+test('unconfigured diagnostic destination preserves local download and blocks draft', async () => {
+    const pack = { ...diagnosticPack(), Repository: null, DraftUrl: null,
+        ReportingError: 'No reporting repository is configured.' };
+    const app = await diagnosticsVisit([pack], null);
+    app.instance.diagnostics.reportingError = pack.ReportingError;
+    await diagnosticSelect(app, pack);
+    assert.equal(app.elements['.diagnosticsDownload'].disabled, false);
+    assert.equal(app.elements['.diagnosticsReviewed'].disabled, true);
+    assert.equal(app.elements['.diagnosticsOpen'].disabled, true);
+    assert.match(app.elements['.diagnosticsMessage'].textContent, /DiagnosticsIssueRepository/);
 });
 
 test('unreadable diagnostic storage permits confirmed delete all and then restores capture', async () => {
@@ -4213,9 +4225,9 @@ test('scoped artwork packs show detected names, counts and paths safely', async 
     for (const scope of ['Genres', 'Languages', 'Locations', 'Categories'])
         assert.match(html, new RegExp(`<strong class="artwork${scope}Name">Loading\\.\\.\\.<\\/strong>`));
     assert.match(html, /<a href="#tuneInArtworkGuide" class="tuneInGuideLink tuneInArtworkGuideLink" aria-label="Artwork guidance">Guidance<\/a>/);
-    assert.match(html, /docs\/samples\/cartoon\.jpg/);
     const details = html.match(/<dialog id="tuneInArtworkGuide"[\s\S]*?<\/dialog>/)[0];
-    assert.match(details, /create a scope ZIP[\s\S]*<code>-Pack<\/code>/);
+    assert.doesNotMatch(details, /raw\.githubusercontent\.com/);
+    assert.match(details, /GPL-3\.0 licensed/);
     assert.match(details, /installation replaces the entire artwork scope/);
     assert.match(details, /explicit approval is required; scanner errors or threats block installation/);
     assert.doesNotMatch(details, /ZIP containing only/);

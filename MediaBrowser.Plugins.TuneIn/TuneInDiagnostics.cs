@@ -240,7 +240,6 @@ namespace MediaBrowser.Plugins.TuneIn
 
     internal static class TuneInDiagnosticFormat
     {
-        internal const string DefaultRepository = "oconnoradv/EmbyTuneIn";
         private static readonly string[] Categories = { "local", "music", "language", "location", "talk", "sports", "podcast", "presets", "all" };
         private static readonly string[] States = { "NeverRun", "Running", "Completed", "Partial", "Limited", "Error", "Cancelled", "TimedOut", "Blocked", "BaselineRequired" };
         private static readonly string[] Errors = { "Cancelled", "TimedOut", "InvalidDataException", "InvalidOperationException",
@@ -253,7 +252,7 @@ namespace MediaBrowser.Plugins.TuneIn
 
         internal static string Repository(string value)
         {
-            if (string.IsNullOrEmpty(value)) return DefaultRepository;
+            if (string.IsNullOrEmpty(value)) return null;
             if (!RepositoryPattern.IsMatch(value) || value.EndsWith(".git", StringComparison.OrdinalIgnoreCase)
                 || value.Split('/')[1] == "." || value.Split('/')[1] == "..")
                 throw new ArgumentException("DiagnosticsIssueRepository must be a GitHub owner/repo name, not a URL.");

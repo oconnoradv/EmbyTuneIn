@@ -242,11 +242,11 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         {
             var saved = Store.Save(Pack());
             using var refresh = EmptyRefresh();
-            string repository = null;
+            string repository = "owner/repo";
             var service = Service(refresh, () => repository);
             var original = Assert.IsType<TuneInDiagnosticPreview>(service.Get(new GetTuneInDiagnosticPack { Id = saved.Id }));
-            Assert.Equal("oconnoradv/EmbyTuneIn", original.Repository);
-            Assert.StartsWith("https://github.com/oconnoradv/EmbyTuneIn/issues/new?", original.DraftUrl);
+            Assert.Equal("owner/repo", original.Repository);
+            Assert.StartsWith("https://github.com/owner/repo/issues/new?", original.DraftUrl);
             Assert.InRange(original.DraftUrl.Length, 1, 1800);
             var draft = Assert.IsType<TuneInDiagnosticDraft>(service.Post(new CreateTuneInDiagnosticDraft
                 { Id = saved.Id, Revision = saved.Revision, Repository = original.Repository }));
@@ -270,6 +270,27 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             Assert.Equal(before.Key, after.Key);
             Assert.Equal(before.CategoryScopeKey("music"), after.CategoryScopeKey("music"));
             Assert.Equal("MediaBrowser/TuneIn", after.Value.DiagnosticsIssueRepository);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        public void UnconfiguredDestinationAllowsLocalPacksButRejectsDrafts(string repository)
+        {
+            var saved = Store.Save(Pack());
+            using var refresh = EmptyRefresh();
+            var service = Service(refresh, () => repository);
+            var status = Assert.IsType<TuneInDiagnosticsStatus>(service.Get(new GetTuneInDiagnostics()));
+            Assert.Null(status.Repository);
+            Assert.Contains("No reporting repository is configured", status.ReportingError);
+            Assert.Single(status.Packs);
+            var preview = Assert.IsType<TuneInDiagnosticPreview>(service.Get(new GetTuneInDiagnosticPack { Id = saved.Id }));
+            Assert.Equal(saved.PreviewText, preview.PreviewText);
+            Assert.Null(preview.Repository);
+            Assert.Null(preview.DraftUrl);
+            Assert.NotNull(preview.ReportingError);
+            Assert.Throws<InvalidOperationException>(() => service.Post(new CreateTuneInDiagnosticDraft
+                { Id = saved.Id, Revision = saved.Revision, Repository = null }));
         }
 
         [Fact]

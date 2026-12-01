@@ -167,7 +167,9 @@ namespace MediaBrowser.Plugins.TuneIn
             try
             {
                 var result = TuneInDiagnosticFormat.Repository(repository());
-                error = null;
+                error = result == null
+                    ? "No reporting repository is configured. Set DiagnosticsIssueRepository to an approved GitHub owner/repo and restart Emby. Local capture and download are still available."
+                    : null;
                 return result;
             }
             catch (ArgumentException)

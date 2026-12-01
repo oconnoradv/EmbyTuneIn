@@ -1269,14 +1269,10 @@
                     </details>
                         <dialog id="tuneInArtworkGuide" class="tuneInRecoveryDialog tuneInGuideDialog" aria-labelledby="tuneInArtworkGuideTitle">
                             <h2 id="tuneInArtworkGuideTitle">Artwork Guidance</h2>
-                            <figure class="tuneInArtworkSample">
-                               <figcaption>Cartoon sample</figcaption>
-                               <img src="https://raw.githubusercontent.com/oconnoradv/EmbyTuneInArt/main/docs/samples/cartoon.jpg" alt="Cartoon-style Punk, Smooth Jazz, Christmas Music and Classic Hip Hop genre artwork" loading="lazy" referrerpolicy="no-referrer">
-                            </figure>
-                            <p>Download a <a is="emby-linkbutton" class="button-link" href="https://github.com/oconnoradv/EmbyTuneInArt/releases" target="_blank" rel="noopener noreferrer">pre-made pack</a> or create a scope ZIP with <a is="emby-linkbutton" class="button-link" href="https://github.com/oconnoradv/EmbyTuneInArt" target="_blank" rel="noopener noreferrer">EmbyTuneInArt</a> using <code>-Pack</code>.</p>
+                            <p>Obtain or create a compatible scope ZIP. The separate <a is="emby-linkbutton" class="button-link" href="https://github.com/oconnoradv/EmbyTuneInArt" target="_blank" rel="noopener noreferrer">EmbyTuneInArt</a> project is GPL-3.0 licensed; review its terms and the rights for any artwork separately.</p>
                             <p>Unlock settings, choose <strong>Upload Artwork Pack</strong> and select a compatible ZIP. The server validates and, when available, scans it. Review the result before confirming: installation replaces the entire artwork scope. If no scanner is available, explicit approval is required; scanner errors or threats block installation. Validation and scanning cannot guarantee malware-free images.</p>
                             <p>After installation, choose Refresh now or Later. Genre artwork affects Music and Language; other packs affect their corresponding enabled categories. Refreshes may be blocked by active work or readiness.</p>
-                            <p>For manual installation, compatibility requirements and troubleshooting, see the <a is="emby-linkbutton" class="button-link" href="https://github.com/oconnoradv/EmbyTuneIn#artwork" target="_blank" rel="noopener noreferrer">artwork documentation</a>.</p>
+                            <p>For manual installation, compatibility requirements and troubleshooting, see the plugin's artwork documentation.</p>
                             <button is="emby-button" type="button" class="raised button-submit tuneInArtworkGuideClose">Close guide</button>
                         </dialog>
                 <fieldset class="globalFields advancedFields" disabled aria-label="Advanced TuneIn Settings">
@@ -1603,7 +1599,7 @@
                 </div>
                 <div>
                     <h3>3. Report an issue on GitHub (optional)</h3>
-                    <p>Resolved repository: <strong class="diagnosticsRepository">Unavailable</strong>. Sign in on GitHub, review the issue draft, attach the downloaded pack and submit it yourself.</p>
+                    <p>Resolved repository: <strong class="diagnosticsRepository">Unavailable</strong>. Reporting is disabled until an approved GitHub owner/repo is configured in <code>DiagnosticsIssueRepository</code>; see the plugin documentation. Sign in on GitHub, review the issue draft, attach the downloaded pack and submit it yourself.</p>
                     <details class="diagnosticsDraftDetails" hidden><summary>GitHub issue draft preview</summary>
                         <p>Title</p><pre class="diagnosticsDraftTitle" tabindex="0"></pre>
                         <p>Body</p><pre class="diagnosticsDraftBody" tabindex="0"></pre>

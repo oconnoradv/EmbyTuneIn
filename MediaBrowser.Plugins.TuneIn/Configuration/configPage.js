@@ -328,7 +328,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         view.querySelector('.diagnosticsPackHint').textContent = pack.PublicNavigationIncluded
             ? 'This pack includes public navigation details.' : 'This pack excludes public navigation details.';
         if (pack.ReportingError || state.reportingError)
-            diagnosticsMessage(instance, 'Reporting is unavailable for the configured repository. Capture and download remain available.', true);
+            diagnosticsMessage(instance, 'Reporting requires an approved GitHub owner/repo in DiagnosticsIssueRepository. See the installation documentation; local capture and download remain available.', true);
         diagnosticsControls(instance);
     }
 
@@ -375,7 +375,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         if (state.storageError)
             diagnosticsMessage(instance, state.storageError, true);
         else if (state.reportingError)
-            diagnosticsMessage(instance, 'Reporting is unavailable for the configured repository. Capture and download remain available.', true);
+            diagnosticsMessage(instance, 'Reporting requires an approved GitHub owner/repo in DiagnosticsIssueRepository. See the installation documentation; local capture and download remain available.', true);
         else if (oldStorageError) diagnosticsMessage(instance, '');
         diagnosticsControls(instance);
     }
@@ -436,7 +436,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             state.hasStoredPacks = true;
             diagnosticsShowPreview(instance, pack);
             diagnosticsMessage(instance, pack.ReportingError || state.reportingError
-                ? 'Redacted pack saved locally. Reporting is unavailable for the configured repository; download remains available.'
+                ? 'Redacted pack saved locally. Configure an approved DiagnosticsIssueRepository to enable reporting; download remains available.'
                 : 'Redacted pack saved locally. Review it before sharing.', !!(pack.ReportingError || state.reportingError));
         }).catch(function () {
             if (diagnosticsCurrent(instance, state))
