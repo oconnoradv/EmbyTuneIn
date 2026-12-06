@@ -2,8 +2,8 @@
 
 `strings.de.rc5-reference.json` preserves the German translation catalog supplied
 in `TuneIn-1.2.8-rc5-de.1-autor-integration.zip`, based on RC5 commit `3c921f9`.
-It is reference material for [localization issue #10](https://github.com/oconnoradv/EmbyTuneIn/issues/10),
-not a runtime resource or a shipped translation.
+It is reference material for future localization, not a runtime resource or a
+shipped translation.
 
 The catalog contains English source text, German translations, message key paths,
 and status labels. Review the translations, placeholders, accessibility text,
