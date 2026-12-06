@@ -2,8 +2,8 @@
 
 ## PR #8: scope and review
 
-This PR updates `System.Memory` from `4.5.4` to `4.6.3` and adds this
-roadmap and its illustrative images. No runtime behavior change is intended.
+PR #8 updates `System.Memory` from `4.5.4` to `4.6.3`. This overview
+and its illustrative images are maintained separately from the PR. No runtime behavior change is intended.
 It does **not** include the proposed browsing, playback, parser, artwork or
 refresh changes described below.
 
@@ -20,19 +20,19 @@ merge of its predecessor before it can be opened, and should be reviewed
 against its immediate merged base.
 
 The table describes six stages, not six established PR scopes. Stage 6
-(review artifacts) is already included in PR #8. The prepared work currently
+(review artifacts) is maintained separately from PR #8. The prepared work currently
 has five code-review layers including this PR; how to divide the remaining
 work into five future PRs is not yet settled. Later layers are preparation
 checkpoints, not submitted PRs or final heads.
 
 | Stage | Scope and reviewer focus |
 | --- | --- |
-| 1. Dependency and overview | **This PR:** package compatibility, build and the review plan. |
+| 1. Dependency | **PR #8:** package compatibility and build. |
 | 2. Browsing and playback | Review saved selections, scoped navigation and pagination; catalog bounds, pacing and cancellation; then redirects, public-address checks, connection pinning, relay and FFmpeg behavior. Check existing-settings migration and category isolation. |
 | 3. Parser cleanup | Remove the unused vendored HtmlAgilityPack after browsing no longer uses it. |
 | 4. Library artwork | Bundle the library image for plugin and channel images; check the channel data-version bump that invalidates cached data. |
 | 5. Coupled feature remainder | Review scoped discovery/import and verification; refresh state, scheduling and recovery; admin settings, backup and destructive cleanup; artwork installation; and diagnostics and dashboard behavior. These are review passes within one large change, not independent PRs. |
-| 6. Review artifacts | This roadmap and placeholder images, included in stage 1 and not runtime resources. |
+| 6. Review artifacts | This separate roadmap and placeholder images are not runtime resources. |
 
 The order follows dependencies: parser removal depends on the browsing
 changes, and later artwork and refresh work builds on earlier channel changes.
