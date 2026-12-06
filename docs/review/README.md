@@ -50,6 +50,7 @@ and are not planned for submission.
 | 3. Parser cleanup | Remove the unused vendored HtmlAgilityPack after browsing no longer uses it. |
 | 4. Library artwork | Bundle the library image for plugin and channel images; check the channel data-version bump that invalidates cached data. |
 | 5. Refresh, artwork, diagnostics and dashboard | Review scoped discovery/import and verification; refresh state, scheduling and recovery; admin settings, backup and destructive cleanup; artwork installation; and diagnostics and dashboard behavior. These are review passes within one large change, not independent PRs. |
+
 The order follows dependencies: parser removal depends on the browsing
 changes, and later artwork and refresh work builds on earlier channel changes.
 The remaining refresh, artwork, settings, maintenance and diagnostic code is
