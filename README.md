@@ -884,8 +884,6 @@ placeholders and plural forms. A future translated catalog must use its own
 language's plural rules; displayed numbers and dates already use the host locale.
 Provider and server diagnostic text may remain English until the server exposes
 structured message identifiers.
-The [German reference catalog](docs/localization/README.md) is preserved for
-future work; it is not loaded by the plugin.
 
 ### Live-server and accessibility checks
 
