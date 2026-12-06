@@ -1,37 +1,55 @@
 # TuneIn upstream review roadmap
 
-## PR #8: scope and review
+This living overview and its illustrative images are maintained on a separate
+fork branch, outside upstream PR diffs. **Update this overview whenever a PR
+is submitted or its status changes:** add its link, scope, review guidance,
+validation and limitations, and update the status of the remaining layers.
 
-PR #8 updates `System.Memory` from `4.5.4` to `4.6.3`. This overview
-and its illustrative images are maintained separately from the PR. No runtime behavior change is intended.
-It does **not** include the proposed browsing, playback, parser, artwork or
-refresh changes described below.
+## Submitted PRs
 
-Review the package change for compatibility and restore/build impact, then
-use this guide to assess whether the proposed sequence is suitable for
-upstream review. The images and workflow below describe possible later work,
-not functionality delivered by this PR.
+### 1. Dependency: [PR #8](https://github.com/MediaBrowser/TuneIn/pull/8) — merged
 
-## Overview of Upcoming PRs
+Updated `System.Memory` from `4.5.4` to `4.6.3`; no runtime behavior change
+was intended. The PR changed only the project file. Its description reports a
+successful .NET 8 solution build and 14 passing browsing tests; no live Emby
+compatibility test was performed.
 
-PR #8 is the first PR in a proposed five-PR series and has been merged.
-**PRs 2-5 are future proposals; none has been opened or submitted.** Each
-future PR is proposed to open only after its predecessor is reviewed and
-merged, and should be reviewed against its immediate merged base.
+### 2. Browsing and playback: [PR #9](https://github.com/MediaBrowser/TuneIn/pull/9) — open
 
-The four future functional layers are preparation checkpoints, not submitted
-PRs or final heads. This reviewer-only overview and its images are maintained
-separately and are not a sixth PR or planned for submission.
+Adds configured category browsing, saved selectors and signed, scope-checked
+navigation. Playback uses a loopback-only relay, address-pinned connections,
+validated redirects and bounded playlist expansion; recognized TuneIn
+introductions play before the live stream using Emby's FFmpeg. Requires Emby
+Server 4.9.1.90+ stable or 4.9.2.7+ beta.
+
+Review selection migration and category isolation, pagination, catalog bounds,
+pacing and cancellation, and playback redirect, relay and FFmpeg behavior.
+The channel integration, settings page and catalog-session bridge are
+transitional; scoped refresh, recovery, artwork and the final control panel
+are deferred. After setup or scope changes, run Emby's **Refresh Internet
+Channels** task because existing channel IDs become stale. Direct HLS is
+opt-in and bypasses the relay's network checks.
+
+The PR description reports a successful solution build, 173 passing .NET
+tests including real FFmpeg decoder tests, and 11 passing Node settings tests.
+No live Emby installation or real provider integration was tested, and no
+before/after screenshots are included. German localization is not part of
+PR #9; its [reference material](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-german-localization-reference/docs/localization/README.md)
+is retained separately for future work.
+
+## Proposed remaining PRs
+
+The current plan has five total PRs, including the two above. PRs 3-5 below
+are proposals, not submitted PRs or final heads. Open each only after its
+predecessor is reviewed and merged, and review it against its immediate
+merged base. This reviewer-only overview and its images are not a sixth PR
+and are not planned for submission.
 
 | Proposed PR | Scope and reviewer focus |
 | --- | --- |
-| 1. Dependency | **PR #8:** package compatibility and build. |
-| 2. Browsing and playback | Review saved selections, scoped navigation and pagination; catalog bounds, pacing and cancellation; then redirects, public-address checks, connection pinning, relay and FFmpeg behavior. Check existing-settings migration and category isolation. |
 | 3. Parser cleanup | Remove the unused vendored HtmlAgilityPack after browsing no longer uses it. |
 | 4. Library artwork | Bundle the library image for plugin and channel images; check the channel data-version bump that invalidates cached data. |
 | 5. Refresh, artwork, diagnostics and dashboard | Review scoped discovery/import and verification; refresh state, scheduling and recovery; admin settings, backup and destructive cleanup; artwork installation; and diagnostics and dashboard behavior. These are review passes within one large change, not independent PRs. |
-
-
 The order follows dependencies: parser removal depends on the browsing
 changes, and later artwork and refresh work builds on earlier channel changes.
 The remaining refresh, artwork, settings, maintenance and diagnostic code is
@@ -49,10 +67,7 @@ when the destination is missing or changed.
 
 ## Validation and limits
 
-- **PR #8:** the .NET 8 solution build succeeded and browsing tests passed
-  (14/14), as reported in the PR description. No live Emby compatibility test
-  has been performed.
-- **Prepared later layers, not this PR:** the library-artwork checkpoint
+- **Prepared later layers, not submitted PRs:** the library-artwork checkpoint
   passed 174 .NET tests with FFmpeg enabled and 11 Node dashboard tests. The
   coupled checkpoint built and passed 748 .NET tests (three skipped) and
   208 Node dashboard tests, with real FFmpeg tests enabled. These results
@@ -68,7 +83,7 @@ when the destination is missing or changed.
 
 ## Workflow and illustrative views
 
-The diagram describes the proposed later functionality, not the contents of
+The diagram describes the broader planned functionality, not the contents of
 PR #8.
 
 ```mermaid
@@ -111,5 +126,5 @@ product visual review.
 - Review ownership, licenses, trademark rights and attribution for artwork
   packs, including whether plugin documentation may recommend or redistribute
   them. The external EmbyTuneInArt repository is separate from the plugin.
-- Recheck upstream master and the pending Emby Server.Core dependency update
+- Recheck upstream master and the Emby Server.Core dependency version
   before each submission; resolve any base or version conflict.
