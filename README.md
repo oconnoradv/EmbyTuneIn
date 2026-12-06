@@ -38,3 +38,8 @@ tests; they are skipped otherwise. Run the settings page tests with Node.js:
 ```text
 node --test MediaBrowser.Plugins.TuneIn.Tests\configPage.test.cjs
 ```
+
+## Library artwork
+
+The plugin and channel use the bundled TuneIn library image for their thumbnail,
+primary image and backdrop.
