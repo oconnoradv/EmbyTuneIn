@@ -14,25 +14,23 @@ not functionality delivered by this PR.
 
 ## Overview of Upcoming PRs
 
-PR #8 is the first PR in a proposed six-PR series. **PRs 2-6 are future
-proposals; none has been opened or submitted.** Each depends on review and
-merge of its predecessor before it can be opened, and should be reviewed
-against its immediate merged base.
+PR #8 is the first PR in a proposed five-PR series and has been merged.
+**PRs 2-5 are future proposals; none has been opened or submitted.** Each
+future PR is proposed to open only after its predecessor is reviewed and
+merged, and should be reviewed against its immediate merged base.
 
-The table describes six stages, not six established PR scopes. Stage 6
-(review artifacts) is maintained separately from PR #8. The prepared work currently
-has five code-review layers including this PR; how to divide the remaining
-work into five future PRs is not yet settled. Later layers are preparation
-checkpoints, not submitted PRs or final heads.
+The four future functional layers are preparation checkpoints, not submitted
+PRs or final heads. This reviewer-only overview and its images are maintained
+separately and are not a sixth PR or planned for submission.
 
-| Stage | Scope and reviewer focus |
+| Proposed PR | Scope and reviewer focus |
 | --- | --- |
 | 1. Dependency | **PR #8:** package compatibility and build. |
 | 2. Browsing and playback | Review saved selections, scoped navigation and pagination; catalog bounds, pacing and cancellation; then redirects, public-address checks, connection pinning, relay and FFmpeg behavior. Check existing-settings migration and category isolation. |
 | 3. Parser cleanup | Remove the unused vendored HtmlAgilityPack after browsing no longer uses it. |
 | 4. Library artwork | Bundle the library image for plugin and channel images; check the channel data-version bump that invalidates cached data. |
-| 5. Coupled feature remainder | Review scoped discovery/import and verification; refresh state, scheduling and recovery; admin settings, backup and destructive cleanup; artwork installation; and diagnostics and dashboard behavior. These are review passes within one large change, not independent PRs. |
-| 6. Review artifacts | This separate roadmap and placeholder images are not runtime resources. |
+| 5. Refresh, artwork, diagnostics and dashboard | Review scoped discovery/import and verification; refresh state, scheduling and recovery; admin settings, backup and destructive cleanup; artwork installation; and diagnostics and dashboard behavior. These are review passes within one large change, not independent PRs. |
+
 
 The order follows dependencies: parser removal depends on the browsing
 changes, and later artwork and refresh work builds on earlier channel changes.
