@@ -5,16 +5,21 @@ fork branch, outside upstream PR diffs. **Update this overview whenever a PR
 is submitted or its status changes:** add its link, scope, review guidance,
 validation and limitations, and update the status of the remaining layers.
 
-## Submitted PRs
+## Submitted upstream PRs and layer mapping
 
-### 1. Dependency: [PR #8](https://github.com/MediaBrowser/TuneIn/pull/8) — merged
+The lettered layers below are this overview's internal plan labels; they are
+not GitHub pull request numbers. Layer A maps to upstream PR #8 and Layer B to
+upstream PR #9. Layers C–E remain proposed and do not yet have upstream PR
+numbers.
+
+### Layer A — dependency: [upstream PR #8](https://github.com/MediaBrowser/TuneIn/pull/8) — merged
 
 Updated `System.Memory` from `4.5.4` to `4.6.3`; no runtime behavior change
 was intended. The PR changed only the project file. Its description reports a
 successful .NET 8 solution build and 14 passing browsing tests; no live Emby
 compatibility test was performed.
 
-### 2. Browsing and playback: [PR #9](https://github.com/MediaBrowser/TuneIn/pull/9) — open
+### Layer B — browsing and playback: [upstream PR #9](https://github.com/MediaBrowser/TuneIn/pull/9) — open
 
 Current head: `b0f08468cfafcbab0ecc51ee1c644566563c1223`, based on upstream
 `master` at `dd6e206eeec4acc3fdc934c5f781e1c213d07796`.
@@ -40,36 +45,41 @@ before/after screenshots are included. German localization is not part of
 PR #9; its [reference material](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-german-localization-reference/docs/localization/README.md)
 is retained separately for future work.
 
-## Proposed remaining PRs
+## Proposed remaining layers
 
-The current plan has five total PRs, including the two above. PRs 3-5 below
-are proposals, not submitted PRs or final heads. Open each only after its
-predecessor is reviewed and merged, and review it against its immediate
-merged base. This reviewer-only overview and its images are not a sixth PR
-and are not planned for submission.
+Layers C–E are proposals, not submitted PRs or final heads, and have no
+GitHub PR numbers yet. Open each only after its predecessor is reviewed and
+merged, and review it against its immediate merged base. This reviewer-only
+overview and its images are not an additional layer or PR and are not planned
+for submission.
 
-| Proposed PR | Scope and reviewer focus |
+| Planned layer | Scope and reviewer focus |
 | --- | --- |
-| 3. Parser cleanup | Remove the unused vendored HtmlAgilityPack after browsing no longer uses it. |
-| 4. Library artwork | Bundle the library image for plugin and channel images; check the channel data-version bump that invalidates cached data. |
-| 5. Refresh, artwork, diagnostics and dashboard | Review scoped discovery/import and verification; refresh state, scheduling and recovery; admin settings, backup and destructive cleanup; artwork installation; and diagnostics and dashboard behavior. These are review passes within one large change, not independent PRs. |
+| Layer C — parser cleanup | Remove the unused vendored HtmlAgilityPack after browsing no longer uses it. |
+| Layer D — library artwork | Bundle the library image for plugin and channel images; check the channel data-version bump that invalidates cached data. |
+| Layer E — refresh, artwork, diagnostics and dashboard | Review scoped discovery/import and verification; refresh state, scheduling and recovery; admin settings, backup and destructive cleanup; artwork installation; and diagnostics and dashboard behavior. These are review passes within one large change, not independent PRs. |
 
-The current fork-only preparation refs for PRs 3 and 4 are
+The current fork-only preparation refs for Layers C and D are
 `oconnoradv-tunein-post-pr9-parser` at
 [`9190830`](https://github.com/oconnoradv/EmbyTuneIn/commit/9190830f527c31cf2d1f70467ee74f2a5ba1ba23)
 and `oconnoradv-tunein-post-pr9-artwork` at
 [`1725275`](https://github.com/oconnoradv/EmbyTuneIn/commit/1725275556a8e7d4e1232707f99fdb5ca9a2a874),
 respectively. They are candidate commits, not submitted PRs.
 
-### PR 5 candidate: refresh resilience and diagnostics
+### Layer E candidate: refresh resilience and diagnostics
 
-PR 5 remains proposed and unsubmitted. The diagnostics work originated at
+Layer E remains proposed and unsubmitted; it is an internal layer label, not
+a GitHub PR number. The separate
+[upstream PR #5](https://github.com/MediaBrowser/TuneIn/pull/5) is closed.
+The diagnostics work originated at
 [`4380282`](https://github.com/oconnoradv/EmbyTuneIn/commit/4380282c6f014a9678acb9af8ec928630e18d992),
 was integrated in scoped aggregate
 [`0aa7adb`](https://github.com/oconnoradv/EmbyTuneIn/commit/0aa7adbb6bd0aa1b404cf37fbdbcb27d9dd35367),
-and is prepared after PR #9 in fork branch `oconnoradv-tunein-post-pr9-refresh`
-at [`ec1487e`](https://github.com/oconnoradv/EmbyTuneIn/commit/ec1487e28e115b3d17583e692edb1c576c93e52d).
-The current PR #9 head is an ancestor of that candidate. The fork-only
+and is prepared after upstream PR #9 in fork branch `oconnoradv-tunein-post-pr9-refresh`.
+The current branch head is [`c970067`](https://github.com/oconnoradv/EmbyTuneIn/commit/c9700678f6ac6a8f76d8909ddb1e057be679f772),
+one commit after [`ec1487e`](https://github.com/oconnoradv/EmbyTuneIn/commit/ec1487e28e115b3d17583e692edb1c576c93e52d),
+which is a historical checkpoint, not the current candidate. Upstream PR #9's
+current head is an ancestor of the Layer E candidate. The fork-only
 [RC5.3 prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.3)
 has been republished as revision 2 under the same release ID and tag. Its tag
 now targets scoped aggregate
