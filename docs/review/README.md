@@ -16,6 +16,9 @@ compatibility test was performed.
 
 ### 2. Browsing and playback: [PR #9](https://github.com/MediaBrowser/TuneIn/pull/9) — open
 
+Current head: `b0f08468cfafcbab0ecc51ee1c644566563c1223`, based on upstream
+`master` at `dd6e206eeec4acc3fdc934c5f781e1c213d07796`.
+
 Adds configured category browsing, saved selectors and signed, scope-checked
 navigation. Playback uses a loopback-only relay, address-pinned connections,
 validated redirects and bounded playlist expansion; recognized TuneIn
@@ -50,6 +53,59 @@ and are not planned for submission.
 | 3. Parser cleanup | Remove the unused vendored HtmlAgilityPack after browsing no longer uses it. |
 | 4. Library artwork | Bundle the library image for plugin and channel images; check the channel data-version bump that invalidates cached data. |
 | 5. Refresh, artwork, diagnostics and dashboard | Review scoped discovery/import and verification; refresh state, scheduling and recovery; admin settings, backup and destructive cleanup; artwork installation; and diagnostics and dashboard behavior. These are review passes within one large change, not independent PRs. |
+
+The current fork-only preparation refs for PRs 3 and 4 are
+`oconnoradv-tunein-post-pr9-parser` at
+[`9190830`](https://github.com/oconnoradv/EmbyTuneIn/commit/9190830f527c31cf2d1f70467ee74f2a5ba1ba23)
+and `oconnoradv-tunein-post-pr9-artwork` at
+[`1725275`](https://github.com/oconnoradv/EmbyTuneIn/commit/1725275556a8e7d4e1232707f99fdb5ca9a2a874),
+respectively. They are candidate commits, not submitted PRs.
+
+### PR 5 candidate: refresh resilience and diagnostics
+
+PR 5 remains proposed and unsubmitted. The diagnostics work originated at
+[`4380282`](https://github.com/oconnoradv/EmbyTuneIn/commit/4380282c6f014a9678acb9af8ec928630e18d992),
+was integrated in scoped aggregate
+[`0aa7adb`](https://github.com/oconnoradv/EmbyTuneIn/commit/0aa7adbb6bd0aa1b404cf37fbdbcb27d9dd35367),
+and is prepared after PR #9 in fork branch `oconnoradv-tunein-post-pr9-refresh`
+at [`ec1487e`](https://github.com/oconnoradv/EmbyTuneIn/commit/ec1487e28e115b3d17583e692edb1c576c93e52d).
+The current PR #9 head is an ancestor of that candidate. The published
+[RC5.3 prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.3)
+points to the scoped aggregate, not the later post-PR9 candidate; it is a
+fork release, not an upstream submission.
+
+The candidate mitigates intermittent catalog failures, but the provider's
+HTTP 403 cause remains unknown; this is not a confirmed fix.
+
+- Preserve successfully fetched discovery pages when possible on HTTP 403,
+  408, 504, exhausted 429/rate-limit waits, or exhausted wait budget.
+  Incomplete discovery is not treated as a successful catalog. No extra
+  automatic retries are added for other errors.
+- Optional refresh-wide HTTP 403 retries are off by default, configurable
+  from 1–20 (default 10). A global 60-second cooldown pauses new catalog
+  requests; in-flight requests continue and playback is unaffected.
+- Catalog concurrency is configurable from 1–4 (default 2); existing pacing
+  staggers request starts. The Current work limit display is removed, but
+  enforcement is unchanged.
+- Failed-response diagnostics are opt-in and administrator-only, retained
+  in memory for five minutes and bounded to 4096 response-body bytes. An
+  administrator may request a separate one-use comparison; it is not
+  automatic. Review diagnostic previews for private information before
+  sharing.
+
+The published candidate package uses DLL assembly/file version `1.2.10.0`,
+above the observed catalog version `1.2.9.0`. The release metadata records
+the exact scoped-aggregate source and its project assembly/file version
+`1.2.8.0`; the later post-PR9 candidate project has version `1.2.9.0`.
+`1.2.10.0` is a release-build override, not a source project or upstream
+version-policy change. Future catalog updates may replace this custom build.
+
+Validation of the scoped aggregate, post-PR9 candidate, and release-property
+build reported 814 .NET tests passed, three skipped, and 213 dashboard tests
+passed, with real FFmpeg enabled. The skips require Defender/cloud policy or
+a published artwork pack. No disposable or live Emby integration test was
+performed; automated tests do not establish host compatibility or determine
+the provider's 403 policy.
 
 The order follows dependencies: parser removal depends on the browsing
 changes, and later artwork and refresh work builds on earlier channel changes.
