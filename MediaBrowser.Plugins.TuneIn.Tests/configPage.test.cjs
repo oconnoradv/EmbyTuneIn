@@ -1101,16 +1101,15 @@ test('rate-limit retries accept zero and ten and reject values outside the range
     }
 });
 
-test('403 retries are opt-in, default to ten and validate the per-refresh limit', async () => {
+test('403 retries default to enabled and ten and validate the per-refresh limit', async () => {
     const app = harness();
     const visit = app.instance.onResume();
     app.reads[0].resolve({});
     await visit;
     const field = app.elements['.maximumForbiddenRetries'];
     const enabled = app.elements['.enableForbiddenRetries'];
-    assert.equal(enabled.checked, false);
+    assert.equal(enabled.checked, true);
     assert.equal(field.value, 10);
-    enabled.checked = true;
     for (const value of ['0', '21', '1.5', '']) {
         field.value = value;
         app.formHandlers.submit({ preventDefault() {} });
@@ -1120,6 +1119,16 @@ test('403 retries are opt-in, default to ten and validate the per-refresh limit'
     app.formHandlers.submit({ preventDefault() {} });
     assert.equal(app.writes[0].config.MaximumForbiddenRetries, 20);
     assert.equal(app.writes[0].config.EnableForbiddenRetries, true);
+});
+
+test('403 retries retain an explicitly saved disabled setting', async () => {
+    const app = harness();
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ EnableForbiddenRetries: false });
+    await visit;
+    assert.equal(app.elements['.enableForbiddenRetries'].checked, false);
+    app.formHandlers.submit({ preventDefault() {} });
+    assert.equal(app.writes[0].config.EnableForbiddenRetries, false);
 });
 
 test('API request interval validates and saves the shared catalog pacing setting', async () => {

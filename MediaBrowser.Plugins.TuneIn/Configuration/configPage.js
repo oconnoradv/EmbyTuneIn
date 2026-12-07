@@ -3258,7 +3258,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 config.MaximumRateLimitWaitMinutes == null ? 15 : config.MaximumRateLimitWaitMinutes;
             view.querySelector('.maximumConsecutiveRateLimitRetries').value =
                 config.MaximumConsecutiveRateLimitRetries == null ? 6 : config.MaximumConsecutiveRateLimitRetries;
-            view.querySelector('.enableForbiddenRetries').checked = config.EnableForbiddenRetries === true;
+            view.querySelector('.enableForbiddenRetries').checked = config.EnableForbiddenRetries !== false;
             view.querySelector('.maximumForbiddenRetries').value =
                 config.MaximumForbiddenRetries == null ? 10 : config.MaximumForbiddenRetries;
             view.querySelector('.importDeadlineHours').value =
