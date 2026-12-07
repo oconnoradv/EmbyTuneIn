@@ -69,10 +69,14 @@ was integrated in scoped aggregate
 [`0aa7adb`](https://github.com/oconnoradv/EmbyTuneIn/commit/0aa7adbb6bd0aa1b404cf37fbdbcb27d9dd35367),
 and is prepared after PR #9 in fork branch `oconnoradv-tunein-post-pr9-refresh`
 at [`ec1487e`](https://github.com/oconnoradv/EmbyTuneIn/commit/ec1487e28e115b3d17583e692edb1c576c93e52d).
-The current PR #9 head is an ancestor of that candidate. The published
+The current PR #9 head is an ancestor of that candidate. The fork-only
 [RC5.3 prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.3)
-points to the scoped aggregate, not the later post-PR9 candidate; it is a
-fork release, not an upstream submission.
+has been republished as revision 2 under the same release ID and tag. Its tag
+now targets scoped aggregate
+[`d43153f`](https://github.com/oconnoradv/EmbyTuneIn/commit/d43153fafdd109edc9d3044a1d11b26a434dfe85);
+the post-PR9 candidate is
+[`c970067`](https://github.com/oconnoradv/EmbyTuneIn/commit/c9700678f6ac6a8f76d8909ddb1e057be679f772).
+The release is not an upstream submission.
 
 The candidate mitigates intermittent catalog failures, but the provider's
 HTTP 403 cause remains unknown; this is not a confirmed fix.
@@ -81,31 +85,34 @@ HTTP 403 cause remains unknown; this is not a confirmed fix.
   408, 504, exhausted 429/rate-limit waits, or exhausted wait budget.
   Incomplete discovery is not treated as a successful catalog. No extra
   automatic retries are added for other errors.
-- Optional refresh-wide HTTP 403 retries are off by default, configurable
-  from 1–20 (default 10). A global 60-second cooldown pauses new catalog
-  requests; in-flight requests continue and playback is unaffected.
+- Refresh-wide HTTP 403 retries are enabled by default for new configurations
+  and when the setting is missing. An explicitly saved `false` remains
+  disabled. The retry budget is configurable from 1–20 (default 10). A global
+  60-second cooldown pauses new catalog requests; in-flight requests continue
+  and playback is unaffected.
 - Catalog concurrency is configurable from 1–4 (default 2); existing pacing
-  staggers request starts. The Current work limit display is removed, but
-  enforcement is unchanged.
+  staggers request starts. The Current work display no longer shows
+  “(limit 60,000)”; enforcement is unchanged. The focused UI regression test
+  passed.
 - Failed-response diagnostics are opt-in and administrator-only, retained
   in memory for five minutes and bounded to 4096 response-body bytes. An
   administrator may request a separate one-use comparison; it is not
   automatic. Review diagnostic previews for private information before
   sharing.
 
-The published candidate package uses DLL assembly/file version `1.2.10.0`,
-above the observed catalog version `1.2.9.0`. The release metadata records
-the exact scoped-aggregate source and its project assembly/file version
-`1.2.8.0`; the later post-PR9 candidate project has version `1.2.9.0`.
-`1.2.10.0` is a release-build override, not a source project or upstream
-version-policy change. Future catalog updates may replace this custom build.
+The republished DLL has assembly version `1.2.10.0`, file version `1.2.10.1`,
+and SHA-256 `208739706230f93eb71abaf7631114274c29c63221e39c079ed766ec49f558a8`.
+The release metadata records the exact scoped-aggregate source and its project
+assembly/file version `1.2.8.0`; the later post-PR9 candidate project has
+version `1.2.9.0`. The release versions are build overrides, not source-project
+or upstream version-policy changes. Future catalog updates may replace this
+custom build.
 
-Validation of the scoped aggregate, post-PR9 candidate, and release-property
-build reported 814 .NET tests passed, three skipped, and 213 dashboard tests
-passed, with real FFmpeg enabled. The skips require Defender/cloud policy or
-a published artwork pack. No disposable or live Emby integration test was
-performed; automated tests do not establish host compatibility or determine
-the provider's 403 policy.
+The republication reports 817 .NET tests passed, three skipped, and 214
+dashboard tests passed, with real FFmpeg enabled. The skipped checks require
+real Defender, Defender cloud policy, or a published artwork pack. No live
+deployment or Emby host integration test was performed; automated tests do
+not establish host compatibility or determine the provider's 403 policy.
 
 The order follows dependencies: parser removal depends on the browsing
 changes, and later artwork and refresh work builds on earlier channel changes.
