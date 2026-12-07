@@ -29,6 +29,28 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         private static PluginConfiguration Ready() => new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true };
 
         [Theory]
+        [InlineData(0, false)]
+        [InlineData(1, true)]
+        [InlineData(10, true)]
+        [InlineData(20, true)]
+        [InlineData(21, false)]
+        public void ForbiddenRetryLimitValidatesWithoutInvalidatingDiscovery(int retries, bool valid)
+        {
+            var config = Ready();
+            var before = new ConfigurationSnapshot(config);
+            config.MaximumForbiddenRetries = retries;
+            if (!valid)
+            {
+                Assert.Throws<ArgumentException>(() => ConfigurationSnapshot.Validate(config));
+                return;
+            }
+            ConfigurationSnapshot.Validate(config);
+            var after = new ConfigurationSnapshot(config);
+            Assert.Equal(before.Key, after.Key);
+            Assert.Equal(before.DiscoveryKey, after.DiscoveryKey);
+        }
+
+        [Theory]
         [InlineData(null, 3, true)]
         [InlineData(5, 50, true)]
         [InlineData(10000, 5, true)]
@@ -119,7 +141,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 + "<outline type='audio' text='Radio' guide_id='s1'/>")));
             var before = directory.Snapshot();
             var legacyOverrides = new System.Xml.Serialization.XmlAttributeOverrides();
-            foreach (var member in new[] { "RefreshSchedules", "ApiRequestIntervalSeconds", "MaximumRateLimitWaitMinutes", "MaximumConsecutiveRateLimitRetries", "DiscoveryDeadlineHours", "ImportDeadlineHours", "MaxStationCount", "TraversalDepthLimit", "EnableCatalogIdentityDiagnostics", "VerifyStoredLibraryAfterImport", "StoredLibraryObservationSeconds", "AllowDirectHlsPlayback", "HideRegionalGenres",
+            foreach (var member in new[] { "RefreshSchedules", "ApiRequestIntervalSeconds", "MaximumSimultaneousCatalogRequests", "MaximumRateLimitWaitMinutes", "MaximumConsecutiveRateLimitRetries", "EnableForbiddenRetries", "MaximumForbiddenRetries", "DiscoveryDeadlineHours", "ImportDeadlineHours", "MaxStationCount", "TraversalDepthLimit", "EnableCatalogIdentityDiagnostics", "CaptureCatalogErrorResponse", "VerifyStoredLibraryAfterImport", "StoredLibraryObservationSeconds", "AllowDirectHlsPlayback", "HideRegionalGenres",
                 "AllowPartialCatalogImport", "EnableDiscoveryProgressiveImport", "DiscoveryImportRiskVersion",
                 "DiscoveryImportRiskAcceptedUtc", "DiscoveryImportRiskToken", "ProgressiveFirstEntries",
                 "ProgressiveMinimumNewEntries", "ProgressiveMinimumGrowthPercent", "ProgressiveMinimumIntervalSeconds",
@@ -186,6 +208,18 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             using var reader = new StringReader("<PluginConfiguration>" + setting + "</PluginConfiguration>");
             var config = (PluginConfiguration)new XmlSerializer(typeof(PluginConfiguration)).Deserialize(reader);
             Assert.Equal(expected, config.ApiRequestIntervalSeconds);
+        }
+
+        [Theory]
+        [InlineData("", 2)]
+        [InlineData("<MaximumSimultaneousCatalogRequests>1</MaximumSimultaneousCatalogRequests>", 1)]
+        [InlineData("<MaximumSimultaneousCatalogRequests>4</MaximumSimultaneousCatalogRequests>", 4)]
+        public void CatalogConcurrencyDefaultsForLegacyConfigurations(string setting, int expected)
+        {
+            using var reader = new StringReader("<PluginConfiguration>" + setting + "</PluginConfiguration>");
+            var config = (PluginConfiguration)new XmlSerializer(typeof(PluginConfiguration)).Deserialize(reader);
+            Assert.Equal(expected, config.MaximumSimultaneousCatalogRequests);
+            Assert.Equal(expected, new ConfigurationSnapshot(config).Value.MaximumSimultaneousCatalogRequests);
         }
 
         [Theory]
@@ -1262,6 +1296,15 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         {
             var config = Ready();
             Assert.Equal(3, new PluginConfiguration().ApiRequestIntervalSeconds);
+            Assert.Equal(2, new PluginConfiguration().MaximumSimultaneousCatalogRequests);
+            config.MaximumSimultaneousCatalogRequests = 0;
+            Assert.Throws<ArgumentException>(() => ConfigurationSnapshot.Validate(config));
+            config.MaximumSimultaneousCatalogRequests = 5;
+            Assert.Throws<ArgumentException>(() => ConfigurationSnapshot.Validate(config));
+            config.MaximumSimultaneousCatalogRequests = 1;
+            ConfigurationSnapshot.Validate(config);
+            config.MaximumSimultaneousCatalogRequests = 4;
+            ConfigurationSnapshot.Validate(config);
             config.ApiRequestIntervalSeconds = 0;
             Assert.Throws<ArgumentException>(() => ConfigurationSnapshot.Validate(config));
             config.ApiRequestIntervalSeconds = 31;

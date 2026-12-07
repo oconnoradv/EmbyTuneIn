@@ -229,6 +229,7 @@ Defaults apply to new configurations; existing saved values are not replaced.
 | Setting | Range | Default |
 | --- | --- | --- |
 | API request interval | 1–30 seconds | 3 |
+| Maximum simultaneous catalog requests | 1–4 | 2 |
 | Maximum rate-limit wait per refresh | 5–60 minutes | 15 |
 | Consecutive HTTP 429 retries | 0–10 | 6 |
 | Discovery deadline | 2–48 hours | 12 |
@@ -243,6 +244,12 @@ Defaults apply to new configurations; existing saved values are not replaced.
 | Stored-library observation wait | 5–600 seconds | 90 |
 | Enable catalog identity diagnostics | on/off | off |
 | Allow direct HLS playback | on/off | off |
+
+The simultaneous catalog request limit applies across catalog browsing and refresh,
+not playback audio. A value of 1 processes catalog responses serially. The API
+request interval already staggers request starts, including when parallel requests
+are enabled; rate limiting may further reduce concurrency or slow requests. Existing
+configurations without this setting also default to 2.
 
 #### Discovery limits
 
@@ -419,6 +426,50 @@ cannot be checked, or no comparable discovery is available. It does not imply
 that a station should be deleted.
 
 ### Refresh details and private log
+
+For an intermittent provider error, **Capture failed catalog responses** in
+advanced settings enables a separate administrator-only preview of the latest
+non-200 refresh response. Select **Review failed response** under refresh
+details. The preview is kept in memory for five minutes, cleared by a new
+refresh or disabling capture, and excluded from logs and diagnostic packs.
+The preview includes the content type, recognized charset and content encoding,
+selected Cloudflare headers when present, and up to 4 KB of safely identified
+UTF-8 text, including for missing or ambiguous content types. Common private
+fields are redacted, but provider
+responses and request identifiers can still contain sensitive information;
+review before sharing.
+
+The preview reports the declared content length, bytes actually read, and
+whether redaction removed all visible text. After reviewing it, an administrator
+can select **Compare with direct request** once to send the same catalog URL
+to TuneIn using a separate HTTP client. It may use different headers, proxy
+settings or redirect behavior, so its result is not proof of the original
+response. The URL and request parameters are kept only in memory until the
+preview expires or is cleared; neither is included in the comparison result.
+The comparison reports safe request metadata only: Emby's actual headers,
+HTTP version and proxy are hidden by its SDK and therefore shown as unknown.
+The direct client sets no User-Agent or Accept explicitly, enables the default
+proxy, and reports its configured request version when available and response
+HTTP version. Runtime-added headers and the effective proxy remain unknown.
+Redirects and cookies are disabled for the direct comparison; successful
+response bodies are not shown.
+
+**Retry HTTP 403 responses during refresh** is off by default. When enabled,
+the configured 1–20 retries (default 10) are shared across the entire refresh,
+including interruption recovery, not per page. A catalog HTTP 403 pauses all
+new catalog requests for at least 60 seconds; another 403 extends the pause.
+Already in-flight requests cannot be recalled. Playback and the direct
+comparison are not subject to this 403 pause. Waits are cancellation-aware.
+These are additional attempts, not total attempts; pacing or other queued work
+may delay dispatch further. HTTP 429 retry behavior and its wait budget are
+unchanged. On a 403, 408, 429, 504, or exhausted rate-limit wait budget,
+successfully fetched discovery pages are checkpointed when possible; the
+incomplete discovery is not imported as a successful catalog. The preview's retry count is a
+refresh-wide snapshot at capture, not a per-request attempt number.
+
+For a smaller Music refresh, select **Music: Selected only** and choose fewer
+genres before refreshing Music. This changes the configured scope; review your
+choices before saving. By Language also follows the selected Music genres.
 
 **Refresh details and private log**, below the category list, contains provider
 requests, cache replays, rate-limit retries, checkpoint resumes and skipped

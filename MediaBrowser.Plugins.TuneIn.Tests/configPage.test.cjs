@@ -51,13 +51,15 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
     const form = { addEventListener: (event, handler) => { formHandlers[event] = handler; } };
     const elements = { form, '.txtUsername': username, '.txtLatLon': latLon,
         '.apiRequestIntervalSeconds': requestInterval, '.importDeadlineHours': new Element('input'),
+        '.maximumSimultaneousCatalogRequests': new Element('input'),
         '.maximumRateLimitWaitMinutes': new Element('input'), '.maximumConsecutiveRateLimitRetries': new Element('input'),
+        '.enableForbiddenRetries': new Element('input'), '.maximumForbiddenRetries': new Element('input'),
         '.discoveryDeadlineHours': new Element('input'), '.maxStationCount': new Element('input'),
         '.traversalDepthLimit': new Element('input'), '.podcastEpisodeOrder': new Element('select'),
         '.progressiveFirstEntries': new Element('input'), '.progressiveMinimumNewEntries': new Element('input'),
         '.progressiveMinimumGrowthPercent': new Element('input'), '.progressiveMinimumIntervalSeconds': new Element('input'),
         '.progressiveMaximumPasses': new Element('input'), '.storedLibraryObservationSeconds': new Element('input') };
-    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.allowPartialCatalogImport', '.enableCatalogIdentityDiagnostics', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
+    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.allowPartialCatalogImport', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
         '.loginFields', '.globalFields', '.advancedFields', '.configurationFields', '.button-submit', '.status', '.refreshStatus', '.refreshAnnouncement', '.refreshError',
         '.catalogRefreshPrompt', '.settingsChangeNotice', '.stationDeletionNotice', '.playbackSecurityWarning', '.channelScheduleDialog', '.channelScheduleText',
         '.discoveryRiskDialog', '.discoveryRiskAccepted', '.discoveryRiskConfirm', '.discoveryRiskCancel', '.discoveryRiskUpgradeNotice', '.discoveryRiskPartialRequirement',
@@ -83,6 +85,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.refreshElapsed', '.refreshWork', '.refreshLastProgress', '.refreshDiagnosticsText',
         '.refreshImportContents', '.refreshPendingFolders', '.refreshPendingFolderText',
         '.refreshStart', '.refreshCancel', '.refreshLogButton', '.refreshLogMessage', '.refreshFailureLog',
+        '.refreshResponseButton', '.refreshResponseCompareButton', '.refreshResponseMessage', '.refreshResponsePreview',
         ...['Latest', 'Public', 'Capture', 'Packs', 'PackHint', 'PreviewDetails', 'Preview', 'Download',
             'Delete', 'DeleteAll', 'Repository', 'DraftDetails', 'DraftTitle', 'DraftBody', 'Reviewed', 'Open',
             'Message', 'DraftLink', 'DeleteDialog', 'DeleteTitle', 'DeleteCancel', 'DeleteConfirm'].map(name => `.diagnostics${name}`),
@@ -1001,6 +1004,7 @@ test('save retains unrelated configuration and converts empty fields to null', a
     assert.equal(app.writes[0].config.SchemaVersion, 1);
     assert.equal(app.writes[0].config.ConfigurationCompleted, true);
     assert.equal(app.writes[0].config.ApiRequestIntervalSeconds, 3);
+    assert.equal(app.writes[0].config.MaximumSimultaneousCatalogRequests, 2);
     assert.equal(app.writes[0].config.MaximumRateLimitWaitMinutes, 15);
     assert.equal(app.writes[0].config.ImportDeadlineHours, 24);
     assert.equal(app.writes[0].config.DiscoveryDeadlineHours, 12);
@@ -1026,6 +1030,30 @@ test('rate-limit wait validates and saves the configured budget', async () => {
     assert.equal(app.writes[0].config.MaximumRateLimitWaitMinutes, 60);
 });
 
+test('catalog concurrency defaults, locks, validates and round trips', async () => {
+    const app = harness();
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ MaximumSimultaneousCatalogRequests: 2 });
+    await visit;
+    const field = app.elements['.maximumSimultaneousCatalogRequests'];
+    assert.equal(field.value, 2);
+    for (const value of ['', '0', '5', '1.5']) {
+        field.value = value;
+        app.formHandlers.submit({ preventDefault() {} });
+        assert.equal(app.writes.length, 0);
+        assert.match(app.elements['.status'].textContent, /whole number from 1 to 4/);
+    }
+    for (const value of [1, 4]) {
+        const toggle = app.elements['.settingsLocked'];
+        if (toggle.checked) { toggle.checked = false; await toggle.handlers.change(); }
+        field.value = String(value);
+        app.formHandlers.submit({ preventDefault() {} });
+        assert.equal(app.writes.at(-1).config.MaximumSimultaneousCatalogRequests, value);
+        await settle();
+        assert.equal(field.disabled, true);
+    }
+});
+
 test('rate-limit retries accept zero and ten and reject values outside the range', async () => {
     const app = harness();
     const visit = app.instance.onResume();
@@ -1046,6 +1074,27 @@ test('rate-limit retries accept zero and ten and reject values outside the range
         assert.equal(app.writes.at(-1).config.MaximumConsecutiveRateLimitRetries, Number(value));
         await settle();
     }
+});
+
+test('403 retries are opt-in, default to ten and validate the per-refresh limit', async () => {
+    const app = harness();
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    await visit;
+    const field = app.elements['.maximumForbiddenRetries'];
+    const enabled = app.elements['.enableForbiddenRetries'];
+    assert.equal(enabled.checked, false);
+    assert.equal(field.value, 10);
+    enabled.checked = true;
+    for (const value of ['0', '21', '1.5', '']) {
+        field.value = value;
+        app.formHandlers.submit({ preventDefault() {} });
+        assert.equal(app.writes.length, 0);
+    }
+    field.value = '20';
+    app.formHandlers.submit({ preventDefault() {} });
+    assert.equal(app.writes[0].config.MaximumForbiddenRetries, 20);
+    assert.equal(app.writes[0].config.EnableForbiddenRetries, true);
 });
 
 test('API request interval validates and saves the shared catalog pacing setting', async () => {
@@ -1296,6 +1345,20 @@ test('identity diagnostics load, save and lock with the advanced catalog setting
     assert.equal(app.writes[1].config.EnableCatalogIdentityDiagnostics, true);
     await settle();
     assert.equal(diagnostics.disabled, true);
+});
+
+test('failed response capture is opt-in and follows the settings lock', async () => {
+    const app = harness();
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    await visit;
+    const control = app.elements['.captureCatalogErrorResponse'];
+    assert.equal(control.checked, false);
+    control.checked = true;
+    app.formHandlers.submit({ preventDefault() {} });
+    assert.equal(app.writes[0].config.CaptureCatalogErrorResponse, true);
+    await settle();
+    assert.equal(control.disabled, true);
 });
 
 test('stored-library observation is opt-in and follows the settings lock', async () => {
@@ -2911,6 +2974,74 @@ test('refresh report is retrievable only after the latest run fails and clears w
     assert.equal(app.elements['.refreshFailureLog'].hidden, true);
 });
 
+test('response preview is admin-requested, rendered as text and cleared on pause', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ CaptureCatalogErrorResponse: true });
+    await visit;
+    app.refresh[0].resolve({ State: 'Error', Busy: false, FinishedUtc: '2025-01-02T03:04:05Z',
+        Categories: [{ Category: 'talk', Name: 'Talk', State: 'Failed' }] });
+    await settle();
+    const button = app.elements['.refreshResponseButton'];
+    assert.equal(button.disabled, false);
+    const retrieval = button.handlers.click();
+    assert.equal(app.refresh[1].options.url.route, 'TuneIn/Refresh/ResponseDiagnostics');
+    app.refresh[1].resolve({ StatusCode: 403, ContentType: 'text/html', ContentCharset: 'utf-8', ContentEncoding: 'gzip',
+        ContentLength: 0, BodyBytesRead: 0, RedactionRemovedAllText: false,
+        CloudflareRayId: '0123456789abcdef-SEA',
+        CloudflareMitigation: 'challenge', BodyStatus: 'Captured', BodyPreview: '<script>provider</script>',
+        ExpiresUtc: new Date(Date.now() + 60000).toISOString() });
+    await retrieval;
+    const preview = app.elements['.refreshResponsePreview'];
+    assert.match(preview.textContent, /<script>provider<\/script>/);
+    assert.match(preview.textContent, /Content-Type: text\/html/);
+    assert.match(preview.textContent, /Charset: utf-8/);
+    assert.match(preview.textContent, /Content-Encoding: gzip/);
+    assert.match(preview.textContent, /Content-Length: 0/);
+    assert.match(preview.textContent, /Body bytes read: 0/);
+    assert.match(preview.textContent, /Redaction removed all visible text: false/);
+    assert.match(preview.textContent, /Cloudflare Ray ID: 0123456789abcdef-SEA/);
+    assert.match(preview.textContent, /Cloudflare mitigation: challenge/);
+    assert.equal(preview.childNodes.length, 0);
+    assert.equal(preview.hidden, false);
+    app.instance.onPause();
+    assert.equal(preview.hidden, true);
+    assert.equal(preview.textContent, '');
+});
+
+test('direct comparison is explicit and shown beside the original response', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ CaptureCatalogErrorResponse: true });
+    await visit;
+    app.refresh[0].resolve({ State: 'Error', Busy: false, FinishedUtc: '2025-01-02T03:04:05Z' });
+    await settle();
+    const compare = app.elements['.refreshResponseCompareButton'];
+    assert.equal(compare.disabled, true);
+    const retrieval = app.elements['.refreshResponseButton'].handlers.click();
+    app.refresh[1].resolve({ StatusCode: 403, BodyStatus: 'Empty', BodyBytesRead: 0, ComparisonAvailable: true,
+        ExpiresUtc: new Date(Date.now() + 60000).toISOString() });
+    await retrieval;
+    assert.equal(compare.disabled, false);
+    const request = compare.handlers.click();
+    assert.equal(app.refresh[2].options.type, 'POST');
+    assert.equal(app.refresh[2].options.url.route, 'TuneIn/Refresh/ResponseDiagnostics/Compare');
+    app.refresh[2].resolve({ StatusCode: 200, BodyStatus: 'Successful response body omitted',
+        RequestUserAgent: 'Not explicitly configured; actual wire header unknown',
+        RequestAccept: 'Not explicitly configured; actual wire header unknown',
+        ConfiguredHttpVersion: '1.1', EffectiveHttpVersion: '2.0',
+        ProxyConfiguration: 'System/default proxy enabled; effective proxy unknown',
+        ExpiresUtc: new Date(Date.now() + 60000).toISOString() });
+    await request;
+    assert.match(app.elements['.refreshResponsePreview'].textContent, /HTTP 403[\s\S]*Direct comparison[\s\S]*HTTP 200/);
+    assert.match(app.elements['.refreshResponsePreview'].textContent, /Configured HTTP version: 1\.1/);
+    assert.match(app.elements['.refreshResponsePreview'].textContent, /Effective HTTP version: 2\.0/);
+    assert.match(app.elements['.refreshResponsePreview'].textContent, /effective proxy unknown/);
+    assert.equal(compare.disabled, true);
+    app.instance.onPause();
+    assert.equal(app.elements['.refreshResponsePreview'].textContent, '');
+});
+
 test('partial reports survive same-run polls and stale retrievals cannot replace a newer report', async () => {
     const app = harness(true);
     const visit = app.instance.onResume();
@@ -4068,7 +4199,7 @@ test('refresh summary keeps the state separate from expanded live discovery deta
         State: 'Running', Phase: 'Discovering', Category: 'music', Busy: true,
         StartedUtc: new Date(Date.now() - 42000).toISOString(),
         LastProgressUtc: new Date(Date.now() - 9000).toISOString(),
-        CatalogPagesCached: 1842, CatalogPagesLimit: 5000,
+        CatalogPagesCached: 1842, CatalogPagesLimit: 60000,
         CategoriesCompleted: 2, CategoriesTotal: 8,
         RequestsStarted: 25, RequestsCompleted: 24, CacheHits: 8,
         ActiveRequests: 1, RateLimitRetries: 2, Resumed: true,
@@ -4084,7 +4215,7 @@ test('refresh summary keeps the state separate from expanded live discovery deta
     assert.match(html, /\.tuneInRefresh:not\(\[open\]\)\s*>\s*\.refreshSummary\s+\.refreshSummaryDetails\s*\{\s*display:\s*none/);
     assert.match(app.elements['.refreshElapsed'].textContent, /sec/);
     assert.match(app.elements['.refreshWork'].textContent,
-        /1(?:,|\.|\s)?842 catalog pages \(limit 5(?:,|\.|\s)?000\); 2 \/ 8 categories checked/);
+        /^1(?:,|\.|\s)?842 catalog pages; 2 \/ 8 categories checked$/);
     assert.match(app.elements['.refreshLastProgress'].textContent, /\d+ sec ago/);
     assert.match(app.elements['.refreshDiagnosticsText'].textContent,
         /Provider requests: 25 attempts, 24 successful; 8 cached page replays; 1 active HTTP request; 2 rate-limit retries; Resumed from checkpoint/);

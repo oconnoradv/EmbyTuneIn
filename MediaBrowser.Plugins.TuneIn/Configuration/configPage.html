@@ -1305,6 +1305,13 @@
                             </div>
                         </div>
                         <div class="inputContainer">
+                            <label for="tuneInMaximumSimultaneousCatalogRequests">Maximum simultaneous catalog requests:</label>
+                            <input id="tuneInMaximumSimultaneousCatalogRequests" type="number" class="maximumSimultaneousCatalogRequests" min="1" max="4" step="1" required aria-describedby="tuneInMaximumSimultaneousCatalogRequestsHint" disabled />
+                            <details class="tuneInHelp"><summary aria-label="Help: simultaneous catalog requests">?</summary>
+                                <div class="fieldDescription" id="tuneInMaximumSimultaneousCatalogRequestsHint">Maximum concurrent catalog/refresh API responses: 1 to 4 (default: 2). Choose 1 for serial catalog requests. The API request interval already staggers request starts. This does not limit playback audio.</div>
+                            </details>
+                        </div>
+                        <div class="inputContainer">
                             <label for="tuneInMaximumRateLimitWait">Maximum rate-limit wait per refresh (minutes):</label>
                             <input id="tuneInMaximumRateLimitWait" type="number" class="maximumRateLimitWaitMinutes" min="5" max="60" step="1" required aria-describedby="tuneInMaximumRateLimitWaitHint" disabled />
                             <details class="tuneInHelp"><summary aria-label="Help: rate-limit wait">?</summary>
@@ -1317,6 +1324,15 @@
                             <details class="tuneInHelp"><summary aria-label="Help: HTTP 429 retries">?</summary>
                                 <div class="fieldDescription" id="tuneInRateLimitRetriesHint">0 to 10 retries (default: 6). The separate rate-limit wait budget and retry delays still apply.</div>
                             </details>
+                        </div>
+                        <div class="tuneInFieldHeading"><label class="emby-checkbox-label">
+                            <input type="checkbox" is="emby-checkbox" class="enableForbiddenRetries" disabled />
+                            <span>Retry HTTP 403 responses during refresh</span>
+                        </label></div>
+                        <div class="inputContainer">
+                            <label for="tuneInForbiddenRetries">Maximum HTTP 403 retries per refresh:</label>
+                            <input id="tuneInForbiddenRetries" type="number" class="maximumForbiddenRetries" min="1" max="20" step="1" required disabled />
+                            <div class="fieldDescription">Off by default. When enabled, a 403 pauses new catalog requests for at least 60 seconds; in-flight requests continue, and playback is unaffected. The shared per-refresh budget is 1 to 20 retries (default 10), in addition to initial attempts. Cancellation stops waiting. Successful discovery pages are checkpointed when possible even if a 403 stops the refresh.</div>
                         </div>
                         </details>
                         <details>
@@ -1387,6 +1403,14 @@
                         </details>
                         </div>
                         <p class="fieldDescription">Privacy warning: Diagnostic folder labels may be private; review reports before sharing.</p>
+                        <div class="tuneInFieldHeading"><label class="emby-checkbox-label">
+                            <input type="checkbox" is="emby-checkbox" class="captureCatalogErrorResponse" aria-describedby="tuneInResponseCaptureHint" disabled />
+                            <span>Capture failed catalog responses</span>
+                        </label>
+                        <details class="tuneInHelp"><summary aria-label="Help: failed catalog responses">?</summary>
+                            <p class="fieldDescription" id="tuneInResponseCaptureHint">Off by default. Keep the latest failed refresh response in memory for five minutes for administrator review. Up to 4 KB of safely identified UTF-8 text is shown, even when the content type is missing or ambiguous. URLs and common private fields are removed where recognized, but sensitive information may remain. Review before sharing. Capture is separate from logs and diagnostic packs.</p>
+                        </details>
+                        </div>
                         <div class="tuneInFieldHeading"><label class="emby-checkbox-label">
                             <input type="checkbox" is="emby-checkbox" class="allowDirectHlsPlayback" aria-describedby="tuneInDirectHlsHint" disabled />
                             <span>Allow direct HLS playback</span>
@@ -1569,6 +1593,11 @@
                 <p class="refreshLogMessage" role="status"></p>
                 <p id="tuneInReportHint" class="fieldDescription" hidden>Reports (up to 64 KB) can contain private server details. Review before sharing. A new refresh or server restart clears the report.</p>
                 <pre class="refreshFailureLog" aria-label="Latest refresh diagnostic report" aria-describedby="tuneInReportHint" tabindex="0" hidden></pre>
+                <button is="emby-button" type="button" class="raised button-submit refreshResponseButton" disabled>Review failed response</button>
+                <button is="emby-button" type="button" class="raised button-submit refreshResponseCompareButton" disabled>Compare with direct request</button>
+                <p class="refreshResponseMessage" role="status"></p>
+                <p class="fieldDescription">Administrator only. Comparison sends the same catalog URL to TuneIn once using a different HTTP client; headers or network settings may differ. The preview may contain sensitive information despite redaction; review before sharing. It expires after five minutes and is not included in logs or diagnostic packs.</p>
+                <pre class="refreshResponsePreview" aria-label="Failed catalog response preview" tabindex="0" hidden></pre>
             </details>
             <details class="tuneInSectionBox tuneInDiagnostics">
                 <summary>TuneIn plugin support (GitHub)</summary>
