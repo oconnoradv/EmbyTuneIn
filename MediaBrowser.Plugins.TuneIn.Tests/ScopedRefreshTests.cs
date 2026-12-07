@@ -4760,7 +4760,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         public async Task ForbiddenCheckpointHonorsCancellationScopeAndOtherFailures(string reason)
         {
             var config = new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true,
-                MaximumConsecutiveRateLimitRetries = 0 };
+                MaximumConsecutiveRateLimitRetries = 0, EnableForbiddenRetries = false };
             var path = Path.Combine(Environment.CurrentDirectory, "test-forbidden-scope-" + Guid.NewGuid().ToString("N"));
             var store = new TuneInRefreshStore(path);
             TuneInRefresh refresh = null;
@@ -4802,7 +4802,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         public async Task ForbiddenCheckpointWriteFailurePreservesProviderFailure(int code)
         {
             var config = new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true,
-                MaximumConsecutiveRateLimitRetries = 0 };
+                MaximumConsecutiveRateLimitRetries = 0, EnableForbiddenRetries = false };
             var path = Path.Combine(Environment.CurrentDirectory, "test-forbidden-write-" + Guid.NewGuid().ToString("N"));
             var store = new TuneInRefreshStore(path);
             var directory = new TuneInDirectory(() => config, (request, _) =>
@@ -4849,7 +4849,8 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         [Fact]
         public async Task ForbiddenDiscoveryDrainsConcurrentReadersBeforeCheckpointingAdmittedPages()
         {
-            var config = new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true };
+            var config = new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true,
+                EnableForbiddenRetries = false };
             var path = Path.Combine(Environment.CurrentDirectory, "test-forbidden-drain-" + Guid.NewGuid().ToString("N"));
             var store = new TuneInRefreshStore(path);
             var good = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

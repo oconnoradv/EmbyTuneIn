@@ -1332,7 +1332,7 @@
                         <div class="inputContainer">
                             <label for="tuneInForbiddenRetries">Maximum HTTP 403 retries per refresh:</label>
                             <input id="tuneInForbiddenRetries" type="number" class="maximumForbiddenRetries" min="1" max="20" step="1" required disabled />
-                            <div class="fieldDescription">Off by default. When enabled, a 403 pauses new catalog requests for at least 60 seconds; in-flight requests continue, and playback is unaffected. The shared per-refresh budget is 1 to 20 retries (default 10), in addition to initial attempts. Cancellation stops waiting. Successful discovery pages are checkpointed when possible even if a 403 stops the refresh.</div>
+                            <div class="fieldDescription">On by default; an explicitly saved disabled setting is retained. When enabled, a 403 pauses new catalog requests for at least 60 seconds; in-flight requests continue, and playback is unaffected. The shared per-refresh budget is 1 to 20 retries (default 10), in addition to initial attempts. Cancellation stops waiting. Successful discovery pages are checkpointed when possible even if a 403 stops the refresh.</div>
                         </div>
                         </details>
                         <details>
