@@ -889,11 +889,11 @@
         .tuneInFieldHeading > .tuneInHelp {
             flex: none;
         }
-        .tuneInObservationRow {
+        .tuneInInlineSettingRow {
             flex-wrap: wrap;
             gap: .35em;
         }
-        .tuneInObservationRow > .emby-checkbox-label {
+        .tuneInInlineSettingRow > .emby-checkbox-label {
             max-inline-size: 100%;
         }
         .tuneInAdvancedSettings .inputContainer {
@@ -1321,14 +1321,15 @@
                                 <div class="fieldDescription" id="tuneInRateLimitRetriesHint">0 to 10 retries (default: 6). The separate rate-limit wait budget and retry delays still apply.</div>
                             </details>
                         </div>
-                        <div class="tuneInFieldHeading"><label class="emby-checkbox-label">
-                            <input type="checkbox" is="emby-checkbox" class="enableForbiddenRetries" disabled />
+                        <div class="tuneInFieldHeading tuneInInlineSettingRow"><label class="emby-checkbox-label">
+                            <input type="checkbox" is="emby-checkbox" class="enableForbiddenRetries" aria-describedby="tuneInForbiddenRetriesHint" disabled />
                             <span>Retry HTTP 403 responses during refresh</span>
-                        </label></div>
-                        <div class="inputContainer">
-                            <label for="tuneInForbiddenRetries">Maximum HTTP 403 retries per refresh:</label>
-                            <input id="tuneInForbiddenRetries" type="number" class="maximumForbiddenRetries" min="1" max="20" step="1" required disabled />
-                            <div class="fieldDescription">On by default; an explicitly saved disabled setting is retained. When enabled, a 403 pauses new catalog requests for at least 60 seconds; in-flight requests continue, and playback is unaffected. The shared per-refresh budget is 1 to 20 retries (default 10), in addition to initial attempts. Cancellation stops waiting. Successful discovery pages are checkpointed when possible even if a 403 stops the refresh.</div>
+                        </label>
+                        <label for="tuneInForbiddenRetries">Max retries</label>
+                        <input id="tuneInForbiddenRetries" type="number" class="maximumForbiddenRetries" min="1" max="20" step="1" required aria-label="Maximum HTTP 403 retries per refresh" aria-describedby="tuneInForbiddenRetriesHint" disabled />
+                        <details class="tuneInHelp"><summary aria-label="Help: HTTP 403 retries">?</summary>
+                            <div class="fieldDescription" id="tuneInForbiddenRetriesHint">On by default; an explicitly saved disabled setting is retained. When enabled, a 403 pauses new catalog requests for at least 60 seconds; in-flight requests continue, and playback is unaffected. The shared per-refresh budget is 1 to 20 retries (default 10), in addition to initial attempts. Cancellation stops waiting. Successful discovery pages are checkpointed when possible even if a 403 stops the refresh.</div>
+                        </details>
                         </div>
                         </details>
                         <details>
@@ -1380,7 +1381,7 @@
                         </details>
                         <details>
                             <summary>Playback &amp; diagnostics</summary>
-                        <div class="tuneInFieldHeading tuneInObservationRow"><label class="emby-checkbox-label">
+                        <div class="tuneInFieldHeading tuneInInlineSettingRow"><label class="emby-checkbox-label">
                             <input type="checkbox" is="emby-checkbox" class="verifyStoredLibraryAfterImport" aria-describedby="tuneInStoredLibraryVerificationHint" disabled />
                             <span>Observe stored library after import</span>
                         </label>
