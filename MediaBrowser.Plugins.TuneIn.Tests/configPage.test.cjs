@@ -1131,6 +1131,13 @@ test('403 retries retain an explicitly saved disabled setting', async () => {
     assert.equal(app.writes[0].config.EnableForbiddenRetries, false);
 });
 
+test('403 retry controls share a responsive row and accessible help', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /<div class="tuneInFieldHeading tuneInInlineSettingRow"><label class="emby-checkbox-label">\s*<input[^>]*class="enableForbiddenRetries" aria-describedby="tuneInForbiddenRetriesHint"[^>]*>\s*<span>Retry HTTP 403 responses during refresh<\/span>\s*<\/label>\s*<label for="tuneInForbiddenRetries">Max retries<\/label>\s*<input id="tuneInForbiddenRetries"[^>]*aria-label="Maximum HTTP 403 retries per refresh" aria-describedby="tuneInForbiddenRetriesHint"[^>]*>\s*<details class="tuneInHelp"><summary aria-label="Help: HTTP 403 retries">\?<\/summary>\s*<div class="fieldDescription" id="tuneInForbiddenRetriesHint">On by default;[^<]*The shared per-refresh budget is 1 to 20 retries \(default 10\), in addition to initial attempts\.[^<]*Cancellation stops waiting\.[^<]*checkpointed when possible[^<]*<\/div>\s*<\/details>\s*<\/div>/);
+    assert.match(html, /\.tuneInInlineSettingRow\s*\{[^}]*flex-wrap:\s*wrap/);
+    assert.match(html, /<div class="tuneInFieldHeading tuneInInlineSettingRow"><label class="emby-checkbox-label">\s*<input[^>]*class="verifyStoredLibraryAfterImport"/);
+});
+
 test('API request interval validates and saves the shared catalog pacing setting', async () => {
     const app = harness();
     const visit = app.instance.onResume();
