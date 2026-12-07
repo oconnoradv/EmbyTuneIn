@@ -92,7 +92,9 @@ namespace MediaBrowser.Plugins.TuneIn
                             value.SettingsSaved = previousSaved;
                             throw;
                         }
+                        TuneInRequests.Pacer.ConfigurationChanged();
                         discoveryRiskToken = null;
+                        if (!value.CaptureCatalogErrorResponse) TuneInResponseDiagnostics.Clear();
                         if (accepted) TuneInRefreshService.LogDiscoveryRiskAcceptance();
                         TuneInPlayback.CancelChangedScopes();
                     });

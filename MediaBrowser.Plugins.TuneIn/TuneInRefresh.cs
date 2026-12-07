@@ -1210,6 +1210,7 @@ namespace MediaBrowser.Plugins.TuneIn
         private async Task<RetryOutcome> ExecuteAsync(ConfigurationSnapshot snapshot, string requestedCategory, CancellationToken serverToken,
             TuneInRefreshTimings timings)
         {
+            TuneInResponseDiagnostics.Clear();
             TuneInCatalogueSession session = null;
             TuneInRefreshCheckpoint checkpoint = null;
             string currentCategory = null;
@@ -1280,6 +1281,17 @@ namespace MediaBrowser.Plugins.TuneIn
                     if (snapshot.Value.MaximumConsecutiveRateLimitRetries < 0 || snapshot.Value.MaximumConsecutiveRateLimitRetries > 10)
                     {
                         Update(() => status.Phase = "Correct consecutive HTTP 429 retries to a value from 0 to 10 before refreshing");
+                        throw new InvalidOperationException(status.Phase);
+                    }
+                    if (snapshot.Value.MaximumSimultaneousCatalogRequests < PluginConfiguration.MinSimultaneousCatalogRequests
+                        || snapshot.Value.MaximumSimultaneousCatalogRequests > PluginConfiguration.MaxSimultaneousCatalogRequests)
+                    {
+                        Update(() => status.Phase = "Correct maximum simultaneous catalog requests to a value from 1 to 4 before refreshing");
+                        throw new InvalidOperationException(status.Phase);
+                    }
+                    if (snapshot.Value.MaximumForbiddenRetries < 1 || snapshot.Value.MaximumForbiddenRetries > 20)
+                    {
+                        Update(() => status.Phase = "Correct HTTP 403 retries to a value from 1 to 20 before refreshing");
                         throw new InvalidOperationException(status.Phase);
                     }
                     ConfigurationSnapshot.ValidateProgressiveSettings(snapshot.Value);
@@ -1441,6 +1453,7 @@ namespace MediaBrowser.Plugins.TuneIn
                             maxBytes: TuneInCatalogueSession.MaxRefreshBytes, timings: timings,
                             rateLimitRetry: () => Update(() => status.RateLimitRetries++), recentPages: reusablePages,
                             maxRateLimitRetries: snapshot.Value.MaximumConsecutiveRateLimitRetries,
+                            maxForbiddenRetries: snapshot.Value.EnableForbiddenRetries ? snapshot.Value.MaximumForbiddenRetries : 0,
                             diagnosticLink: (category, reason, source, target, station) =>
                                 diagnostics.Record(category, reason, source, target, station));
                         Update(() =>
@@ -1985,7 +1998,12 @@ namespace MediaBrowser.Plugins.TuneIn
                     retryInterrupted = interrupted && activeRecovery.Retries < InterruptionRetryLimit;
                     if (interrupted) activeRecovery.Phase = discovering ? "discovery" : "import";
                     discoveryTime.Stop();
-                    if (discoveryTimedOut || discovering && interrupted)
+                    var discoveryProviderFailure = discovering && !cancelled && !timedOut
+                        && (error is TuneInRateLimitWaitExceededException
+                            || error is TuneInProviderResponseException response
+                                && (response.StatusCode == 403 || response.StatusCode == 408
+                                    || response.StatusCode == 429 || response.StatusCode == 504));
+                    if (discoveryTimedOut || discovering && interrupted || discoveryProviderFailure)
                     {
                         // The attempt token has expired; still honor user cancellation and scope changes.
                         try { SaveDiscovery(serverToken, force: true); }
@@ -1995,8 +2013,7 @@ namespace MediaBrowser.Plugins.TuneIn
                             cancelled = true;
                             error = new OperationCanceledException();
                         }
-                        catch (Exception saveError) when (saveError is IOException || saveError is UnauthorizedAccessException
-                            || saveError is InvalidOperationException || saveError is InvalidDataException)
+                        catch (Exception saveError)
                         {
                             logger?.Warn("TuneIn could not save additional pages after discovery stopped ({0}); earlier checkpoints are unaffected.",
                                 saveError.GetType().Name);
