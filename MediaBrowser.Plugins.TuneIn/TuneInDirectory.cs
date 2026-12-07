@@ -290,10 +290,15 @@ namespace MediaBrowser.Plugins.TuneIn
             if (value.ApiRequestIntervalSeconds < PluginConfiguration.MinApiRequestIntervalSeconds
                 || value.ApiRequestIntervalSeconds > PluginConfiguration.MaxApiRequestIntervalSeconds)
                 throw new ArgumentException("TuneIn API request interval must be between 1 and 30 seconds.");
+            if (value.MaximumSimultaneousCatalogRequests < PluginConfiguration.MinSimultaneousCatalogRequests
+                || value.MaximumSimultaneousCatalogRequests > PluginConfiguration.MaxSimultaneousCatalogRequests)
+                throw new ArgumentException("TuneIn maximum simultaneous catalog requests must be between 1 and 4.");
             if (value.MaximumRateLimitWaitMinutes < 5 || value.MaximumRateLimitWaitMinutes > 60)
                 throw new ArgumentException("TuneIn maximum rate-limit wait must be between 5 and 60 minutes.");
             if (value.MaximumConsecutiveRateLimitRetries < 0 || value.MaximumConsecutiveRateLimitRetries > 10)
                 throw new ArgumentException("TuneIn consecutive HTTP 429 retries must be between 0 and 10.");
+            if (value.MaximumForbiddenRetries < 1 || value.MaximumForbiddenRetries > 20)
+                throw new ArgumentException("TuneIn HTTP 403 retries must be between 1 and 20.");
             ValidateStoredLibraryObservation(value);
             if (value.PodcastEpisodeOrder != null && !new[] { "Latest", "Oldest", "Provider" }.Contains(value.PodcastEpisodeOrder))
                 throw new ArgumentException("Invalid podcast episode order.");

@@ -55,8 +55,11 @@ namespace MediaBrowser.Plugins.TuneIn
         [DataMember] public int? MaxStationCount { get; set; }
         [DataMember] public int TraversalDepthLimit { get; set; }
         [DataMember] public int ApiRequestIntervalSeconds { get; set; }
+        [DataMember] public int MaximumSimultaneousCatalogRequests { get; set; }
         [DataMember] public int MaximumRateLimitWaitMinutes { get; set; }
         [DataMember] public int MaximumConsecutiveRateLimitRetries { get; set; }
+        [DataMember] public bool EnableForbiddenRetries { get; set; }
+        [DataMember] public int MaximumForbiddenRetries { get; set; }
         [DataMember] public bool AllowPartialCatalogImport { get; set; }
         [DataMember] public bool EnableDiscoveryProgressiveImport { get; set; }
         [DataMember] public int ProgressiveFirstEntries { get; set; }
@@ -70,7 +73,9 @@ namespace MediaBrowser.Plugins.TuneIn
             DiscoveryDeadlineHours = c.DiscoveryDeadlineHours, ImportDeadlineHours = c.ImportDeadlineHours,
             MaxStationCount = c.MaxStationCount, TraversalDepthLimit = c.TraversalDepthLimit,
             ApiRequestIntervalSeconds = c.ApiRequestIntervalSeconds, MaximumRateLimitWaitMinutes = c.MaximumRateLimitWaitMinutes,
+            MaximumSimultaneousCatalogRequests = c.MaximumSimultaneousCatalogRequests,
             MaximumConsecutiveRateLimitRetries = c.MaximumConsecutiveRateLimitRetries,
+            EnableForbiddenRetries = c.EnableForbiddenRetries, MaximumForbiddenRetries = c.MaximumForbiddenRetries,
             AllowPartialCatalogImport = c.AllowPartialCatalogImport, EnableDiscoveryProgressiveImport = c.EnableDiscoveryProgressiveImport,
             ProgressiveFirstEntries = c.ProgressiveFirstEntries, ProgressiveMinimumNewEntries = c.ProgressiveMinimumNewEntries,
             ProgressiveMinimumGrowthPercent = c.ProgressiveMinimumGrowthPercent,

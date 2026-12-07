@@ -1124,14 +1124,18 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.view.querySelector('.hideRegionalGenres').disabled = catalogDisabled;
         instance.view.querySelector('.allowPartialCatalogImport').disabled = catalogDisabled;
         instance.view.querySelector('.apiRequestIntervalSeconds').disabled = catalogDisabled;
+        instance.view.querySelector('.maximumSimultaneousCatalogRequests').disabled = catalogDisabled;
         instance.view.querySelector('.maximumRateLimitWaitMinutes').disabled = catalogDisabled;
         instance.view.querySelector('.maximumConsecutiveRateLimitRetries').disabled = catalogDisabled;
+        instance.view.querySelector('.enableForbiddenRetries').disabled = catalogDisabled;
+        instance.view.querySelector('.maximumForbiddenRetries').disabled = catalogDisabled;
         instance.view.querySelector('.importDeadlineHours').disabled = catalogDisabled;
         instance.view.querySelector('.discoveryDeadlineHours').disabled = catalogDisabled;
         instance.view.querySelector('.maxStationCount').disabled = catalogDisabled;
         instance.view.querySelector('.traversalDepthLimit').disabled = catalogDisabled;
         instance.view.querySelector('.podcastEpisodeOrder').disabled = catalogDisabled;
         instance.view.querySelector('.enableCatalogIdentityDiagnostics').disabled = catalogDisabled;
+        instance.view.querySelector('.captureCatalogErrorResponse').disabled = catalogDisabled;
         instance.view.querySelector('.verifyStoredLibraryAfterImport').disabled = catalogDisabled;
         instance.view.querySelector('.storedLibraryObservationSeconds').disabled = catalogDisabled
             || !instance.view.querySelector('.verifyStoredLibraryAfterImport').checked;
@@ -1771,7 +1775,6 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var elapsed = formatDuration(elapsedSeconds(status));
         var progressAge = formatDuration(progressAgeSeconds(status));
         var pages = typeof status.CatalogPagesCached === 'number' ? status.CatalogPagesCached.toLocaleString() : null;
-        var pageLimit = typeof status.CatalogPagesLimit === 'number' ? status.CatalogPagesLimit.toLocaleString() : null;
         var summary = [];
         instance.view.querySelector('.refreshSummaryState').textContent =
             status.State && status.State !== 'NeverRun' ? ' - ' + statusLabel(status.State) : '';
@@ -1799,8 +1802,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         if (status.Busy && status.Phase === 'Importing' && status.ImportFoldersTotal)
             work = formatMessage('foldersServed', { served: formattedNumber(status.ImportFoldersServed), total: formattedNumber(status.ImportFoldersTotal) }, status.ImportFoldersTotal);
         else if (status.Busy && status.Phase === 'Discovering' && pages != null) {
-            work = formatMessage(pageLimit == null ? 'catalogPages' : 'catalogPagesLimit',
-                { count: pages, limit: pageLimit }, status.CatalogPagesCached);
+            work = formatMessage('catalogPages', { count: pages }, status.CatalogPagesCached);
             if (status.CategoriesTotal)
                 work += '; ' + formatMessage('categoriesChecked', { checked: formattedNumber(status.CategoriesCompleted), total: formattedNumber(status.CategoriesTotal) }, status.CategoriesTotal);
         }
@@ -1913,6 +1915,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             instance.view.querySelector('.refreshFailureLog').textContent = '';
             instance.view.querySelector('.refreshFailureLog').hidden = true;
             instance.view.querySelector('.refreshLogMessage').textContent = '';
+            clearResponsePreview(instance);
         }
         if (instance.refreshSection.open) renderCategoryRefresh(instance, status);
         refreshControls(instance, true);
@@ -2303,6 +2306,12 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.view.querySelector('.refreshCancel').disabled = !available || !instance.refreshBusy || !!instance.refreshAction;
         instance.view.querySelector('.refreshLogButton').disabled = !available || !hasRefreshReport(status)
             || status.Busy || !status.FinishedUtc || !!instance.refreshAction || !!instance.refreshLogAction;
+        instance.view.querySelector('.refreshResponseButton').disabled = !available || !instance.config
+            || !instance.config.CaptureCatalogErrorResponse || !status || status.Busy || !!instance.refreshResponseAction;
+        instance.view.querySelector('.refreshResponseCompareButton').disabled =
+            instance.view.querySelector('.refreshResponseButton').disabled
+            || instance.view.querySelector('.refreshResponsePreview').hidden || !instance.refreshComparisonAvailable
+            || !!instance.refreshComparisonAttempted;
         instance.refreshCategoryRows.forEach(function (row, category) {
             row.control.disabled = blocked(category) || !!(status && status.HasCompleteBaseline === false
                 && (status.Categories || []).length > 1);
@@ -2335,6 +2344,107 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
 
     function hasRefreshReport(status) {
         return !!status && (status.ReportAvailable === true || status.State === 'Error');
+    }
+
+    function clearResponsePreview(instance) {
+        clearTimeout(instance.refreshResponseTimer);
+        var preview = instance.view.querySelector('.refreshResponsePreview');
+        preview.textContent = '';
+        preview.hidden = true;
+        instance.refreshComparisonAttempted = false;
+        instance.refreshComparisonAvailable = false;
+        instance.view.querySelector('.refreshResponseCompareButton').disabled = true;
+        instance.view.querySelector('.refreshResponseMessage').textContent = '';
+    }
+
+    function formatResponseDiagnostic(result) {
+        function value(item) { return item == null ? 'not available' : String(item); }
+        return 'HTTP ' + result.StatusCode + '\nRetry-After: ' + (result.RetryAfter || 'not available')
+            + '\nRequest User-Agent: ' + (result.RequestUserAgent || 'unknown')
+            + '\nRequest Accept: ' + (result.RequestAccept || 'unknown')
+            + '\nConfigured HTTP version: ' + (result.ConfiguredHttpVersion || 'unknown')
+            + '\nEffective HTTP version: ' + (result.EffectiveHttpVersion || 'unknown')
+            + '\nProxy: ' + (result.ProxyConfiguration || 'unknown')
+            + '\n403 retries used in refresh at capture: ' + value(result.ForbiddenRetriesUsed)
+            + '\nReported server: ' + (result.ServerHint || 'not available')
+            + '\nContent-Type: ' + (result.ContentType || 'not available')
+            + '\nCharset: ' + (result.ContentCharset || 'not available')
+            + '\nContent-Encoding: ' + (result.ContentEncoding || 'not available')
+            + '\nContent-Length: ' + value(result.ContentLength)
+            + '\nBody bytes read: ' + value(result.BodyBytesRead)
+            + '\nRedaction removed all visible text: ' + value(result.RedactionRemovedAllText)
+            + '\nCloudflare Ray ID: ' + (result.CloudflareRayId || 'not available')
+            + '\nCloudflare mitigation: ' + (result.CloudflareMitigation || 'not available')
+            + '\nBody: ' + result.BodyStatus + '\n\n' + (result.BodyPreview || '');
+    }
+
+    function retrieveResponsePreview(instance) {
+        if (!instance.refreshVisible || instance.view.querySelector('.refreshResponseButton').disabled) return;
+        var epoch = instance.viewEpoch;
+        var finishedUtc = instance.refreshStatus && instance.refreshStatus.FinishedUtc;
+        var action = {};
+        instance.refreshResponseAction = action;
+        refreshControls(instance, instance.refreshAvailable);
+        return ApiClient.ajax({
+            type: 'GET', dataType: 'json', url: ApiClient.getUrl('TuneIn/Refresh/ResponseDiagnostics')
+        }).then(function (result) {
+            if (epoch !== instance.viewEpoch || !instance.refreshVisible || !instance.refreshStatus
+                || !instance.config || !instance.config.CaptureCatalogErrorResponse
+                || instance.refreshStatus.Busy || instance.refreshStatus.FinishedUtc !== finishedUtc) return;
+            var expires = Date.parse(result.ExpiresUtc);
+            if (!Number.isFinite(expires) || expires <= Date.now()) throw new Error('Response preview expired.');
+            var preview = instance.view.querySelector('.refreshResponsePreview');
+            preview.textContent = formatResponseDiagnostic(result);
+            if (result.Comparison) preview.textContent += '\n\n--- Direct comparison ---\n' + formatResponseDiagnostic(result.Comparison);
+            instance.refreshComparisonAvailable = result.ComparisonAvailable === true;
+            preview.hidden = false;
+            feedbackMessage(instance.view.querySelector('.refreshResponseMessage'), 'Review carefully before sharing.');
+            clearTimeout(instance.refreshResponseTimer);
+            instance.refreshResponseTimer = setTimeout(function () { clearResponsePreview(instance); }, expires - Date.now());
+        }).catch(function () {
+            if (epoch === instance.viewEpoch && instance.refreshVisible)
+                feedbackMessage(instance.view.querySelector('.refreshResponseMessage'), 'No recent response is available, or capture is disabled.', true);
+        }).then(function () {
+            if (instance.refreshResponseAction === action) {
+                instance.refreshResponseAction = null;
+                if (epoch === instance.viewEpoch) refreshControls(instance, instance.refreshAvailable);
+            }
+        });
+    }
+
+    function compareResponse(instance) {
+        if (!instance.refreshVisible || instance.view.querySelector('.refreshResponseCompareButton').disabled) return;
+        var epoch = instance.viewEpoch;
+        var finishedUtc = instance.refreshStatus && instance.refreshStatus.FinishedUtc;
+        var action = {};
+        instance.refreshComparisonAttempted = true;
+        instance.refreshComparisonAvailable = false;
+        instance.refreshResponseAction = action;
+        feedbackMessage(instance.view.querySelector('.refreshResponseMessage'), 'Sending one direct comparison request...');
+        refreshControls(instance, instance.refreshAvailable);
+        return ApiClient.ajax({
+            type: 'POST', dataType: 'json', url: ApiClient.getUrl('TuneIn/Refresh/ResponseDiagnostics/Compare')
+        }).then(function (result) {
+            if (epoch !== instance.viewEpoch || !instance.refreshVisible || !instance.refreshStatus
+                || !instance.config || !instance.config.CaptureCatalogErrorResponse || instance.refreshStatus.Busy
+                || instance.refreshStatus.FinishedUtc !== finishedUtc) return;
+            var expires = Date.parse(result.ExpiresUtc);
+            if (!Number.isFinite(expires) || expires <= Date.now()) throw new Error('Response preview expired.');
+            var preview = instance.view.querySelector('.refreshResponsePreview');
+            if (preview.hidden) return;
+            preview.textContent += '\n\n--- Direct comparison ---\n' + formatResponseDiagnostic(result);
+            feedbackMessage(instance.view.querySelector('.refreshResponseMessage'), 'Review carefully before sharing. The two requests may differ.');
+            clearTimeout(instance.refreshResponseTimer);
+            instance.refreshResponseTimer = setTimeout(function () { clearResponsePreview(instance); }, expires - Date.now());
+        }).catch(function () {
+            if (epoch === instance.viewEpoch && instance.refreshVisible)
+                feedbackMessage(instance.view.querySelector('.refreshResponseMessage'), 'Comparison failed or the response expired; reproduce the failure to try again.', true);
+        }).then(function () {
+            if (instance.refreshResponseAction === action) {
+                instance.refreshResponseAction = null;
+                if (epoch === instance.viewEpoch) refreshControls(instance, instance.refreshAvailable);
+            }
+        });
     }
 
     function retrieveRefreshLog(instance) {
@@ -2493,6 +2603,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             settingError(instance, '.apiRequestIntervalSeconds', 'Use a whole number from 1 to 30 for the API request interval.');
             return false;
         }
+        var maximumSimultaneousCatalogRequests = String(instance.view.querySelector('.maximumSimultaneousCatalogRequests').value || '').trim();
+        if (!/^[0-9]+$/.test(maximumSimultaneousCatalogRequests) || Number(maximumSimultaneousCatalogRequests) < 1 || Number(maximumSimultaneousCatalogRequests) > 4) {
+            settingError(instance, '.maximumSimultaneousCatalogRequests', 'Use a whole number from 1 to 4 for maximum simultaneous catalog requests.');
+            return false;
+        }
         var discoveryDeadline = String(instance.view.querySelector('.discoveryDeadlineHours').value || '').trim();
         var maximumRateLimitWait = String(instance.view.querySelector('.maximumRateLimitWaitMinutes').value || '').trim();
         if (!/^[0-9]+$/.test(maximumRateLimitWait) || Number(maximumRateLimitWait) < 5 || Number(maximumRateLimitWait) > 60) {
@@ -2502,6 +2617,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var rateLimitRetries = String(instance.view.querySelector('.maximumConsecutiveRateLimitRetries').value).trim();
         if (!/^[0-9]+$/.test(rateLimitRetries) || Number(rateLimitRetries) > 10) {
             settingError(instance, '.maximumConsecutiveRateLimitRetries', 'Use a whole number from 0 to 10 for consecutive HTTP 429 retries.');
+            return false;
+        }
+        var forbiddenRetries = String(instance.view.querySelector('.maximumForbiddenRetries').value).trim();
+        if (!/^[0-9]+$/.test(forbiddenRetries) || Number(forbiddenRetries) < 1 || Number(forbiddenRetries) > 20) {
+            settingError(instance, '.maximumForbiddenRetries', 'Use a whole number from 1 to 20 for HTTP 403 retries per refresh.');
             return false;
         }
         if (!/^[0-9]+$/.test(discoveryDeadline) || Number(discoveryDeadline) < 2 || Number(discoveryDeadline) > 48) {
@@ -2572,14 +2692,18 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         config.Username = instance.view.querySelector('.txtUsername').value.trim() || null;
         config.LatLon = coordinates || null;
         config.ApiRequestIntervalSeconds = Number(requestInterval);
+        config.MaximumSimultaneousCatalogRequests = Number(maximumSimultaneousCatalogRequests);
         config.MaximumRateLimitWaitMinutes = Number(maximumRateLimitWait);
         config.MaximumConsecutiveRateLimitRetries = Number(rateLimitRetries);
+        config.EnableForbiddenRetries = instance.view.querySelector('.enableForbiddenRetries').checked;
+        config.MaximumForbiddenRetries = Number(forbiddenRetries);
         config.ImportDeadlineHours = Number(importDeadline);
         config.DiscoveryDeadlineHours = Number(discoveryDeadline);
         config.MaxStationCount = maxStationCount === '' ? null : Number(maxStationCount);
         config.TraversalDepthLimit = Number(traversalDepth);
         config.PodcastEpisodeOrder = instance.view.querySelector('.podcastEpisodeOrder').value;
         config.EnableCatalogIdentityDiagnostics = instance.view.querySelector('.enableCatalogIdentityDiagnostics').checked;
+        config.CaptureCatalogErrorResponse = instance.view.querySelector('.captureCatalogErrorResponse').checked;
         config.VerifyStoredLibraryAfterImport = observationEnabled;
         if (validObservationWait) config.StoredLibraryObservationSeconds = Number(observationWait);
         config.AllowDirectHlsPlayback = instance.view.querySelector('.allowDirectHlsPlayback').checked;
@@ -2628,6 +2752,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 }
                 instance.view.querySelector('.discoveryRiskUpgradeNotice').hidden = true;
                 instance.config = config;
+                if (!config.CaptureCatalogErrorResponse) clearResponsePreview(instance);
                 showSaveHistory(instance, true, !configurationRequired(config));
                 instance.savedFilteringConfig = JSON.parse(JSON.stringify(config));
                 if (filteringChanged) {
@@ -2911,6 +3036,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         view.querySelector('.refreshStart').addEventListener('click', function () { return doRefresh(instance, 'Start'); });
         view.querySelector('.refreshCancel').addEventListener('click', function () { return doRefresh(instance, 'Cancel'); });
         view.querySelector('.refreshLogButton').addEventListener('click', function () { return retrieveRefreshLog(instance); });
+        view.querySelector('.refreshResponseButton').addEventListener('click', function () { return retrieveResponsePreview(instance); });
+        view.querySelector('.refreshResponseCompareButton').addEventListener('click', function () { return compareResponse(instance); });
         view.querySelector('.diagnosticsCapture').addEventListener('click', function () { return diagnosticsCapture(instance); });
         view.querySelector('.diagnosticsPacks').addEventListener('change', function () { return diagnosticsSelect(instance); });
         view.querySelector('.diagnosticsReviewed').addEventListener('change', function () {
@@ -3092,6 +3219,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.view.querySelector('.refreshFailureLog').hidden = true;
         instance.view.querySelector('.refreshLogMessage').textContent = '';
         instance.refreshLogAction = null;
+        instance.refreshResponseAction = null;
+        clearResponsePreview(instance);
         instance.config = null;
         instance.refreshStatus = null;
         renderOptionalChecks(instance, null);
@@ -3123,10 +3252,15 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             view.querySelector('.txtLatLon').value = config.LatLon || '';
             view.querySelector('.apiRequestIntervalSeconds').value =
                 config.ApiRequestIntervalSeconds == null ? 3 : Math.min(config.ApiRequestIntervalSeconds, 30);
+            view.querySelector('.maximumSimultaneousCatalogRequests').value =
+                config.MaximumSimultaneousCatalogRequests == null ? 2 : config.MaximumSimultaneousCatalogRequests;
             view.querySelector('.maximumRateLimitWaitMinutes').value =
                 config.MaximumRateLimitWaitMinutes == null ? 15 : config.MaximumRateLimitWaitMinutes;
             view.querySelector('.maximumConsecutiveRateLimitRetries').value =
                 config.MaximumConsecutiveRateLimitRetries == null ? 6 : config.MaximumConsecutiveRateLimitRetries;
+            view.querySelector('.enableForbiddenRetries').checked = config.EnableForbiddenRetries === true;
+            view.querySelector('.maximumForbiddenRetries').value =
+                config.MaximumForbiddenRetries == null ? 10 : config.MaximumForbiddenRetries;
             view.querySelector('.importDeadlineHours').value =
                 config.ImportDeadlineHours == null ? 24 : config.ImportDeadlineHours;
             view.querySelector('.discoveryDeadlineHours').value =
@@ -3137,6 +3271,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 config.TraversalDepthLimit == null ? 10 : config.TraversalDepthLimit;
             view.querySelector('.podcastEpisodeOrder').value = config.PodcastEpisodeOrder || 'Latest';
             view.querySelector('.enableCatalogIdentityDiagnostics').checked = config.EnableCatalogIdentityDiagnostics === true;
+            view.querySelector('.captureCatalogErrorResponse').checked = config.CaptureCatalogErrorResponse === true;
             view.querySelector('.verifyStoredLibraryAfterImport').checked = config.VerifyStoredLibraryAfterImport === true;
             view.querySelector('.storedLibraryObservationSeconds').value =
                 config.StoredLibraryObservationSeconds == null ? 90 : config.StoredLibraryObservationSeconds;
@@ -3239,6 +3374,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         this.view.querySelector('.refreshFailureLog').hidden = true;
         this.view.querySelector('.refreshLogMessage').textContent = '';
         this.refreshLogAction = null;
+        this.refreshResponseAction = null;
+        clearResponsePreview(this);
         if (this.loadingConfig || this.saving) {
             this.loadingConfig = false;
             loading.hide();
