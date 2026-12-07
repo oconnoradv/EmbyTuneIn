@@ -76,17 +76,19 @@ The diagnostics work originated at
 was integrated in scoped aggregate
 [`0aa7adb`](https://github.com/oconnoradv/EmbyTuneIn/commit/0aa7adbb6bd0aa1b404cf37fbdbcb27d9dd35367),
 and is prepared after upstream PR #9 in fork branch `oconnoradv-tunein-post-pr9-refresh`.
-The current branch head is [`c970067`](https://github.com/oconnoradv/EmbyTuneIn/commit/c9700678f6ac6a8f76d8909ddb1e057be679f772),
-one commit after [`ec1487e`](https://github.com/oconnoradv/EmbyTuneIn/commit/ec1487e28e115b3d17583e692edb1c576c93e52d),
-which is a historical checkpoint, not the current candidate. Upstream PR #9's
-current head is an ancestor of the Layer E candidate. The fork-only
+The current branch head is [`712aa2a`](https://github.com/oconnoradv/EmbyTuneIn/commit/712aa2af1c7a68779e2da63f15f951b40d6df120);
+[`c970067`](https://github.com/oconnoradv/EmbyTuneIn/commit/c9700678f6ac6a8f76d8909ddb1e057be679f772)
+and [`ec1487e`](https://github.com/oconnoradv/EmbyTuneIn/commit/ec1487e28e115b3d17583e692edb1c576c93e52d)
+are historical checkpoints. Upstream PR #9's current head is an ancestor of
+the Layer E candidate. The fork-only
 [RC5.3 prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.3)
-has been republished as revision 2 under the same release ID and tag. Its tag
+has been republished as revision 3 under the same release ID and tag. Its tag
 now targets scoped aggregate
-[`d43153f`](https://github.com/oconnoradv/EmbyTuneIn/commit/d43153fafdd109edc9d3044a1d11b26a434dfe85);
-the post-PR9 candidate is
-[`c970067`](https://github.com/oconnoradv/EmbyTuneIn/commit/c9700678f6ac6a8f76d8909ddb1e057be679f772).
-The release is not an upstream submission.
+[`2ac27b3`](https://github.com/oconnoradv/EmbyTuneIn/commit/2ac27b3a632e708b7662c256c0ddaa4d6048d639),
+not the post-PR9 candidate. The latest UI change originated at
+[`c5cf64c`](https://github.com/oconnoradv/EmbyTuneIn/commit/c5cf64c0421de8f1a0c0e9d05bf8a8da8b909a38);
+its source, aggregate and candidate commits have identical patch IDs. The
+release is not an upstream submission.
 
 The candidate mitigates intermittent catalog failures, but the provider's
 HTTP 403 cause remains unknown; this is not a confirmed fix.
@@ -99,7 +101,9 @@ HTTP 403 cause remains unknown; this is not a confirmed fix.
   and when the setting is missing. An explicitly saved `false` remains
   disabled. The retry budget is configurable from 1–20 (default 10). A global
   60-second cooldown pauses new catalog requests; in-flight requests continue
-  and playback is unaffected.
+  and playback is unaffected. The checkbox, maximum-retries input and
+  accessible help share a responsive row; retry behavior is unchanged by
+  this layout adjustment.
 - Catalog concurrency is configurable from 1–4 (default 2); existing pacing
   staggers request starts. The Current work display no longer shows
   “(limit 60,000)”; enforcement is unchanged. The focused UI regression test
@@ -110,15 +114,16 @@ HTTP 403 cause remains unknown; this is not a confirmed fix.
   automatic. Review diagnostic previews for private information before
   sharing.
 
-The republished DLL has assembly version `1.2.10.0`, file version `1.2.10.1`,
-and SHA-256 `208739706230f93eb71abaf7631114274c29c63221e39c079ed766ec49f558a8`.
+Anyone who downloaded an earlier RC5.3 should redownload it and verify DLL
+file version `1.2.10.2`. The republished DLL has assembly version `1.2.10.0`
+and SHA-256 `eac22d35a20d07c31494540fb62385e8f356b6e6caa8712d66d93a718a3595c7`.
 The release metadata records the exact scoped-aggregate source and its project
 assembly/file version `1.2.8.0`; the later post-PR9 candidate project has
 version `1.2.9.0`. The release versions are build overrides, not source-project
 or upstream version-policy changes. Future catalog updates may replace this
 custom build.
 
-The republication reports 817 .NET tests passed, three skipped, and 214
+The republication reports 817 .NET tests passed, three skipped, and 215
 dashboard tests passed, with real FFmpeg enabled. The skipped checks require
 real Defender, Defender cloud policy, or a published artwork pack. No live
 deployment or Emby host integration test was performed; automated tests do
