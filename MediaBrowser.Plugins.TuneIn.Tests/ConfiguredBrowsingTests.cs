@@ -29,6 +29,18 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         private static PluginConfiguration Ready() => new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true };
 
         [Theory]
+        [InlineData("", true)]
+        [InlineData("<EnableForbiddenRetries>false</EnableForbiddenRetries>", false)]
+        [InlineData("<EnableForbiddenRetries>true</EnableForbiddenRetries>", true)]
+        public void ForbiddenRetriesDefaultToEnabledWithoutOverwritingSavedChoice(string setting, bool expected)
+        {
+            using var reader = new StringReader("<PluginConfiguration>" + setting + "</PluginConfiguration>");
+            var config = (PluginConfiguration)new XmlSerializer(typeof(PluginConfiguration)).Deserialize(reader);
+            Assert.Equal(expected, config.EnableForbiddenRetries);
+            Assert.Equal(expected, new ConfigurationSnapshot(config).Value.EnableForbiddenRetries);
+        }
+
+        [Theory]
         [InlineData(0, false)]
         [InlineData(1, true)]
         [InlineData(10, true)]

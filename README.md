@@ -449,7 +449,9 @@ HTTP version. Runtime-added headers and the effective proxy remain unknown.
 Redirects and cookies are disabled for the direct comparison; successful
 response bodies are not shown.
 
-**Retry HTTP 403 responses during refresh** is off by default. When enabled,
+**Retry HTTP 403 responses during refresh** is on by default for new configurations
+or configurations without this setting; an explicitly saved disabled setting is
+retained. When enabled,
 the configured 1–20 retries (default 10) are shared across the entire refresh,
 including interruption recovery, not per page. A catalog HTTP 403 pauses all
 new catalog requests for at least 60 seconds; another 403 extends the pause.

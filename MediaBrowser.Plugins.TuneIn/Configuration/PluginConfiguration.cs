@@ -32,7 +32,7 @@ namespace MediaBrowser.Plugins.TuneIn.Configuration
         public int MaximumSimultaneousCatalogRequests { get; set; } = DefaultSimultaneousCatalogRequests;
         public int MaximumRateLimitWaitMinutes { get; set; } = 15;
         public int MaximumConsecutiveRateLimitRetries { get; set; } = 6;
-        public bool EnableForbiddenRetries { get; set; }
+        public bool EnableForbiddenRetries { get; set; } = true;
         public int MaximumForbiddenRetries { get; set; } = 10;
         public int DiscoveryDeadlineHours { get; set; } = 12;
         public int ImportDeadlineHours { get; set; } = 24;
