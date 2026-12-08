@@ -75,6 +75,7 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 - Investigate playback cooldown test flakiness.
 - Complete real-Emby accessibility and compatibility checks.
 - Extend diagnostic packs to other modules.
+- Investigate [Emby transport failure recovery](https://github.com/oconnoradv/EmbyTuneIn/issues/25).
 
 ## Install
 
