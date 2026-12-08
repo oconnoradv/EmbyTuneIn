@@ -39,10 +39,10 @@ coordination would not be a safe boundary. This does not prove all other
 decompositions impossible. The remaining feature scope is combined without
 inventing an adapter or weakening safeguards.
 
-The bundled library image and channel thumbnail are now a separately
-validated first functional layer. The earlier parser-removal branch is also
-an actual predecessor. The rest remains one large coupled functional commit;
-further work is needed if small upstream PRs are mandatory.
+At that checkpoint, the bundled library image and channel thumbnail were a
+separately validated functional layer, preceded by parser removal. The rest
+was one large coupled functional commit; further decomposition would be needed
+if small upstream PRs were mandatory.
 
 ## Stages and reading guidance
 
@@ -59,17 +59,17 @@ further work is needed if small upstream PRs are mandatory.
    reference material, not runtime translation support. Layer 2 has no net
    diff and is not in this branch's ancestry.
 3. **Parser cleanup:** layer 3 to
-   `oconnoradv-tunein-parser-cleanup-layer` at
-   `f11122b2808e2a7da52e958e946057601055e081` removes the unused vendored
+   [`f11122b`](https://github.com/oconnoradv/EmbyTuneIn/commit/f11122b2808e2a7da52e958e946057601055e081)
+   removes the unused vendored
    HtmlAgilityPack. Its direct parent is layer 3.
 4. **Library artwork:** parser cleanup to
-   `oconnoradv-tunein-library-artwork-layer` at
-   `e7d055dcb392d7b2939728bed155fab42527fcad` bundles the library image and
+   [`e7d055d`](https://github.com/oconnoradv/EmbyTuneIn/commit/e7d055dcb392d7b2939728bed155fab42527fcad)
+   bundles the library image and
    uses it for plugin and channel images. Its data-version bump invalidates
    the old channel cache.
 5. **Coupled remainder:** library artwork to
-   `oconnoradv-tunein-refresh-artwork-layer` at
-   `7dfd63a4a8d16063342b2e6572ac290c5657f0fd`. Review in these conceptual
+   [`7dfd63a`](https://github.com/oconnoradv/EmbyTuneIn/commit/7dfd63a4a8d16063342b2e6572ac290c5657f0fd).
+   Review in these conceptual
    passes, while recognizing that they are one large commit:
    - Follow discovery to staged import and `TuneInChannel`'s Emby bridge.
      Inspect complete traversal/token verification and out-of-scope
