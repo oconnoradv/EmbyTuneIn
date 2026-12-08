@@ -2072,7 +2072,7 @@ test('library refresh is an always-expanded section inside the collapsible Catal
 
 test('catalog refresh guidance is in the disclosure header and available when collapsed', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /<details class="tuneInSection tuneInNeutralPanel tuneInRefresh">\s*<summary class="refreshSummary tuneInGuideSummary"><span class="refreshSummaryContent"><span>Catalog Refresh<\/span>[\s\S]*?<span class="refreshSummaryState"><\/span><span class="refreshSummaryDetails"><\/span><span class="refreshOverall"><\/span><\/span><a href="#tuneInRefreshGuide" class="tuneInGuideLink tuneInRefreshGuideLink" aria-label="Catalog refresh guidance">Guidance<\/a><\/summary>/);
+    assert.match(html, /<details class="tuneInSection tuneInNeutralPanel tuneInRefresh">\s*<summary class="refreshSummary tuneInGuideSummary"><span class="refreshSummaryContent"><span>Catalog Refresh<\/span>[\s\S]*?<span class="refreshSummaryState"><\/span><span class="refreshSummaryDetails" role="region" aria-label="Refresh progress details"><\/span><span class="refreshOverall"><\/span><\/span><a href="#tuneInRefreshGuide" class="tuneInGuideLink tuneInRefreshGuideLink" aria-label="Catalog refresh guidance">Guidance<\/a><\/summary>/);
     assert.match(html, /\.refreshSummary\.tuneInGuideSummary\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\) auto;[^}]*align-items:\s*start/);
     assert.match(html, /\.refreshSummaryContent\s*\{[^}]*min-inline-size:\s*0;[^}]*overflow-wrap:\s*anywhere/);
     assert.match(html, /<\/details>\s*<dialog id="tuneInRefreshGuide"[\s\S]*?<\/dialog>\s*<details class="tuneInSection tuneInNeutralPanel">/);
@@ -4438,7 +4438,7 @@ for (const phase of ['discovery', 'import']) test('refresh status identifies the
     app.instance.onPause();
 });
 
-test('refresh summary keeps the state separate from expanded live discovery details', async () => {
+test('refresh summary keeps discovery progress on a separate line in both disclosure states', async () => {
     const app = harness(true);
     const visit = app.instance.onResume();
     app.reads[0].resolve({});
@@ -4455,11 +4455,17 @@ test('refresh summary keeps the state separate from expanded live discovery deta
     await visit;
     app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
     assert.equal(app.elements['.tuneInRefresh'].open, false);
-    assert.equal(app.elements['.refreshSummaryState'].textContent, ' - Running');
+    assert.equal(app.elements['.refreshSummaryState'].textContent, ' - Running - Discovering - Music');
     assert.match(app.elements['.refreshSummaryDetails'].textContent,
-        / - Discovering - Music - 1(?:,|\.|\s)?842 pages - progress \d+ sec ago/);
+        /^ - 1(?:,|\.|\s)?842 pages - progress \d+ sec ago$/);
+    assert.equal(app.elements['.refreshSummaryDetails'].attributes.tabindex, '0');
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    assert.equal(app.elements['.tuneInRefresh'].open, true);
+    assert.equal(app.elements['.refreshSummaryState'].textContent, ' - Running - Discovering - Music');
+    assert.match(app.elements['.refreshSummaryDetails'].textContent, /^ - 1(?:,|\.|\s)?842 pages - progress \d+ sec ago$/);
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /\.tuneInRefresh:not\(\[open\]\)\s*>\s*\.refreshSummary\s+\.refreshSummaryDetails\s*\{\s*display:\s*none/);
+    assert.match(html, /\.refreshIndicator:not\(\[hidden\]\)\s*~\s*\.refreshSummaryDetails:not\(:empty\)\s*\{[^}]*display:\s*block;[^}]*font-size:\s*\.85em;[^}]*white-space:\s*nowrap;[^}]*overflow-x:\s*auto/);
+    assert.match(html, /\.tuneInRefresh:not\(\[open\]\)\s*>\s*\.refreshSummary\s+\.refreshIndicator\[hidden\]\s*~\s*\.refreshSummaryDetails\s*\{\s*display:\s*none/);
     assert.match(app.elements['.refreshElapsed'].textContent, /sec/);
     assert.match(app.elements['.refreshWork'].textContent,
         /^1(?:,|\.|\s)?842 catalog pages\n2 \/ 8 categories checked$/);
@@ -4467,6 +4473,25 @@ test('refresh summary keeps the state separate from expanded live discovery deta
     assert.match(app.elements['.refreshLastProgress'].textContent, /\d+ sec ago/);
     assert.match(app.elements['.refreshDiagnosticsText'].textContent,
         /Provider requests: 25 attempts, 24 successful; 8 cached page replays; 1 active HTTP request; 2 rate-limit retries; Resumed from checkpoint/);
+    app.instance.onPause();
+});
+
+test('refresh summary handles missing progress and preserves non-running outcome', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'Running', Phase: 'Discovering', Category: 'music', Busy: true });
+    await visit;
+    assert.equal(app.elements['.refreshSummaryState'].textContent, ' - Running - Discovering - Music');
+    assert.equal(app.elements['.refreshSummaryDetails'].textContent, '');
+    assert.equal(app.elements['.refreshSummaryDetails'].attributes.tabindex, undefined);
+    assert.match(app.elements['.refreshOverall'].textContent, /not all categories confirmed successful/);
+    [...app.timers.values()][0].handler();
+    app.refresh[1].resolve({ State: 'Completed', Busy: false, Categories: [{ Category: 'music', State: 'Imported' }] });
+    await settle();
+    assert.equal(app.elements['.refreshSummaryState'].textContent, ' - Completed');
+    assert.equal(app.elements['.refreshSummaryDetails'].textContent, '');
+    assert.match(app.elements['.refreshOverall'].textContent, /successful/);
     app.instance.onPause();
 });
 
@@ -5237,6 +5262,8 @@ test('refresh work metric switches to actual folder progress during import', asy
         ImportFoldersServed: 248, ImportFoldersTotal: 1107
     });
     await visit;
+    assert.equal(app.elements['.refreshSummaryState'].textContent, ' - Running - Importing - Music');
+    assert.match(app.elements['.refreshSummaryDetails'].textContent, /^ - 248\/1(?:,|\.|\s)?107 folders$/);
     assert.match(app.elements['.refreshSummary'].textContent, /248\/1(?:,|\.|\s)?107 folders/);
     assert.match(app.elements['.refreshWork'].textContent, /248 \/ 1(?:,|\.|\s)?107 folders served/);
     app.instance.onPause();
