@@ -20,7 +20,7 @@ namespace MediaBrowser.Plugins.TuneIn
     {
         private const string PreRollPath = "/multi_bump_sonic_pre_pre.mp3";
         private readonly TuneInDirectory directory;
-        private readonly Func<HttpRequestOptions, Task<HttpResponseInfo>> send;
+        private readonly Func<HttpRequestOptions, bool, Task<HttpResponseInfo>> send;
         private readonly TuneInRequestPacer pacer;
         private readonly Action<string> warning;
         private readonly TimeSpan queueTimeout;
@@ -33,11 +33,13 @@ namespace MediaBrowser.Plugins.TuneIn
 
         internal TuneInPlayback(TuneInDirectory directory, IHttpClient client, Action<string> warning,
             TuneInRequestPacer pacer = null, TimeSpan? queueTimeout = null, TimeSpan? openingTimeout = null,
-            TimeSpan? playlistTimeout = null, SemaphoreSlim externalOpenings = null)
+            TimeSpan? playlistTimeout = null, SemaphoreSlim externalOpenings = null,
+            Func<HttpRequestOptions, bool, Task<HttpResponseInfo>> transport = null)
         {
             this.directory = directory;
-            send = client == null ? (Func<HttpRequestOptions, Task<HttpResponseInfo>>)TuneInPlaybackHttp.SendAsync
-                : options => client.SendAsync(options, "GET");
+            send = transport ?? (client == null
+                ? (Func<HttpRequestOptions, bool, Task<HttpResponseInfo>>)TuneInPlaybackHttp.SendAsync
+                : (options, _) => client.SendAsync(options, "GET"));
             this.warning = warning;
             this.pacer = pacer ?? TuneInRequests.Pacer;
             this.queueTimeout = queueTimeout ?? TimeSpan.FromSeconds(30);
@@ -93,15 +95,22 @@ namespace MediaBrowser.Plugins.TuneIn
                 return await ResolveAsync(snapshot, id, scope.Token).ConfigureAwait(false);
         }
 
+        // Metadata is opt-in per relay open; the caller must establish any client association separately.
         internal async Task<TuneInAudioSource> OpenAsync(string id,
-            Func<TuneInAudioSource, CancellationToken, Stream> decode, CancellationToken token, string attempt = null)
+            Func<TuneInAudioSource, CancellationToken, Stream> decode, CancellationToken token, string attempt = null,
+            TuneInIcyMetadata metadata = null)
         {
             var snapshot = directory.Snapshot();
             var entry = Validate(snapshot, id);
-            var scope = new PlaybackScope(directory, snapshot, token, entry);
+            metadata?.Claim();
+            var capture = metadata != null && entry.StationId.StartsWith("s", StringComparison.Ordinal);
+            if (metadata != null && !capture)
+                metadata.Set(TuneInIcyStatus.Unsupported);
+            PlaybackScope scope = null;
             TuneInAudioSource source = null;
             try
             {
+                scope = new PlaybackScope(directory, snapshot, token, entry);
                 scope.Check();
                 var plan = attempt == null ? null : Attempts.Take(directory, snapshot.Key, id, attempt);
                 if (plan == null)
@@ -110,14 +119,16 @@ namespace MediaBrowser.Plugins.TuneIn
                     plan = (resolved.HasPreRoll ? resolved : resolved.WithoutHls())
                         ?? throw new InvalidDataException("TuneIn offers only HLS streams for this station, which the relay does not open.");
                 }
-                source = await OpenPlanAsync(plan, snapshot, scope, decode, scope.Token).ConfigureAwait(false);
+                source = await OpenPlanAsync(plan, snapshot, scope, decode, scope.Token, capture ? metadata : null).ConfigureAwait(false);
                 scope.Check();
-                return new TuneInAudioSource(new ScopedStream(source, scope, warning), source.ContentType);
+                return new TuneInAudioSource(new ScopedStream(source, scope, warning, metadata), source.ContentType);
             }
             catch
             {
+                if (metadata != null && metadata.Snapshot().Status != TuneInIcyStatus.Invalid)
+                    metadata.Set(TuneInIcyStatus.Ended);
                 try { source?.Dispose(); }
-                finally { scope.Dispose(); }
+                finally { scope?.Dispose(); }
                 throw;
             }
         }
@@ -338,14 +349,14 @@ namespace MediaBrowser.Plugins.TuneIn
         }
 
         private async Task<TuneInAudioSource> FetchAsync(string url, ConfigurationSnapshot snapshot,
-            CancellationToken token, Action countRedirect = null)
+            CancellationToken token, Action countRedirect = null, bool requestMetadata = false)
         {
             var uri = ValidateUrl(url);
             var originalApi = IsApiHost(uri);
             var originalPreRoll = IsPreRoll(url);
             for (var redirects = 0; ; redirects++)
             {
-                var source = await FetchHopAsync(uri, snapshot, token).ConfigureAwait(false);
+                var source = await FetchHopAsync(uri, snapshot, token, requestMetadata).ConfigureAwait(false);
                 if (source.StatusCode == HttpStatusCode.OK) return source;
                 using (source)
                 {
@@ -367,7 +378,8 @@ namespace MediaBrowser.Plugins.TuneIn
             }
         }
 
-        private async Task<TuneInAudioSource> FetchHopAsync(Uri uri, ConfigurationSnapshot snapshot, CancellationToken token)
+        private async Task<TuneInAudioSource> FetchHopAsync(Uri uri, ConfigurationSnapshot snapshot, CancellationToken token,
+            bool requestMetadata)
         {
             directory.CheckCurrent(snapshot, token);
             var operation = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -390,7 +402,7 @@ namespace MediaBrowser.Plugins.TuneIn
                         {
                             Url = uri.AbsoluteUri, CancellationToken = operation.Token, ThrowOnErrorResponse = false,
                             BufferContent = false, UserAgent = TuneInPlaybackHttp.UserAgent
-                        });
+                        }, requestMetadata);
                     }
                     if (IsApiHost(uri))
                         response = await pacer.SendAsync(Start, snapshot.Value.ApiRequestIntervalSeconds, queue.Token)
@@ -409,7 +421,8 @@ namespace MediaBrowser.Plugins.TuneIn
                     return new TuneInAudioSource(response.Content ?? Stream.Null,
                         (response.ContentType ?? "application/octet-stream").Split(';')[0].Trim().ToLowerInvariant(),
                         new HttpOwner(response, operation), uri, response.StatusCode, response.Headers?
-                            .FirstOrDefault(pair => pair.Key.Equals("Location", StringComparison.OrdinalIgnoreCase)).Value);
+                            .FirstOrDefault(pair => pair.Key.Equals("Location", StringComparison.OrdinalIgnoreCase)).Value,
+                        response.Headers?.FirstOrDefault(pair => pair.Key.Equals("icy-metaint", StringComparison.OrdinalIgnoreCase)).Value);
                 }
                 catch (Exception error)
                 {
@@ -433,16 +446,18 @@ namespace MediaBrowser.Plugins.TuneIn
         }
 
         private async Task<TuneInAudioSource> OpenPlanAsync(PlaybackPlan plan, ConfigurationSnapshot snapshot,
-            PlaybackScope scope, Func<TuneInAudioSource, CancellationToken, Stream> decode, CancellationToken token)
+            PlaybackScope scope, Func<TuneInAudioSource, CancellationToken, Stream> decode, CancellationToken token,
+            TuneInIcyMetadata metadata)
         {
             token.ThrowIfCancellationRequested();
             scope.Check();
             if (plan.Url != null)
             {
                 scope.ConsumeOpening();
-                var source = await FetchAsync(plan.Url, snapshot, token).ConfigureAwait(false);
+                var capture = metadata != null && !IsPreRoll(plan.Url) && !plan.IsHls;
+                var source = await FetchAsync(plan.Url, snapshot, token, requestMetadata: capture).ConfigureAwait(false);
                 if (IsRelayableAudio(source.ContentType))
-                    return source;
+                    return capture ? TuneInIcyStream.Wrap(source, source.IcyMetaInt, metadata) : source;
                 source.Dispose();
                 throw new InvalidDataException("Unsupported TuneIn pre-roll/live audio format.");
             }
@@ -451,23 +466,24 @@ namespace MediaBrowser.Plugins.TuneIn
                 if (decode == null) throw new InvalidOperationException("The Emby pre-roll audio decoder is unavailable.");
                 var stages = new Queue<Func<CancellationToken, Task<TuneInAudioSource>>>();
                 foreach (var url in plan.PreRolls)
-                    stages.Enqueue(ct => { scope.Check(); return OpenPlanAsync(new PlaybackPlan { Url = url }, scope.Snapshot, scope, decode, ct); });
-                stages.Enqueue(ct => { scope.Check(); return OpenAlternativesAsync(plan, scope.Snapshot, scope, decode, ct); });
+                    stages.Enqueue(ct => { scope.Check(); return OpenPlanAsync(new PlaybackPlan { Url = url }, scope.Snapshot, scope, decode, ct, metadata); });
+                stages.Enqueue(ct => { scope.Check(); return OpenAlternativesAsync(plan, scope.Snapshot, scope, decode, ct, metadata); });
                 var first = await stages.Dequeue()(token).ConfigureAwait(false);
                 return new TuneInAudioSource(new PcmSequenceStream(first, stages, decode, token), "audio/wav");
             }
-            return await OpenAlternativesAsync(plan, snapshot, scope, decode, token).ConfigureAwait(false);
+            return await OpenAlternativesAsync(plan, snapshot, scope, decode, token, metadata).ConfigureAwait(false);
         }
 
         private async Task<TuneInAudioSource> OpenAlternativesAsync(PlaybackPlan plan, ConfigurationSnapshot snapshot,
-            PlaybackScope scope, Func<TuneInAudioSource, CancellationToken, Stream> decode, CancellationToken token)
+            PlaybackScope scope, Func<TuneInAudioSource, CancellationToken, Stream> decode, CancellationToken token,
+            TuneInIcyMetadata metadata)
         {
             Exception failure = null;
             foreach (var alternative in plan.Alternatives)
             {
                 scope.Check();
                 token.ThrowIfCancellationRequested();
-                try { return await OpenPlanAsync(alternative, snapshot, scope, decode, token).ConfigureAwait(false); }
+                try { return await OpenPlanAsync(alternative, snapshot, scope, decode, token, metadata).ConfigureAwait(false); }
                 catch (Exception error) when (!alternative.HasPreRoll && (error is IOException || error is TimeoutException))
                 {
                     failure = error;
@@ -750,10 +766,16 @@ namespace MediaBrowser.Plugins.TuneIn
             private readonly TuneInAudioSource source;
             private readonly PlaybackScope scope;
             private readonly Action<string> warning;
+            private readonly TuneInIcyMetadata metadata;
+            private readonly CancellationTokenRegistration cancellation;
             private bool disposed;
             private bool failed;
-            internal ScopedStream(TuneInAudioSource source, PlaybackScope scope, Action<string> warning)
-            { this.source = source; this.scope = scope; this.warning = warning; }
+            internal ScopedStream(TuneInAudioSource source, PlaybackScope scope, Action<string> warning,
+                TuneInIcyMetadata metadata)
+            {
+                this.source = source; this.scope = scope; this.warning = warning; this.metadata = metadata;
+                cancellation = metadata == null ? default : scope.Token.Register(() => metadata.Set(TuneInIcyStatus.Ended));
+            }
             public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken token)
             {
                 if (disposed) throw new ObjectDisposedException(nameof(ScopedStream));
@@ -763,6 +785,7 @@ namespace MediaBrowser.Plugins.TuneIn
                         scope.Check();
                         var size = await source.Body.ReadAsync(buffer, offset, count, read.Token).ConfigureAwait(false);
                         scope.Check();
+                        if (size == 0 && count != 0) metadata?.Set(TuneInIcyStatus.Ended);
                         return size;
                     }
                     catch (Exception error)
@@ -779,6 +802,8 @@ namespace MediaBrowser.Plugins.TuneIn
                 if (disposing && !disposed)
                 {
                     disposed = true;
+                    cancellation.Dispose();
+                    metadata?.Set(TuneInIcyStatus.Ended);
                     try { scope.Dispose(); }
                     finally { source.Dispose(); }
                 }
@@ -794,13 +819,15 @@ namespace MediaBrowser.Plugins.TuneIn
         internal Uri EffectiveUrl { get; }
         internal HttpStatusCode StatusCode { get; }
         internal string Location { get; }
+        internal string IcyMetaInt { get; }
         private readonly IDisposable owner;
         private int disposed;
         internal TuneInAudioSource(Stream body, string contentType, IDisposable owner = null,
-            Uri effectiveUrl = null, HttpStatusCode statusCode = HttpStatusCode.OK, string location = null)
+            Uri effectiveUrl = null, HttpStatusCode statusCode = HttpStatusCode.OK, string location = null,
+            string icyMetaInt = null)
         {
             Body = body; ContentType = contentType; this.owner = owner;
-            EffectiveUrl = effectiveUrl; StatusCode = statusCode; Location = location;
+            EffectiveUrl = effectiveUrl; StatusCode = statusCode; Location = location; IcyMetaInt = icyMetaInt;
         }
         public void Dispose()
         {

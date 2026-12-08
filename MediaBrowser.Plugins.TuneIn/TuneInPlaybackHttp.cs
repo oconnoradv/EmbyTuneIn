@@ -28,22 +28,25 @@ namespace MediaBrowser.Plugins.TuneIn
         internal static Task<HttpResponseInfo> SendAsync(HttpRequestOptions options) =>
             SendAsync(options, TuneInPlayback.IsPublicAddress);
 
+        internal static Task<HttpResponseInfo> SendAsync(HttpRequestOptions options, bool requestMetadata) =>
+            SendAsync(options, TuneInPlayback.IsPublicAddress, true, requestMetadata);
+
         internal static Task<HttpResponseInfo> SendAsync(HttpRequestOptions options, Func<IPAddress, bool> allowAddress) =>
             SendAsync(options, allowAddress, true);
 
         internal static async Task<HttpResponseInfo> SendAsync(HttpRequestOptions options, Func<IPAddress, bool> allowAddress,
-            bool allowPinnedConnections)
+            bool allowPinnedConnections, bool requestMetadata = false)
         {
             options.CancellationToken.ThrowIfCancellationRequested();
             if (!PinnedConnections || !allowPinnedConnections)
                 throw new PinnedConnectionsUnavailableException();
 
-            try { return await SendHttpAsync(options, allowAddress).ConfigureAwait(false); }
+            try { return await SendHttpAsync(options, allowAddress, requestMetadata).ConfigureAwait(false); }
             catch (HttpRequestException) when (!options.CancellationToken.IsCancellationRequested
                 && Uri.TryCreate(options.Url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttp)
             {
                 // Legacy SHOUTcast servers answer "ICY 200 OK", which HttpClient rejects as an invalid status line.
-                return await SendIcyAsync(uri, allowAddress, options.CancellationToken).ConfigureAwait(false);
+                return await SendIcyAsync(uri, allowAddress, options.CancellationToken, requestMetadata).ConfigureAwait(false);
             }
         }
 
@@ -128,12 +131,14 @@ namespace MediaBrowser.Plugins.TuneIn
             throw failure;
         }
 
-        private static async Task<HttpResponseInfo> SendHttpAsync(HttpRequestOptions options, Func<IPAddress, bool> allowAddress)
+        private static async Task<HttpResponseInfo> SendHttpAsync(HttpRequestOptions options, Func<IPAddress, bool> allowAddress,
+            bool requestMetadata)
         {
             using (var request = new HttpRequestMessage(HttpMethod.Get, options.Url))
             {
                 request.Properties[AllowAddressProperty] = allowAddress;
                 request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+                if (requestMetadata) request.Headers.TryAddWithoutValidation("Icy-MetaData", "1");
                 var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
                     options.CancellationToken).ConfigureAwait(false);
                 try
@@ -143,6 +148,8 @@ namespace MediaBrowser.Plugins.TuneIn
                         headers["Location"] = string.Join("", locations);
                     if (response.Headers.TryGetValues("Retry-After", out var retry))
                         headers["Retry-After"] = string.Join("", retry);
+                    if (response.Headers.TryGetValues("icy-metaint", out var intervals))
+                        headers["icy-metaint"] = string.Join(",", intervals);
                     return new HttpResponseInfo
                     {
                         StatusCode = response.StatusCode,
@@ -156,7 +163,7 @@ namespace MediaBrowser.Plugins.TuneIn
         }
 
         private static async Task<HttpResponseInfo> SendIcyAsync(Uri uri, Func<IPAddress, bool> allowAddress,
-            CancellationToken token)
+            CancellationToken token, bool requestMetadata)
         {
             TcpClient client = null;
             try
@@ -168,7 +175,8 @@ namespace MediaBrowser.Plugins.TuneIn
                     var stream = client.GetStream();
                     var request = Encoding.ASCII.GetBytes("GET " + uri.PathAndQuery + " HTTP/1.0\r\n"
                         + "Host: " + uri.IdnHost + (uri.IsDefaultPort ? "" : ":" + uri.Port) + "\r\n"
-                        + "User-Agent: " + UserAgent + "\r\nAccept: */*\r\nIcy-MetaData: 0\r\nConnection: close\r\n\r\n");
+                        + "User-Agent: " + UserAgent + "\r\nAccept: */*\r\nIcy-MetaData: "
+                        + (requestMetadata ? "1" : "0") + "\r\nConnection: close\r\n\r\n");
                     await stream.WriteAsync(request, 0, request.Length, token).ConfigureAwait(false);
                     var buffer = new byte[MaxIcyHeaderBytes];
                     int length = 0, end;
@@ -229,6 +237,8 @@ namespace MediaBrowser.Plugins.TuneIn
                 else if (name.Equals("Location", StringComparison.OrdinalIgnoreCase)
                     || name.Equals("Retry-After", StringComparison.OrdinalIgnoreCase))
                     headers[name] = value;
+                else if (name.Equals("icy-metaint", StringComparison.OrdinalIgnoreCase))
+                    headers[name] = headers.TryGetValue(name, out var previous) ? previous + "," + value : value;
             }
             return new HttpResponseInfo { StatusCode = (HttpStatusCode)code, ContentType = contentType, Headers = headers };
         }

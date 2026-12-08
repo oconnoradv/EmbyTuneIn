@@ -526,6 +526,143 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Fact]
+        public async Task IcyMetadataIsIsolatedPerRelayOpenAndClearedOnDispose()
+        {
+            var fixture = new Fixture(Live);
+            var opening = 0;
+            fixture.Reply = _ =>
+            {
+                var title = ++opening == 1 ? "First" : "Second";
+                var text = Encoding.UTF8.GetBytes("StreamTitle='" + title + "';");
+                var body = new byte[2 + ((text.Length + 15) / 16) * 16 + 1];
+                body[0] = (byte)'A';
+                body[1] = (byte)((text.Length + 15) / 16);
+                text.CopyTo(body, 2);
+                body[body.Length - 1] = (byte)'B';
+                return new HttpResponseInfo
+                {
+                    StatusCode = HttpStatusCode.OK, ContentType = "audio/mpeg",
+                    Headers = new Dictionary<string, string> { ["icy-metaint"] = "1" },
+                    Content = new TrackedStream(body)
+                };
+            };
+            var first = new TuneInIcyMetadata();
+            var second = new TuneInIcyMetadata();
+            using var a = await fixture.Playback.OpenAsync(fixture.Id, Own, CancellationToken.None, metadata: first);
+            using var b = await fixture.Playback.OpenAsync(fixture.Id, Own, CancellationToken.None, metadata: second);
+            var buffer = new byte[1];
+            await a.Body.ReadAsync(buffer, 0, 1);
+            await a.Body.ReadAsync(buffer, 0, 1);
+            Assert.Equal((byte)'B', buffer[0]);
+            Assert.Equal("First", first.Snapshot().Title);
+            Assert.Equal(TuneInIcyStatus.Pending, second.Snapshot().Status);
+            await b.Body.ReadAsync(buffer, 0, 1);
+            await b.Body.ReadAsync(buffer, 0, 1);
+            Assert.Equal("Second", second.Snapshot().Title);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                fixture.Playback.OpenAsync(fixture.Id, Own, CancellationToken.None, metadata: first));
+            a.Dispose();
+            Assert.Equal((TuneInIcyStatus.Ended, (string)null), first.Snapshot());
+            Assert.Equal("Second", second.Snapshot().Title);
+        }
+
+        [Fact]
+        public async Task IcyMetadataIsStrippedBeforePreRollLiveDecoder()
+        {
+            var fixture = new Fixture(Ad + "\n" + Live);
+            fixture.Reply = request =>
+            {
+                if (TuneInPlayback.IsPreRoll(request.Url)) return Text("AD", "audio/mpeg");
+                var block = Encoding.UTF8.GetBytes("StreamTitle='Song';");
+                var bytes = new byte[2 + ((block.Length + 15) / 16) * 16 + 2];
+                bytes[0] = (byte)'L';
+                bytes[1] = (byte)((block.Length + 15) / 16);
+                block.CopyTo(bytes, 2);
+                bytes[bytes.Length - 2] = (byte)'V';
+                return new HttpResponseInfo
+                {
+                    StatusCode = HttpStatusCode.OK, ContentType = "audio/mpeg",
+                    Headers = new Dictionary<string, string> { ["icy-metaint"] = "1" },
+                    Content = new TrackedStream(bytes)
+                };
+            };
+            var metadata = new TuneInIcyMetadata();
+            using var source = await fixture.Playback.OpenAsync(fixture.Id, Own, CancellationToken.None, metadata: metadata);
+            Assert.Equal("ADLV", Encoding.ASCII.GetString((await Bytes(source.Body)).Skip(44).ToArray()));
+        }
+
+        [Fact]
+        public async Task IcyStateClearsImmediatelyWhenRelayIsCancelled()
+        {
+            var fixture = new Fixture(Live);
+            fixture.Reply = _ => new HttpResponseInfo
+            {
+                StatusCode = HttpStatusCode.OK, ContentType = "audio/mpeg",
+                Headers = new Dictionary<string, string> { ["icy-metaint"] = "1" },
+                Content = new TrackedStream(Encoding.ASCII.GetBytes("A\u0001StreamTitle='X';\0B"))
+            };
+            using var cancellation = new CancellationTokenSource();
+            var metadata = new TuneInIcyMetadata();
+            using var source = await fixture.Playback.OpenAsync(fixture.Id, Own, cancellation.Token, metadata: metadata);
+            var buffer = new byte[1];
+            await source.Body.ReadAsync(buffer, 0, 1);
+            await source.Body.ReadAsync(buffer, 0, 1);
+            Assert.Equal("X", metadata.Snapshot().Title);
+            cancellation.Cancel();
+            Assert.Equal((TuneInIcyStatus.Ended, (string)null), metadata.Snapshot());
+            metadata.Set(TuneInIcyStatus.Available, "late update");
+            Assert.Equal((TuneInIcyStatus.Ended, (string)null), metadata.Snapshot());
+        }
+
+        [Fact]
+        public async Task IcyNegotiationIsOptInAndLimitedToLiveAudioIncludingRedirects()
+        {
+            var fixture = new Fixture(Ad + "\n" + Live);
+            var calls = new List<(string Url, bool Metadata)>();
+            var now = DateTime.UtcNow;
+            var pacer = new TuneInRequestPacer(() => now, (delay, _) =>
+            {
+                now += delay;
+                return Task.CompletedTask;
+            });
+            var playback = new TuneInPlayback(fixture.Directory, null, fixture.Warnings.Add, pacer,
+                transport: (request, metadata) =>
+                {
+                    calls.Add((request.Url, metadata));
+                    if (request.Url.Contains("Tune.ashx")) return Task.FromResult(Text(Ad + "\n" + Live));
+                    if (request.Url == Live) return Task.FromResult(new HttpResponseInfo
+                    {
+                        StatusCode = HttpStatusCode.Redirect, Content = Stream.Null,
+                        Headers = new Dictionary<string, string> { ["Location"] = "https://mirror.example/audio" }
+                    });
+                    return Task.FromResult(Text("a", "audio/mpeg"));
+                });
+            using (var ordinary = await playback.OpenAsync(fixture.Id, Own, CancellationToken.None))
+                await Bytes(ordinary.Body);
+            Assert.All(calls, call => Assert.False(call.Metadata));
+            calls.Clear();
+            using (var captured = await playback.OpenAsync(fixture.Id, Own, CancellationToken.None,
+                metadata: new TuneInIcyMetadata())) await Bytes(captured.Body);
+            Assert.Contains(calls, call => call.Url.Contains("Tune.ashx") && !call.Metadata);
+            Assert.Contains(calls, call => call.Url == Ad && !call.Metadata);
+            Assert.Contains(calls, call => call.Url == Live && call.Metadata);
+            Assert.Contains(calls, call => call.Url == "https://mirror.example/audio" && call.Metadata);
+        }
+
+        [Fact]
+        public async Task PodcastDoesNotCaptureIcyMetadataAndStateEndsWithPlayback()
+        {
+            var fixture = new Fixture(Live, "podcast");
+            var id = fixture.Directory.Register(fixture.Directory.Snapshot(),
+                new NavigationEntry { Category = "podcast", StationId = "t2" });
+            var state = new TuneInIcyMetadata();
+            using var source = await fixture.Playback.OpenAsync(id, Own, CancellationToken.None, metadata: state);
+            Assert.Equal(TuneInIcyStatus.Unsupported, state.Snapshot().Status);
+            source.Dispose();
+            Assert.Equal(TuneInIcyStatus.Ended, state.Snapshot().Status);
+        }
+
+        [Fact]
         public void AttemptHandlesAreScopedExpiringAndBounded()
         {
             var now = DateTime.UtcNow;
