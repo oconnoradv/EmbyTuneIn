@@ -63,7 +63,7 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 - **Security:** signed navigation IDs and public-address checks for relayed
   streams; see [Security](#security) for limitations.
 
-### Future enhancement possibilities
+### Open issues and future enhancements
 
 - [Localize the Control Panel](https://github.com/oconnoradv/EmbyTuneIn/issues/10).
 - [Establish reliable changed-token import identity](https://github.com/oconnoradv/EmbyTuneIn/issues/11).
@@ -639,8 +639,7 @@ filesystem permissions.
 
 ### Upload and install
 
-Artwork packs are verified before installation. Future enhancements do not
-change the current safety policy.
+Artwork packs are verified before installation.
 
 #### Prepare and verify
 
@@ -963,7 +962,7 @@ RC5.11 build (`1.2.10.11`) or establish complete scenario coverage.
 
 **Tested — browsing and playback**
 
-- Windows 10 and 11, including screen-reader and touch testing.
+- Windows 10 and 11; Windows screen-reader and touch testing was completed.
 - Firefox on Linux, using Emby Server 4.10.3.0 on Debian 13.
 - Emby Theater, the Android app and Apple TV.
 - iOS app: browsing.
