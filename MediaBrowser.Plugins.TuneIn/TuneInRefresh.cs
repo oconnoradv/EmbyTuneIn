@@ -107,7 +107,7 @@ namespace MediaBrowser.Plugins.TuneIn
     {
         internal static readonly string Display = Describe(typeof(PluginBuild).Assembly);
 
-        // Every RC shares assembly version 1.2.8.0, so append the source commit to tell builds apart.
+        // Include the source commit to distinguish builds that share an assembly version.
         internal static string Describe(System.Reflection.Assembly assembly)
         {
             var version = "v" + assembly.GetName().Version;

@@ -65,17 +65,20 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 
 ### Future enhancement possibilities
 
-- Localize the Control Panel.
-- Establish reliable changed-token import identity.
-- Distinguish valid pagination from scope escapes.
-- Review incomplete-discovery policy for empty categories.
-- Overlap discovery and import across categories.
-- Investigate rejected By Location filters.
-- Evaluate a per-streak rate-limit wait budget.
-- Investigate playback cooldown test flakiness.
-- Complete real-Emby accessibility and compatibility checks.
-- Extend diagnostic packs to other modules.
-- Investigate [Emby transport failure recovery](https://github.com/oconnoradv/EmbyTuneIn/issues/25).
+- [Localize the Control Panel](https://github.com/oconnoradv/EmbyTuneIn/issues/10).
+- [Establish reliable changed-token import identity](https://github.com/oconnoradv/EmbyTuneIn/issues/11).
+- [Distinguish valid pagination from scope escapes](https://github.com/oconnoradv/EmbyTuneIn/issues/13).
+- [Review incomplete-discovery policy for empty categories](https://github.com/oconnoradv/EmbyTuneIn/issues/14).
+- [Overlap discovery and import across categories](https://github.com/oconnoradv/EmbyTuneIn/issues/15).
+- [Investigate rejected By Location filters](https://github.com/oconnoradv/EmbyTuneIn/issues/16).
+- [Evaluate a per-streak rate-limit wait budget](https://github.com/oconnoradv/EmbyTuneIn/issues/17).
+- [Investigate playback cooldown test flakiness](https://github.com/oconnoradv/EmbyTuneIn/issues/18).
+- [Complete real-Emby accessibility and compatibility checks](https://github.com/oconnoradv/EmbyTuneIn/issues/19).
+- [Extend diagnostic packs to other modules](https://github.com/oconnoradv/EmbyTuneIn/issues/20).
+- [Investigate additive staged-import inventory verification](https://github.com/oconnoradv/EmbyTuneIn/issues/21).
+- [Support multiple outstanding refresh recovery debts](https://github.com/oconnoradv/EmbyTuneIn/issues/22).
+- [Explore enriched live now-playing metadata](https://github.com/oconnoradv/EmbyTuneIn/issues/23).
+- [Investigate Emby transport failure recovery](https://github.com/oconnoradv/EmbyTuneIn/issues/25).
 
 ## Install
 
