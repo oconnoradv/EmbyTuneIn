@@ -451,6 +451,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     catch (Exception error)
                     {
                         logger?.Error("TuneIn refresh recovery state could not be updated ({0}).", error.GetType().Name);
+                        diagnostics.RecordEmbyHttpException(error);
                         lock (gate)
                         {
                             status.State = "Error";
@@ -469,6 +470,7 @@ namespace MediaBrowser.Plugins.TuneIn
         private void RecordWorkerFailure(Exception error)
         {
             logger?.Error("TuneIn refresh worker could not finish ({0}).", error.GetType().Name);
+            diagnostics.RecordEmbyHttpException(error);
             lock (gate)
             {
                 status.State = "Error";
@@ -1987,6 +1989,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 }
                 catch (Exception error)
                 {
+                    diagnostics.RecordEmbyHttpException(error);
                     lock (gate) stoppedPhase = status.Phase;
                     var stalled = error is TuneInCatalogTimeoutException;
                     var cancelled = serverToken.IsCancellationRequested || directory.Snapshot().Key != snapshot.Key;

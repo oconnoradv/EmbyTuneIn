@@ -14,6 +14,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -2544,6 +2545,78 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 Assert.Equal(checkpoint, File.ReadAllText(path));
             }
             finally { File.Delete(path); }
+        }
+
+        [Theory]
+        [InlineData(true, 429)]
+        [InlineData(false, 403)]
+        public async Task EmbyHttpFailureIsCapturedWithoutChangingRefreshRetryBehavior(bool timedOut, int statusCode)
+        {
+            var config = new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true };
+            var calls = 0;
+            var directory = new TuneInDirectory(() => config, (_, __) =>
+            {
+                calls++;
+                throw new MediaBrowser.Model.Net.HttpException("private-host-and-token")
+                {
+                    IsTimedOut = timedOut, StatusCode = (System.Net.HttpStatusCode)statusCode
+                };
+            });
+            var channel = new TuneInChannel(directory);
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-http-diagnostics-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            try
+            {
+                using var refresh = new TuneInRefresh(directory, store, () => channel,
+                    (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                    (_, __, ___, ____) => throw new InvalidOperationException("Import must not run."), null);
+                refresh.Start("talk");
+                await WaitUntilIdle(refresh);
+                Assert.Equal(1, calls);
+                Assert.Equal("Error", refresh.Status().State);
+                Assert.Equal("HttpException", refresh.Status().ErrorCode);
+                var latest = refresh.LatestDiagnosticRun();
+                var pack = refresh.CaptureDiagnostics(latest.RunId, false, DateTime.UtcNow, "4.10.2.0");
+                Assert.Equal(1, pack.Refresh.EmbyHttpExceptionCount);
+                Assert.Equal(timedOut, pack.Refresh.EmbyHttpIsTimedOut);
+                Assert.Equal(statusCode, pack.Refresh.EmbyHttpStatusCode);
+                Assert.DoesNotContain("private-", Encoding.UTF8.GetString(TuneInDiagnosticFormat.Serialize(pack)));
+            }
+            finally { File.Delete(path); store.ClearDiscovery(); }
+        }
+
+        [Fact]
+        public async Task EmbyHttpMetadataSurvivesExistingInterruptionRetryAndResetsOnNextRun()
+        {
+            var config = new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true };
+            var calls = 0;
+            var directory = new TuneInDirectory(() => config, (_, __) =>
+            {
+                if (++calls == 1) throw new IOException("private-wrapper",
+                    new MediaBrowser.Model.Net.HttpException("private-transport") { IsTimedOut = true });
+                return Task.FromResult(XDocument.Parse("<opml><body><outline type='audio' guide_id='s1' text='Radio'/></body></opml>"));
+            });
+            var channel = new TuneInChannel(directory);
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-http-retry-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            try
+            {
+                using var refresh = new TuneInRefresh(directory, store, () => channel,
+                    (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                    (_, staged, __, token) => { ReadStagedTree(staged, token); return Task.CompletedTask; }, null);
+                refresh.Start("talk");
+                await WaitUntilIdle(refresh);
+                Assert.Equal("Completed", refresh.Status().State);
+                Assert.Equal(2, calls);
+                var latest = refresh.LatestDiagnosticRun();
+                Assert.Equal(1, latest.EmbyHttpExceptionCount);
+                Assert.True(latest.EmbyHttpIsTimedOut);
+                Assert.Null(latest.EmbyHttpStatusCode);
+                refresh.Start("talk");
+                await WaitUntilIdle(refresh);
+                Assert.Equal(0, refresh.LatestDiagnosticRun().EmbyHttpExceptionCount);
+            }
+            finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
         }
 
         [Fact]

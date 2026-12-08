@@ -281,6 +281,10 @@ namespace MediaBrowser.Plugins.TuneIn
                 || run.State != TuneInDiagnosticFormat.State(run.State)
                 || !new[] { "discovery", "import", "preparing_or_recovering", "finished" }.Contains(run.Phase)
                 || run.ErrorCode != TuneInDiagnosticFormat.Error(run.ErrorCode)
+                || run.EmbyHttpExceptionCount < 0
+                || run.EmbyHttpExceptionCount == 0 && (run.EmbyHttpIsTimedOut.HasValue || run.EmbyHttpStatusCode.HasValue)
+                || run.EmbyHttpExceptionCount > 0 && !run.EmbyHttpIsTimedOut.HasValue
+                || run.EmbyHttpStatusCode.HasValue && (run.EmbyHttpStatusCode < 100 || run.EmbyHttpStatusCode > 599)
                 || pack.Settings == null || pack.Counts == null || pack.Reasons == null || pack.Reasons.Length > 40
                 || pack.Examples == null || pack.Examples.Length > TuneInDiagnosticCollector.MaximumExamples
                 || !pack.PublicNavigationIncluded && pack.Examples.Length != 0)
