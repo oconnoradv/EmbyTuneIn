@@ -96,6 +96,17 @@
         .tuneInGuideSummary::-webkit-details-marker { display: none; }
         .tuneInGuideSummary::before { content: '\25b6'; font-size: .75em; }
         details[open] > .tuneInGuideSummary::before { content: '\25bc'; }
+        .refreshSummary.tuneInGuideSummary {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr) auto;
+            align-items: start;
+        }
+        .refreshSummary.tuneInGuideSummary::before { padding-block-start: .65em; }
+        .refreshSummaryContent {
+            min-inline-size: 0;
+            padding-block-start: .5em;
+            overflow-wrap: anywhere;
+        }
         .tuneInRecoveryDialog.tuneInAdvancedGuide, .tuneInRecoveryDialog.tuneInGuideDialog {
             box-sizing: border-box;
             inline-size: 68rem;
@@ -628,6 +639,7 @@
             font-variant-numeric: tabular-nums;
             overflow-wrap: anywhere;
         }
+        .tuneInRefresh .refreshWork { white-space: pre-line; }
         .globalFields, .configurationFields {
             border: 0;
             margin: 0;
@@ -1545,7 +1557,7 @@
             </div>
         </form>
         <details class="tuneInSection tuneInNeutralPanel tuneInRefresh">
-            <summary class="refreshSummary tuneInGuideSummary"><span>Catalog Refresh</span> <span class="tuneInActivity refreshIndicator" hidden>Refreshing</span><span class="refreshSummaryState"></span><span class="refreshSummaryDetails"></span><span class="refreshOverall"></span><a href="#tuneInRefreshGuide" class="tuneInGuideLink tuneInRefreshGuideLink" aria-label="Catalog refresh guidance">Guidance</a></summary>
+            <summary class="refreshSummary tuneInGuideSummary"><span class="refreshSummaryContent"><span>Catalog Refresh</span> <span class="tuneInActivity refreshIndicator" hidden>Refreshing</span><span class="refreshSummaryState"></span><span class="refreshSummaryDetails"></span><span class="refreshOverall"></span></span><a href="#tuneInRefreshGuide" class="tuneInGuideLink tuneInRefreshGuideLink" aria-label="Catalog refresh guidance">Guidance</a></summary>
             <p>Checks the saved TuneIn categories and updates the Emby library when needed.</p>
                 <p class="refreshStatus">Reading refresh status...</p>
                 <p class="tuneInScreenReaderOnly refreshAnnouncement" role="status" aria-live="polite"></p>

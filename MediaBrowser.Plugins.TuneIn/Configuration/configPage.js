@@ -1870,7 +1870,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         else if (status.Busy && status.Phase === 'Discovering' && pages != null) {
             work = formatMessage('catalogPages', { count: pages }, status.CatalogPagesCached);
             if (status.CategoriesTotal)
-                work += '; ' + formatMessage('categoriesChecked', { checked: formattedNumber(status.CategoriesCompleted), total: formattedNumber(status.CategoriesTotal) }, status.CategoriesTotal);
+                work += '\n' + formatMessage('categoriesChecked', { checked: formattedNumber(status.CategoriesCompleted), total: formattedNumber(status.CategoriesTotal) }, status.CategoriesTotal);
         }
         else if (status.CategoriesTotal)
             work = formatMessage('categoriesChecked', { checked: formattedNumber(status.CategoriesCompleted), total: formattedNumber(status.CategoriesTotal) }, status.CategoriesTotal);
