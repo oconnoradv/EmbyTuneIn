@@ -955,13 +955,28 @@ structured message identifiers.
 
 ### Live-server and accessibility checks
 
-The user reports completing manual Emby testing on Windows, including
-screen-reader and touch testing, and on Linux. Browsing was tested on iOS,
-but not on Android. Exact versions and scenario-by-scenario coverage were
-not supplied; this report does not establish that every feature or build
-was tested. In particular, the exact RC5.11 build has not yet been validated
-on a live Emby host. The iOS app's administration menu issue is tracked
-separately in [#27](https://github.com/oconnoradv/EmbyTuneIn/issues/27).
+The user reports the following manual testing of the original RC5.11 build
+(DLL file version `1.2.10.10`). These results do not cover the replacement
+RC5.11 build (`1.2.10.11`) or establish complete scenario coverage.
+
+**Tested — browsing and playback**
+
+- Windows 10 and 11, including screen-reader and touch testing.
+- Firefox on Linux, using Emby Server 4.10.3.0 on Debian 13.
+- Emby Theater, the Android app and Apple TV.
+- iOS app: browsing.
+
+**Tested — administration**
+
+- Windows 10 and 11; Windows screen-reader and touch testing was completed.
+- Firefox on Linux; the server ran the official Emby 4.10.3.0 Debian package.
+- Android and iOS browsers.
+
+**Not yet tested**
+
+- Desktop Safari and Android TV.
+- Administration in the Android and iOS native apps. The iOS administration
+  menu entry was reported missing; see [#27](https://github.com/oconnoradv/EmbyTuneIn/issues/27).
 
 Automated tests don't prove live Emby behavior. Before release, validate the
 relevant build on a backed-up server: settings and selectors, full and
