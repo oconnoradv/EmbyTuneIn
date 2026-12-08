@@ -51,7 +51,7 @@ namespace MediaBrowser.Plugins.TuneIn
             this.library = library;
         }
 
-        public string DataVersion => "49";
+        public string DataVersion => "50";
         public ChannelFeatures Features => new ChannelFeatures { ShowRootFoldersAtTopLevel = false };
         public string Description => "Listen to online radio, find streaming music radio and streaming talk radio with TuneIn.";
         public bool IsEnabledFor(string userId) => true;

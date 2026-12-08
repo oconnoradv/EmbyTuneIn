@@ -729,7 +729,7 @@ test('Catalog Refresh uses the native submit theme for its actions and inherits 
 
 test('main settings, refresh, and maintenance share one width container', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /<div class="tuneInWorkspace">\s*<section class="tuneInReadiness"[\s\S]*?<\/section>\s*<div class="auto-center tuneInPanelLayout">\s*<div class="tuneInPinned"[^>]*>[\s\S]*?<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<form>[\s\S]*?<\/form>\s*<details class="tuneInSection tuneInNeutralPanel tuneInRefresh"/);
+    assert.match(html, /<div class="tuneInWorkspace">\s*<section class="tuneInReadiness"[\s\S]*?<\/section>\s*<div class="auto-center tuneInPanelLayout">\s*<div class="tuneInPinned"[^>]*>[\s\S]*?<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<form class="auto-center fieldsets">[\s\S]*?<\/form>\s*<details class="tuneInSection tuneInNeutralPanel tuneInRefresh"/);
     assert.match(html, /<\/details>\s*<details class="tuneInSection tuneInNeutralPanel">\s*<summary class="maintenanceSummary tuneInGuideSummary">/);
     assert.match(html, /\.tuneInWorkspace\s*\{[^}]*max-width:\s*80ch/);
     assert.match(html, /\[data-controller="__plugin\/tuneinjs"\]\s*>\s*\.scrollSlider\s*\{[^}]*position:\s*relative/);
@@ -2467,7 +2467,7 @@ test('reopening waits for an earlier unlock request before locking', async () =>
 
 test('settings lock and accessible help stay in the pinned header, with version beside Global Settings', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    const header = html.match(/<div class="tuneInPinned"[\s\S]*?(?=<form>)/)[0];
+    const header = html.match(/<div class="tuneInPinned"[\s\S]*?(?=<form class="auto-center fieldsets">)/)[0];
     const controls = header.match(/<div class="tuneInLockControls">([\s\S]*?)<p id="tuneInLockStatus"/)[1];
     assert.match(controls, /<p class="status settingsChangeNotice" role="status" aria-live="polite" hidden>[\s\S]*?<\/p>\s*<div class="tuneInLockActions">\s*<label class="tuneInLockToggle">/);
     assert.equal((header.match(/class="status settingsChangeNotice"/g) || []).length, 1);

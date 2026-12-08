@@ -45,7 +45,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         {
             var directory = new TuneInDirectory(() => new PluginConfiguration(), (_, __) => throw new Exception("Unexpected provider request."));
             var channel = new TuneInChannel(directory);
-            Assert.Equal("49", channel.DataVersion);
+            Assert.Equal("50", channel.DataVersion);
             using var expected = typeof(TuneInChannel).Assembly.GetManifestResourceStream("MediaBrowser.Plugins.TuneIn.Images.tunein-library.png");
             using var expectedBuffer = new System.IO.MemoryStream();
             Assert.NotNull(expected);

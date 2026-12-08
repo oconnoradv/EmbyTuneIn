@@ -1083,7 +1083,7 @@
             .tuneInHeroPanel,
             .tuneInHeroPanel::before { animation: none; }
         }
-    </style>    <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page">
+    </style>    <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page settingsContainer">
 
         <div class="tuneInWorkspace">
         <section class="tuneInReadiness" aria-label="Catalog setup checklist" tabindex="0" hidden>
@@ -1129,7 +1129,7 @@
             <p class="status stationDeletionNotice" role="status" aria-live="polite" hidden></p>
             <p class="status catalogRefreshPrompt" role="status" hidden></p>
         </div>
-        <form>
+        <form class="auto-center fieldsets">
             <div class="tuneInSection tuneInSectionBox tuneInGlobalPanel">
             <details class="tuneInSection tuneInGlobal" open>
                 <summary class="globalSummary">Settings</summary>
@@ -1543,7 +1543,7 @@
             </details>
             <br />
             <div>
-                <button is="emby-button" type="submit" class="raised button-submit tuneInSettingsSave block" disabled><span>Save</span></button>
+                <button is="emby-button" type="submit" class="raised button-submit tuneInSettingsSave block fieldsets-item" disabled><span>Save</span></button>
             </div>
         </form>
         <details class="tuneInSection tuneInNeutralPanel tuneInRefresh">
