@@ -2959,7 +2959,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         view.querySelector('.tuneInAdvancedGuide').addEventListener('close', function () {
             view.querySelector('.tuneInAdvancedGuideLink').focus();
         });
-        ['Artwork', 'Refresh', 'Deletion'].forEach(function (name) {
+        ['Artwork', 'Filtering', 'Refresh', 'Deletion'].forEach(function (name) {
             var link = view.querySelector('.tuneIn' + name + 'GuideLink');
             var dialog = view.querySelector('#tuneIn' + name + 'Guide');
             link.addEventListener('click', function (event) {
@@ -3441,7 +3441,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         if (diagnosticsDialog.open) diagnosticsDialog.close();
         var guide = this.view.querySelector('.tuneInAdvancedGuide');
         if (guide.open) guide.close();
-        ['Artwork', 'Refresh', 'Deletion'].forEach(function (name) {
+        ['Artwork', 'Filtering', 'Refresh', 'Deletion'].forEach(function (name) {
             var dialog = this.view.querySelector('#tuneIn' + name + 'Guide');
             if (dialog.open) dialog.close();
         }, this);

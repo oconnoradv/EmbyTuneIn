@@ -573,7 +573,8 @@ refreshes, local capture or download. This property does not change catalog IDs.
 **TuneIn Library Content Deletion** removes TuneIn entries from Emby.
 Cleanup can't be undone. **Backup Emby** starts the **Emby Server Backup**
 task, which needs Emby's **Backup & Restore** plugin; wait for it to succeed.
-The deletion section's **Guidance** link explains snapshot retention and recovery.
+The deletion section's **Guidance** link covers cleanup risks, backup, station
+selection, preview, confirmation, stopping, and snapshot retention and recovery.
 
 1. Choose **All categories**, one category, or **One station entry** (search
    by name, or paste an Emby item ID or URL).
