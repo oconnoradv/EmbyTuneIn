@@ -955,15 +955,23 @@ structured message identifiers.
 
 ### Live-server and accessibility checks
 
-Automated tests don't prove live Emby behavior. Before release, test on a
-backed-up server: settings and selectors, full and single-category refreshes,
-schedules, interrupted imports, cleanup and stop, and playback (including
-introductions and changing settings during playback).
+The user reports completing manual Emby testing on Windows, including
+screen-reader and touch testing, and on Linux. Browsing was tested on iOS,
+but not on Android. Exact versions and scenario-by-scenario coverage were
+not supplied; this report does not establish that every feature or build
+was tested. In particular, the exact RC5.11 build has not yet been validated
+on a live Emby host. The iOS app's administration menu issue is tracked
+separately in [#27](https://github.com/oconnoradv/EmbyTuneIn/issues/27).
+
+Automated tests don't prove live Emby behavior. Before release, validate the
+relevant build on a backed-up server: settings and selectors, full and
+single-category refreshes, schedules, interrupted imports, cleanup and stop,
+and playback (including introductions and changing settings during playback).
 
 Accessibility review is not a WCAG 2.2 AA conformance claim. The periodic banner
 honors reduced-motion preferences but has no separate pause control; an accessible
-pause or hide option remains recommended. Real-Emby keyboard, screen-reader,
-touch and theme checks remain outstanding.
+pause or hide option remains recommended. Record any remaining keyboard,
+screen-reader, touch and theme checks and the environments used.
 
 ## License
 
