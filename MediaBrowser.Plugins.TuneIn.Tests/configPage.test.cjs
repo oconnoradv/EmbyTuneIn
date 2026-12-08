@@ -65,7 +65,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.scheduleChanges', '.scheduleCheckStatus', '.scheduleSaveStatus', '.scheduleSaveControls', '.scheduleSettingsSave',
         '.discoveryRiskDialog', '.discoveryRiskAccepted', '.discoveryRiskConfirm', '.discoveryRiskCancel', '.discoveryRiskUpgradeNotice', '.discoveryRiskPartialRequirement',
         '.tuneInAdvancedGuideLink', '.tuneInAdvancedGuide', '.tuneInAdvancedGuideClose',
-        ...['Artwork', 'Refresh', 'Deletion'].flatMap(name => [
+        ...['Artwork', 'Filtering', 'Refresh', 'Deletion'].flatMap(name => [
             `.tuneIn${name}GuideLink`, `#tuneIn${name}Guide`, `.tuneIn${name}GuideClose`
         ]),
         '.optionalChecksRun', '.optionalChecksStatus', '.optionalChecksMessage',
@@ -985,8 +985,12 @@ test('deletion safety warnings stay visible while detailed guidance is separate'
     const section = html.slice(html.indexOf('<div class="tuneInCleanupWarning">'), html.indexOf('<label for="tuneInCleanupScope">'));
     assert.match(section, /<p>Cleanup removes generated folders/);
     assert.match(html, /<dialog id="tuneInDeletionGuide"[\s\S]*?For one category, compatible saved snapshots[\s\S]*?Disable a category if it should stay absent\.[\s\S]*?<\/dialog>/);
-    assert.match(section, /Playlists and other references may break/);
-    assert.match(section, /<p class="tuneInCleanupBackupWarning"><strong>Cleanup cannot be undone\.<\/strong> Back up Emby and wait for a successful backup before removing any entries\.<\/p>/);
+    assert.match(section, /<p class="tuneInCleanupBackupWarning"><strong>Cleanup cannot be undone\.<\/strong> Playlists and other references may break\. Back up Emby and wait for a successful backup before removing any entries\.<\/p>/);
+    const guide = html.match(/<dialog id="tuneInDeletionGuide"[\s\S]*?<\/dialog>/)[0];
+    for (const text of ['Cleanup removes generated folders and station entries', 'Cleanup cannot be undone.',
+        'Playlists and other references may break.', 'Backup &amp; Restore plugin', 'Find stations',
+        'other placements stay', 'future discovery may add it again', 'Preview cleanup', 'within five minutes',
+        'Stop cleanup', 'Disable a category if it should stay absent.']) assert.ok(guide.includes(text), text);
     assert.match(html, /\.tuneInCleanupBackupWarning\s*\{[^}]*margin-inline-start:\s*1\.25em;[^}]*border-inline-start:\s*\.25em solid #d64545;[^}]*background:\s*color-mix\(in srgb, #d64545 12%, transparent\)/s);
     assert.match(html, /\.tuneInCleanupWarning\s*\{[^}]*border:\s*1px solid var\(--tunein-neutral-border\)/);
     assert.doesNotMatch(html, /\.tuneInCleanupWarning\s*\{[^}]*(#b97820|background:)/);
@@ -1510,7 +1514,7 @@ test('section guidance opens without toggling disclosures, returns focus, and cl
     const visit = app.instance.onResume();
     app.reads[0].resolve({});
     await visit;
-    for (const name of ['Artwork', 'Refresh', 'Deletion']) {
+    for (const name of ['Artwork', 'Filtering', 'Refresh', 'Deletion']) {
         const link = app.elements[`.tuneIn${name}GuideLink`];
         const dialog = app.elements[`#tuneIn${name}Guide`];
         let prevented = false, stopped = false;
@@ -1537,11 +1541,11 @@ test('genre control and guidance dialogs remain in their accessible sections', (
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
     const settings = html.slice(html.indexOf('<fieldset class="globalFields"'), html.indexOf('<details class="tuneInArtworkPacks">'));
     assert.match(settings, /class="hideRegionalGenres"[\s\S]*?id="tuneInRegionalGenresHint"/);
-    const filtering = html.slice(html.indexOf('>Station Filtering</summary>'), html.indexOf('</form>'));
+    const filtering = html.slice(html.indexOf('id="tuneInBrowsingTitle">Station Filtering</span>'), html.indexOf('</form>'));
     assert.doesNotMatch(filtering, /class="hideRegionalGenres"/);
     assert.match(html, /<\/details>\s*<dialog id="tuneInArtworkGuide"/);
     assert.match(html, /<\/details>\s*<dialog id="tuneInDeletionGuide"/);
-    for (const name of ['Artwork', 'Refresh', 'Deletion']) {
+    for (const name of ['Artwork', 'Filtering', 'Refresh', 'Deletion']) {
         assert.match(html, new RegExp(`<dialog id="tuneIn${name}Guide"[^>]*aria-labelledby="tuneIn${name}GuideTitle"`));
     }
 });
@@ -2028,6 +2032,34 @@ test('opening Station Filtering expands both groups but still allows independent
     }
 });
 
+test('station filtering keeps its purpose visible and places guidance outside the disclosure', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /<summary class="browsingSummary tuneInGuideSummary"><span id="tuneInBrowsingTitle">Station Filtering<\/span><a href="#tuneInFilteringGuide" class="tuneInGuideLink tuneInFilteringGuideLink" aria-label="Station filtering guidance">Guidance<\/a><\/summary>\s*<fieldset class="configurationFields" aria-labelledby="tuneInBrowsingTitle" disabled>\s*<p>Choose categories and station selections for the TuneIn library\.<\/p>/);
+    assert.match(html, /<\/fieldset>\s*<\/details>\s*<dialog id="tuneInFilteringGuide"[\s\S]*?Choose All or Selected only for each browser category\.[\s\S]*?<\/dialog>/);
+    assert.equal((html.match(/Choose All or Selected only for each browser category\./g) || []).length, 1);
+});
+
+test('filtering guidance works while locked and preserves open and closed section states', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.refresh[0].resolve({ State: 'Completed', HasCompleteBaseline: true, SettingsLocked: true });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, SettingsSaved: true });
+    await visit;
+    for (const open of [false, true]) {
+        app.elements['.browsingSection'].open = open;
+        const event = { preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
+        app.elements['.tuneInFilteringGuideLink'].handlers.click(event);
+        assert.equal(event.prevented && event.stopped, true);
+        assert.equal(app.elements['#tuneInFilteringGuide'].open, true);
+        assert.equal(app.elements['.browsingSection'].open, open);
+        app.elements['.tuneInFilteringGuideClose'].click();
+        assert.equal(app.elements['.tuneInFilteringGuideLink'].focused, true);
+        assert.equal(app.elements['.browsingSection'].open, open);
+        assert.equal(app.elements['.configurationFields'].disabled, true);
+    }
+    app.instance.onPause();
+});
+
 test('library refresh is an always-expanded section inside the collapsible Catalog Refresh', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
     const js = fs.readFileSync(path.join(configDir, 'configPage.js'), 'utf8');
@@ -2483,12 +2515,12 @@ test('settings lock and accessible help stay in the pinned header, with version 
     assert.match(html, /\.tuneInPinned > \.tuneInLockControls\s*\{[^}]*flex-wrap:\s*wrap/);
     assert.match(html, /\.tuneInLockControls > \.settingsChangeNotice\s*\{[^}]*min-inline-size:\s*0/);
     assert.match(controls, /class="settingsLocked"/);
-    assert.match(controls, /aria-labelledby="tuneInLockCaption" aria-describedby="tuneInLockStatus"/);
-    assert.match(controls, /<summary aria-label="About the settings lock">\?<\/summary>/);
-    assert.match(controls, /<div class="tuneInArtworkTooltip">Manually unlock to edit saved settings/);
+    assert.match(controls, /aria-labelledby="tuneInLockCaption" aria-describedby="tuneInLockStatus tuneInLockHelpText"/);
+    assert.match(controls, /<summary aria-label="About the settings lock" aria-describedby="tuneInLockHelpText">\?<\/summary>/);
+    assert.match(controls, /<div id="tuneInLockHelpText" class="tuneInArtworkTooltip">Manually unlock to edit saved settings/);
     assert.match(header, /id="tuneInLockStatus" class="settingsLockStatus" role="status"/);
     assert.doesNotMatch(header, /class="tuneInPluginVersion"/);
-    const globalPanel = html.match(/<div class="tuneInSection tuneInSectionBox tuneInGlobalPanel">([\s\S]*?)(?=<summary class="browsingSummary")/)[1];
+    const globalPanel = html.match(/<div class="tuneInSection tuneInSectionBox tuneInGlobalPanel">([\s\S]*?)(?=<summary class="browsingSummary tuneInGuideSummary")/)[1];
     assert.match(globalPanel, /<p class="tuneInPluginVersion" hidden><\/p>/);
     assert.doesNotMatch(globalPanel, /class="settingsLocked"/);
     assert.equal((html.match(/class="settingsLocked"/g) || []).length, 1);
@@ -4478,9 +4510,9 @@ test('refresh announcements change on transitions, not every progress update, an
 
 test('guidance links have consistent visible text and unique descriptive names', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    const labels = [...html.matchAll(/<a href="#tuneIn(?:Artwork|Advanced|Refresh|Deletion)Guide"[^>]*aria-label="([^"]+)">([^<]+)<\/a>/g)];
-    assert.equal(labels.length, 4);
-    assert.equal(new Set(labels.map(item => item[1])).size, 4);
+    const labels = [...html.matchAll(/<a href="#tuneIn(?:Artwork|Advanced|Filtering|Refresh|Deletion)Guide"[^>]*aria-label="([^"]+)">([^<]+)<\/a>/g)];
+    assert.equal(labels.length, 5);
+    assert.equal(new Set(labels.map(item => item[1])).size, 5);
     assert.ok(labels.every(item => item[2] === 'Guidance' && /guidance/i.test(item[1])));
 });
 

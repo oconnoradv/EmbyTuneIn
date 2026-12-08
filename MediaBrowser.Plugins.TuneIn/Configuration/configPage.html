@@ -1106,13 +1106,13 @@
                 <div class="tuneInLockActions">
                 <label class="tuneInLockToggle">
                     <span class="settingsLockCaption" id="tuneInLockCaption">Settings</span>
-                    <input type="checkbox" role="switch" class="settingsLocked" aria-labelledby="tuneInLockCaption" aria-describedby="tuneInLockStatus" disabled />
+                    <input type="checkbox" role="switch" class="settingsLocked" aria-labelledby="tuneInLockCaption" aria-describedby="tuneInLockStatus tuneInLockHelpText" disabled />
                     <span class="tuneInLockTrack" aria-hidden="true"></span>
                     <span class="settingsLockState" aria-hidden="true">Checking</span>
                 </label>
                 <details class="tuneInArtworkHelp">
-                    <summary aria-label="About the settings lock">?</summary>
-                    <div class="tuneInArtworkTooltip">Manually unlock to edit saved settings, including optional checks. Saving, catalog refreshes, cleanup, Backup Emby and artwork installation lock settings on the server. Settings stay locked afterward; unlocking and edits are blocked while work is active.</div>
+                    <summary aria-label="About the settings lock" aria-describedby="tuneInLockHelpText">?</summary>
+                    <div id="tuneInLockHelpText" class="tuneInArtworkTooltip">Manually unlock to edit saved settings, including optional checks. Saving, catalog refreshes, cleanup, Backup Emby and artwork installation lock settings on the server. Settings stay locked afterward; unlocking and edits are blocked while work is active.</div>
                 </details>
                 </div>
             </div>
@@ -1519,10 +1519,9 @@
                 <p class="tuneInPluginVersion" hidden></p>
             </div>
             <details class="tuneInSection tuneInNeutralPanel" open>
-            <summary class="browsingSummary" id="tuneInBrowsingTitle">Station Filtering</summary>
+            <summary class="browsingSummary tuneInGuideSummary"><span id="tuneInBrowsingTitle">Station Filtering</span><a href="#tuneInFilteringGuide" class="tuneInGuideLink tuneInFilteringGuideLink" aria-label="Station filtering guidance">Guidance</a></summary>
             <fieldset class="configurationFields" aria-labelledby="tuneInBrowsingTitle" disabled>
             <p>Choose categories and station selections for the TuneIn library.</p>
-            <p class="fieldDescription">Choose All or Selected only for each browser category. Open a selector to browse TuneIn choices and add selections when Selected only is active.</p>
             <details class="tuneInSection">
                 <summary class="categoriesSummary">Audio Categories</summary>
                 <div class="categories tuneInSectionBox"></div>
@@ -1535,6 +1534,11 @@
             </details>
             </fieldset>
             </details>
+            <dialog id="tuneInFilteringGuide" class="tuneInRecoveryDialog tuneInGuideDialog" aria-labelledby="tuneInFilteringGuideTitle">
+                <h2 id="tuneInFilteringGuideTitle">Station Filtering Guidance</h2>
+                <p class="fieldDescription">Choose All or Selected only for each browser category. Open a selector to browse TuneIn choices and add selections when Selected only is active.</p>
+                <button is="emby-button" type="button" class="raised button-submit tuneInFilteringGuideClose">Close guide</button>
+            </dialog>
             <br />
             <div>
                 <button is="emby-button" type="submit" class="raised button-submit tuneInSettingsSave block" disabled><span>Save</span></button>
@@ -1669,8 +1673,7 @@
             <summary class="maintenanceSummary tuneInGuideSummary"><span>TuneIn Library Content Deletion</span> <span class="tuneInActivity maintenanceIndicator" role="status" hidden>Maintenance is active</span><a href="#tuneInDeletionGuide" class="tuneInGuideLink tuneInDeletionGuideLink" aria-label="Library content deletion guidance">Guidance</a></summary>
             <div class="tuneInCleanupWarning">
                 <p>Cleanup removes generated folders and station entries from the Emby TuneIn channel; it does not remove the channel itself, settings, or media files.</p>
-                <p class="tuneInCleanupBackupWarning"><strong>Cleanup cannot be undone.</strong> Back up Emby and wait for a successful backup before removing any entries.</p>
-                <p>Playlists and other references may break.</p>
+                <p class="tuneInCleanupBackupWarning"><strong>Cleanup cannot be undone.</strong> Playlists and other references may break. Back up Emby and wait for a successful backup before removing any entries.</p>
                 <label for="tuneInCleanupScope">Folders to remove</label>
                 <select is="emby-select" id="tuneInCleanupScope" class="cleanupScope">
                     <option value="">Choose a category</option>
@@ -1722,6 +1725,10 @@
         </details>
         <dialog id="tuneInDeletionGuide" class="tuneInRecoveryDialog tuneInGuideDialog" aria-labelledby="tuneInDeletionGuideTitle">
             <h2 id="tuneInDeletionGuideTitle">Deletion Guidance</h2>
+            <p>Cleanup removes generated folders and station entries from the Emby TuneIn channel; it does not remove the channel itself, settings, or media files.</p>
+            <p><strong>Cleanup cannot be undone.</strong> Playlists and other references may break. Back up Emby and wait for a successful backup before removing any entries. When available, Backup Emby starts the Emby Server Backup task, which requires the Backup &amp; Restore plugin.</p>
+            <p>Choose All categories, one category, or One station entry. For one station, enter part of its name, select Find stations, and choose an entry using its folder path; an Emby item ID or details URL also works. Preview verifies that the entry belongs to TuneIn. Only that entry and its retained snapshot placement are removed; other placements stay. No exclusion is saved, so future discovery may add it again.</p>
+            <p>Select Preview cleanup and review the result. Verify your successful backup, then confirm removal within five minutes. Back discards the preview. Stop cleanup requests a stop after the current group; refreshes and settings changes wait until cleanup ends.</p>
             <p>For one category, compatible saved snapshots of other categories are retained. Refresh can recreate an enabled category; rebuilding it requires fresh discovery (configured limits apply) and may reconcile other categories from their saved snapshots. If multiple categories were cleaned, or no compatible baseline exists, Refresh all enabled categories may be required. Disable a category if it should stay absent.</p>
             <button is="emby-button" type="button" class="raised button-submit tuneInDeletionGuideClose">Close guide</button>
         </dialog>
