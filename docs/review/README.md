@@ -76,7 +76,7 @@ The diagnostics work originated at
 was integrated in scoped aggregate
 [`0aa7adb`](https://github.com/oconnoradv/EmbyTuneIn/commit/0aa7adbb6bd0aa1b404cf37fbdbcb27d9dd35367),
 and is prepared after upstream PR #9 in fork branch `oconnoradv-tunein-post-pr9-refresh`.
-The RC5.11 Layer E source is [`1630bf2`](https://github.com/oconnoradv/EmbyTuneIn/commit/1630bf2ebd3e7dcd95a8b1e3c240fda8452bf389);
+The original RC5.11 Layer E source was [`1630bf2`](https://github.com/oconnoradv/EmbyTuneIn/commit/1630bf2ebd3e7dcd95a8b1e3c240fda8452bf389);
 [`c970067`](https://github.com/oconnoradv/EmbyTuneIn/commit/c9700678f6ac6a8f76d8909ddb1e057be679f772)
 and [`ec1487e`](https://github.com/oconnoradv/EmbyTuneIn/commit/ec1487e28e115b3d17583e692edb1c576c93e52d)
 are historical checkpoints. Upstream PR #9's current head is an ancestor of
@@ -91,9 +91,14 @@ its source, aggregate and candidate commits have identical patch IDs. The
 release is not an upstream submission.
 
 The [RC5.11 fork prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.11)
-uses scoped-refresh source `4a9c7eab26fc71e8c23ef8467a43ceee2c017107`.
-RC5.3 and the other earlier fork prereleases are deprecated. RC5.11 is not
-an upstream submission.
+was republished with file version `1.2.10.11`, scoped-refresh source
+`53c4b56b6d9adfdfde21b2ffc2b564e002b2c6ed` and matching Layer E source
+`f046cca0ac9a1b46b969fb1431d63857f25cea88`. The original RC5.11 DLL was
+`1.2.10.10`, built from `4a9c7eab26fc71e8c23ef8467a43ceee2c017107`;
+it is the revision covered by the reported manual tests below. The replacement
+adds podcast show-ID handling and has not been tested on a live Emby host.
+RC5.3 and the other earlier fork prereleases are deprecated. RC5.11 is not an
+upstream submission.
 
 The candidate mitigates intermittent catalog failures, but the provider's
 HTTP 403 cause remains unknown; this is not a confirmed fix.
@@ -173,13 +178,20 @@ reproduced, not as a confirmed fix. Reopen these if a corresponding case recurs.
 
 ## Validation and limits
 
-- The user reports completed manual Emby testing on Windows, including
-  screen-reader and touch testing, and on Linux. Browsing was tested on iOS,
-  but not on Android. Exact versions and scenario-by-scenario coverage were not
-  supplied; this does not establish that every feature or build was tested.
-  The exact RC5.11 build has not yet been validated on a live Emby host.
-  The iOS app's administration menu issue is tracked separately in
-  [#27](https://github.com/oconnoradv/EmbyTuneIn/issues/27).
+The user reports manual testing of the original RC5.11 DLL (`1.2.10.10`);
+the replacement (`1.2.10.11`) still needs live-host testing.
+
+- **Tested — browsing and playback:** Windows 10/11, including screen reader
+  and touch; Firefox on Linux with Emby Server 4.10.3.0 on Debian 13; Emby
+  Theater, the Android app and Apple TV. iOS app browsing was tested.
+- **Tested — administration:** Windows 10/11, Firefox on Linux, and Android
+  and iOS browsers. Windows screen-reader and touch testing was completed.
+- **Not yet tested:** desktop Safari, Android TV, and administration in the
+  Android and iOS native apps. The iOS administration menu was reported
+  missing; see [#27](https://github.com/oconnoradv/EmbyTuneIn/issues/27).
+
+These reports do not establish complete scenario coverage.
+
 - **Prepared later layers, not submitted PRs:** the library-artwork checkpoint
   passed 174 .NET tests with FFmpeg enabled and 11 Node dashboard tests. The
   coupled checkpoint built and passed 748 .NET tests (three skipped) and
