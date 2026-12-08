@@ -13,13 +13,13 @@ groups below are reading guides, not independently buildable commits or PRs.
 
 The series reached source-equivalent commit `a3ad7349c968dc822d9b1fc77af3a7254ba0c81c`,
 whose tree `43b2cc624a71fa1d0ad02c59f50f65e389594cd0` matches pinned source
-`oconnoradv-tunein-refresh-improvements` at
-`7f6b28b9447c4260b7abf9465f87a5724bf26098`. Subsequent preparation commits
+[`7f6b28b`](https://github.com/oconnoradv/EmbyTuneIn/commit/7f6b28b9447c4260b7abf9465f87a5724bf26098),
+which is also preserved by the RC5.2 tag; its former branch has been deleted.
+Subsequent preparation commits
 deliberately differ: the artwork retry test is enabled; issue drafting requires
 an explicit reporting destination; fork-only release and issue links are
 neutralized; and this review guide and its images are added. The German
-reference catalog itself remains unchanged. Source, main and predecessor
-branches were preserved.
+reference catalog itself remains unchanged.
 
 ## What was and was not split
 
