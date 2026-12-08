@@ -1,21 +1,26 @@
 # TuneIn upstream review roadmap
 
-**Status:** preparation only. No PRs or native stack registration exist.
-**Important limitation:** the remaining functional commit is still large and
+**Status:** historical preparation and review notes, not the current PR plan.
+Upstream [PR #8](https://github.com/MediaBrowser/TuneIn/pull/8) has merged and
+[PR #9](https://github.com/MediaBrowser/TuneIn/pull/9) remains open. See the
+[current fork-only roadmap](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-implementation-overview/docs/review/README.md)
+for the planned B → C → D → E sequence.
+
+**Important limitation:** the historical functional commit is large and
 does **not** deliver the originally proposed small-PR review scope. The
 topical review groups below are reading guides, not separate PRs.
 
-The source reference is `oconnoradv-tunein-refresh-improvements` at
-`7f6b28b9447c4260b7abf9465f87a5724bf26098`; the prepared aggregate is
+The source reference is commit
+[`7f6b28b`](https://github.com/oconnoradv/EmbyTuneIn/commit/7f6b28b9447c4260b7abf9465f87a5724bf26098),
+also preserved by the RC5.2 tag; its former branch has been deleted. The prepared aggregate was
 `oconnoradv-tunein-scoped-refresh` at `a0e179e58363810a12810a9bb5eadfa404c82da4`.
-The aggregate deliberately enables the artwork retry test, requires an
-explicit diagnostic reporting destination, neutralizes fork-only release and
-issue links, and adds this guide and its images. The German reference catalog
-remains unchanged. The final candidate differs from the aggregate only in
+At that checkpoint, the aggregate enabled the artwork retry test, required an
+explicit diagnostic reporting destination, neutralized fork-only release and
+issue links, and added this guide and its images. The German reference catalog
+remained unchanged. The historical final candidate differed from the aggregate only in
 this guide and the channel data version and corresponding assertion: the
 version is `50` rather than `49` so the earlier library-image change
 invalidates cached channel data and the next layer does not revert it.
-Source, aggregate, main and predecessor branches are preserved.
 
 ## What was and was not split
 
@@ -93,9 +98,10 @@ further work is needed if small upstream PRs are mandatory.
      unless an administrator configures an approved owner/repo. Review both
      missing/invalid and changed destinations, including the intentional
      change for installations that relied on the fork default.
-6. **Review artifacts:** `oconnoradv-tunein-review-layers-integration` adds
-   this guide and its images above the coupled remainder; they are not runtime
-   resources.
+6. **Review artifacts:** historical commit
+   [`74abbf0`](https://github.com/oconnoradv/EmbyTuneIn/commit/74abbf0f4d5306e1d3149ea6be6e0af5f49d7f57)
+   added this guide and its images above the coupled remainder; they are not
+   runtime resources.
 
 ## Validation and migration caveats
 
@@ -114,7 +120,8 @@ run passed. The cause was not established. The artwork retry regression now
 has `[Fact]` and was run. The obsolete SDK member and unassigned `IniParser`
 field warnings were present at the pinned base and were not changed.
 
-No live Emby compatibility test was performed. Before submission, test upgrade,
+No live Emby compatibility test was performed for these historical checkpoints.
+Before submission, test upgrade,
 first manual baseline, scope isolation, interrupted import/recovery, schedule
 replay, optional discovery imports, backup and cleanup on disposable isolated
 Emby instances with synthetic selections. Validate Emby's import token and
