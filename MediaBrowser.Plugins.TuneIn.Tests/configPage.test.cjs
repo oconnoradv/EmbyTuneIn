@@ -731,7 +731,7 @@ test('Catalog Refresh uses the native submit theme for its actions and inherits 
 test('main settings, refresh, and maintenance share one width container', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
     assert.match(html, /<div class="tuneInWorkspace">\s*<section class="tuneInReadiness"[\s\S]*?<\/section>\s*<div class="auto-center tuneInPanelLayout">\s*<div class="tuneInPinned"[^>]*>[\s\S]*?<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<form id="tuneInSettingsForm">[\s\S]*?<\/form>\s*<details class="tuneInSection tuneInNeutralPanel tuneInRefresh"/);
-    assert.match(html, /<\/details>\s*<details class="tuneInSection tuneInNeutralPanel">\s*<summary class="maintenanceSummary tuneInGuideSummary">/);
+    assert.match(html, /<\/details>\s*<dialog id="tuneInRefreshGuide"[\s\S]*?<\/dialog>\s*<details class="tuneInSection tuneInNeutralPanel">\s*<summary class="maintenanceSummary tuneInGuideSummary">/);
     assert.match(html, /\.tuneInWorkspace\s*\{[^}]*max-width:\s*80ch/);
     assert.match(html, /\[data-controller="__plugin\/tuneinjs"\]\s*>\s*\.scrollSlider\s*\{[^}]*position:\s*relative/);
     assert.match(html, /\.tuneInActivity\s*\{[^}]*animation:\s*tuneInActivityPulse/);
@@ -2036,6 +2036,13 @@ test('library refresh is an always-expanded section inside the collapsible Catal
     assert.match(html, /<details class="tuneInSection tuneInNeutralPanel tuneInRefresh">/);
     assert.doesNotMatch(html, /<summary class="libraryRefresh/);
     assert.doesNotMatch(js, /libraryRefreshSection|libraryRefreshDefaultPending|libraryRefreshSummary/);
+});
+
+test('catalog refresh guidance is in the disclosure header and available when collapsed', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /<details class="tuneInSection tuneInNeutralPanel tuneInRefresh">\s*<summary class="refreshSummary tuneInGuideSummary">[\s\S]*?<a href="#tuneInRefreshGuide" class="tuneInGuideLink tuneInRefreshGuideLink" aria-label="Catalog refresh guidance">Guidance<\/a><\/summary>/);
+    assert.match(html, /<\/details>\s*<dialog id="tuneInRefreshGuide"[\s\S]*?<\/dialog>\s*<details class="tuneInSection tuneInNeutralPanel">/);
+    assert.equal((html.match(/class="tuneInGuideLink tuneInRefreshGuideLink"/g) || []).length, 1);
 });
 
 test('yellow first-refresh prompt appears only until refresh history exists', async () => {

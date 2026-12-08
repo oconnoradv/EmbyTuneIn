@@ -96,12 +96,6 @@
         .tuneInGuideSummary::-webkit-details-marker { display: none; }
         .tuneInGuideSummary::before { content: '\25b6'; font-size: .75em; }
         details[open] > .tuneInGuideSummary::before { content: '\25bc'; }
-        .tuneInLibraryRefreshHeading {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 0 .4em;
-        }
         .tuneInRecoveryDialog.tuneInAdvancedGuide, .tuneInRecoveryDialog.tuneInGuideDialog {
             box-sizing: border-box;
             inline-size: 68rem;
@@ -1547,7 +1541,7 @@
             </div>
         </form>
         <details class="tuneInSection tuneInNeutralPanel tuneInRefresh">
-            <summary class="refreshSummary"><span>Catalog Refresh</span> <span class="tuneInActivity refreshIndicator" hidden>Refreshing</span><span class="refreshSummaryState"></span><span class="refreshSummaryDetails"></span><span class="refreshOverall"></span></summary>
+            <summary class="refreshSummary tuneInGuideSummary"><span>Catalog Refresh</span> <span class="tuneInActivity refreshIndicator" hidden>Refreshing</span><span class="refreshSummaryState"></span><span class="refreshSummaryDetails"></span><span class="refreshOverall"></span><a href="#tuneInRefreshGuide" class="tuneInGuideLink tuneInRefreshGuideLink" aria-label="Catalog refresh guidance">Guidance</a></summary>
             <p>Checks the saved TuneIn categories and updates the Emby library when needed.</p>
                 <p class="refreshStatus">Reading refresh status...</p>
                 <p class="tuneInScreenReaderOnly refreshAnnouncement" role="status" aria-live="polite"></p>
@@ -1563,16 +1557,7 @@
                 <p class="refreshQueueNote" role="status" hidden></p>
                 <p class="refreshError" role="alert"></p>
             <section class="tuneInLibraryRefresh" aria-labelledby="tuneInLibraryRefreshTitle">
-                <div class="tuneInLibraryRefreshHeading">
-                    <h3 class="libraryRefreshTitle" id="tuneInLibraryRefreshTitle">Category Refresh</h3>
-                    <a href="#tuneInRefreshGuide" class="tuneInGuideLink tuneInRefreshGuideLink" aria-label="Category refresh guidance">Guidance</a>
-                </div>
-                    <dialog id="tuneInRefreshGuide" class="tuneInRecoveryDialog tuneInGuideDialog" aria-labelledby="tuneInRefreshGuideTitle">
-                        <h2 id="tuneInRefreshGuideTitle">Refresh Guidance</h2>
-                        <p class="fieldDescription">Choose a refresh interval next to a category, then select Save settings. Off keeps that category manual only. Schedules start after the first complete manual baseline.</p>
-                        <p class="fieldDescription">Distinct stations at the last category refresh. Latest discovery uses saved filters; Partial is a lower bound. In Emby checks the library and can show pre-import counts during discovery. On the first refresh, the shared import follows discovery; optional discovery-time imports may publish earlier. Not in latest discovery is unavailable for partial discoveries or failed inventory checks.</p>
-                        <button is="emby-button" type="button" class="raised button-submit tuneInRefreshGuideClose">Close guide</button>
-                    </dialog>
+                <h3 class="libraryRefreshTitle" id="tuneInLibraryRefreshTitle">Category Refresh</h3>
                 <p class="refreshCategoryNote tuneInDynamicNotice" role="status"></p>
                 <ul class="tuneInRefreshCategories" aria-label="Category refresh status"></ul>
                 <p class="scheduleChanges tuneInDynamicNotice" role="status" aria-live="polite" hidden>Unsaved schedule changes.</p>
@@ -1674,6 +1659,12 @@
                 </div>
             </dialog>
         </details>
+        <dialog id="tuneInRefreshGuide" class="tuneInRecoveryDialog tuneInGuideDialog" aria-labelledby="tuneInRefreshGuideTitle">
+            <h2 id="tuneInRefreshGuideTitle">Refresh Guidance</h2>
+            <p class="fieldDescription">Choose a refresh interval next to a category, then select Save settings. Off keeps that category manual only. Schedules start after the first complete manual baseline.</p>
+            <p class="fieldDescription">Distinct stations at the last category refresh. Latest discovery uses saved filters; Partial is a lower bound. In Emby checks the library and can show pre-import counts during discovery. On the first refresh, the shared import follows discovery; optional discovery-time imports may publish earlier. Not in latest discovery is unavailable for partial discoveries or failed inventory checks.</p>
+            <button is="emby-button" type="button" class="raised button-submit tuneInRefreshGuideClose">Close guide</button>
+        </dialog>
         <details class="tuneInSection tuneInNeutralPanel">
             <summary class="maintenanceSummary tuneInGuideSummary"><span>TuneIn Library Content Deletion</span> <span class="tuneInActivity maintenanceIndicator" role="status" hidden>Maintenance is active</span><a href="#tuneInDeletionGuide" class="tuneInGuideLink tuneInDeletionGuideLink" aria-label="Library content deletion guidance">Guidance</a></summary>
             <div class="tuneInCleanupWarning">
