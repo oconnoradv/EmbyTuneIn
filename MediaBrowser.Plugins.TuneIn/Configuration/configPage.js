@@ -1842,17 +1842,21 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var progressAge = formatDuration(progressAgeSeconds(status));
         var pages = typeof status.CatalogPagesCached === 'number' ? status.CatalogPagesCached.toLocaleString() : null;
         var summary = [];
-        instance.view.querySelector('.refreshSummaryState').textContent =
-            status.State && status.State !== 'NeverRun' ? ' - ' + statusLabel(status.State) : '';
-        if (status.Busy && status.Phase) summary.push(statusLabel(status.Phase));
-        if (category) summary.push(category);
+        var heading = status.State && status.State !== 'NeverRun' ? [statusLabel(status.State)] : [];
+        if (status.Busy && status.Phase) heading.push(statusLabel(status.Phase));
+        if (status.Busy && category) heading.push(category);
+        else if (category) summary.push(category);
+        instance.view.querySelector('.refreshSummaryState').textContent = heading.length ? ' - ' + heading.join(' - ') : '';
         if (status.Busy && status.Phase === 'Importing' && status.ImportFoldersTotal)
             summary.push(formatMessage('folders', { served: formattedNumber(status.ImportFoldersServed), total: formattedNumber(status.ImportFoldersTotal) }, status.ImportFoldersTotal));
         else if (status.Busy && status.Phase === 'Discovering' && pages != null)
             summary.push(formatMessage('pages', { count: pages }, status.CatalogPagesCached));
         if (status.Busy && progressAge) summary.push(formatMessage('progressAgo', { duration: progressAge }));
         else if (!status.Busy && elapsed) summary.push(formatMessage('elapsed', { duration: elapsed }));
-        instance.view.querySelector('.refreshSummaryDetails').textContent = summary.length ? ' - ' + summary.join(' - ') : '';
+        var summaryDetails = instance.view.querySelector('.refreshSummaryDetails');
+        summaryDetails.textContent = summary.length ? ' - ' + summary.join(' - ') : '';
+        if (status.Busy && summary.length) summaryDetails.setAttribute('tabindex', '0');
+        else summaryDetails.removeAttribute('tabindex');
 
         var description = status.State === 'NeverRun' ? 'No Control Panel refresh has run.' :
             [statusLabel(status.State), status.Phase !== status.State ? statusLabel(status.Phase) : null, category].filter(Boolean).join(' - ');
