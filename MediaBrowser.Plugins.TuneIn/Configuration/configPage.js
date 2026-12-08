@@ -973,6 +973,21 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         return instance.view.querySelector('.configurationCompleted').checked;
     }
 
+    function schedulesChanged(instance) {
+        if (!instance.savedFilteringConfig) return false;
+        var saved = new Map((instance.savedFilteringConfig.RefreshSchedules || []).map(function (schedule) {
+            return [schedule.Category, schedule.IntervalHours];
+        }));
+        return Array.from(new Set(Array.from(saved.keys()).concat(Array.from(instance.refreshSchedules.keys()))))
+            .some(function (category) {
+                return (saved.get(category) || 0) !== (instance.refreshSchedules.get(category) || 0);
+            });
+    }
+
+    function renderScheduleChanges(instance) {
+        instance.view.querySelector('.scheduleChanges').hidden = !schedulesChanged(instance);
+    }
+
     function setupErrors(instance) {
         var errors = {};
         if (!instance.config || !browsingSelected(instance)) return errors;
@@ -1023,7 +1038,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var filtering = browsingSelected(instance);
         var eligible = filtering && enabledCount > Object.keys(errors).length;
         var requirements = filtering && enabledCount > 0 && !Object.keys(errors).length;
-        var saved = instance.setupSaved && !instance.setupDirty &&
+        var dirty = instance.setupDirty || schedulesChanged(instance);
+        var saved = instance.setupSaved && !dirty &&
             instance.savedFilteringConfig && instance.savedFilteringConfig.SchemaVersion === 1;
         var readyItems = [];
         function item(selector, ready, text) {
@@ -1048,7 +1064,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var setupComplete = instance.setupSaved && instance.savedFilteringConfig &&
             instance.savedFilteringConfig.SchemaVersion === 1 && baseline && channel === true;
         view.querySelector('.tuneInReadiness').hidden = setupComplete || readyItems.every(function (ready) { return ready; });
-        view.querySelector('.settingsChangeNotice').hidden = !setupComplete || !instance.setupDirty;
+        view.querySelector('.settingsChangeNotice').hidden = !setupComplete || !dirty;
         instance.selectorErrors.forEach(function (element, key) {
             var selectorError = errors[key] && (key !== 'local' || view.querySelector('.localSource').value === 'regions')
                 ? errors[key] : '';
@@ -1145,8 +1161,10 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             instance.view.querySelector(setting[1]).disabled = catalogDisabled
                 || !instance.view.querySelector('.enableDiscoveryProgressiveImport').checked;
         });
-        instance.view.querySelector('.tuneInSettingsSave').disabled = disabled;
-        instance.refreshCategoryRows.forEach(function (row) { row.schedule.disabled = catalogDisabled; });
+        var saveDisabled = disabled || instance.channelScheduleChecks.size > 0;
+        instance.view.querySelector('.tuneInSettingsSave').disabled = saveDisabled;
+        instance.view.querySelector('.scheduleSettingsSave').disabled = saveDisabled;
+        instance.refreshCategoryRows.forEach(function (row) { row.schedule.disabled = catalogDisabled || instance.channelScheduleChecks.size > 0; });
         var toggle = instance.view.querySelector('.settingsLocked');
         var active = instance.refreshBusy || instance.refreshAction || maintenanceInProgress(instance);
         toggle.disabled = !!instance.openingLock || !!instance.openLockFailed || typeof instance.settingsLocked !== 'boolean' || !!instance.lockChanging || !!instance.saving || !!instance.optionalSaving ||
@@ -1199,11 +1217,29 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
     }
 
     function readChannelRefreshScheduled() {
-        return ApiClient.ajax({ type: 'GET', dataType: 'json', url: ApiClient.getUrl('ScheduledTasks') })
+        var timer;
+        var timeout = new Promise(function (resolve, reject) {
+            timer = setTimeout(function () { reject(new Error('Scheduled tasks check timed out.')); }, 10000);
+        });
+        return Promise.race([
+            ApiClient.ajax({ type: 'GET', dataType: 'json', url: ApiClient.getUrl('ScheduledTasks') }),
+            timeout
+        ])
             .then(function (tasks) {
-                return (tasks || []).filter(isChannelRefreshTask)
+                if (!Array.isArray(tasks)) throw new Error('Invalid scheduled tasks response.');
+                return tasks.filter(isChannelRefreshTask)
                     .some(function (task) { return (task.Triggers || []).length > 0; });
-            });
+            }).finally(function () { clearTimeout(timer); });
+    }
+
+    function renderScheduleCheck(instance) {
+        var checking = instance.channelScheduleChecks.size > 0;
+        var failed = instance.channelScheduleErrors.size > 0;
+        feedbackMessage(instance.view.querySelector('.scheduleCheckStatus'),
+            (checking ? "Checking Emby's channel refresh schedule. " : '') +
+            (failed ? "Could not check Emby's channel refresh schedule; overlap is unknown. Check Advanced > Scheduled Tasks before saving." : ''),
+            failed);
+        editing(instance);
     }
 
     function closeChannelScheduleDialog(instance) {
@@ -1212,14 +1248,32 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         if (dialog.open) dialog.close();
     }
 
+    function adjustChannelSchedule(instance) {
+        var pending = instance.channelSchedulePending;
+        closeChannelScheduleDialog(instance);
+        if (!pending) return;
+        pending.schedule.value = String(pending.previous);
+        instance.refreshSchedules.set(pending.category, pending.previous);
+        renderScheduleChanges(instance);
+        renderReadiness(instance);
+        pending.schedule.focus();
+    }
+
     function confirmChannelSchedule(instance, name, category, schedule, previous) {
         var epoch = instance.viewEpoch;
         var requested = schedule.value;
+        var check = {};
+        instance.channelScheduleChecks.set(category, check);
+        renderScheduleCheck(instance);
         var label = (Array.prototype.find.call(schedule.childNodes || schedule.options || [], function (option) {
             return option.value === requested;
         }) || {}).textContent || '';
         return readChannelRefreshScheduled().then(function (scheduled) {
-            if (!scheduled || epoch !== instance.viewEpoch || schedule.value !== requested) return;
+            if (epoch !== instance.viewEpoch || instance.channelScheduleChecks.get(category) !== check) return;
+            instance.channelScheduleChecks.delete(category);
+            instance.channelScheduleErrors.delete(category);
+            renderScheduleCheck(instance);
+            if (!scheduled || schedule.value !== requested) return;
             var dialog = instance.view.querySelector('.channelScheduleDialog');
             instance.channelSchedulePending = { category: category, schedule: schedule, previous: previous };
             instance.view.querySelector('.channelScheduleText').textContent =
@@ -1227,6 +1281,10 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             if (!dialog.open) dialog.showModal();
         }, function (error) {
             console.error('Unable to check the Refresh Internet Channels schedule.', error);
+            if (epoch !== instance.viewEpoch || instance.channelScheduleChecks.get(category) !== check) return;
+            instance.channelScheduleChecks.delete(category);
+            instance.channelScheduleErrors.add(category);
+            renderScheduleCheck(instance);
         });
     }
 
@@ -1945,6 +2003,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.view.querySelector('.refreshCategoryNote').textContent = note;
         var rows = instance.refreshCategoryRows;
         if (Array.from(rows.keys()).join(',') !== categories.map(function (item) { return item.Category; }).join(',')) {
+            instance.channelScheduleChecks.forEach(function (check, category) {
+                instance.channelScheduleErrors.add(category);
+            });
+            instance.channelScheduleChecks.clear();
+            renderScheduleCheck(instance);
             rows.clear();
             list.textContent = '';
             categories.forEach(function (item) {
@@ -1991,8 +2054,14 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                     if (editingBlocked(instance) || !browsingSelected(instance)) return;
                     var previous = instance.refreshSchedules.get(item.Category) || 0;
                     instance.refreshSchedules.set(item.Category, Number(schedule.value));
+                    instance.channelScheduleChecks.delete(item.Category);
+                    instance.channelScheduleErrors.delete(item.Category);
+                    feedbackMessage(instance.view.querySelector('.scheduleSaveStatus'), '');
+                    renderScheduleChanges(instance);
+                    renderReadiness(instance);
                     if (Number(schedule.value) > 0)
                         return confirmChannelSchedule(instance, categoryLabel(item.Name), item.Category, schedule, previous);
+                    renderScheduleCheck(instance);
                 });
                 row.appendChild(caption);
                 actions.appendChild(counts);
@@ -2594,7 +2663,9 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         event.preventDefault();
         var instance = this;
         var epoch = instance.viewEpoch;
-        if (editingBlocked(instance)) return false;
+        if (editingBlocked(instance) || instance.channelScheduleChecks.size || instance.channelSchedulePending) return false;
+        feedbackMessage(instance.view.querySelector('.scheduleSaveStatus'),
+            'Settings were not saved. Check the validation messages above.', true);
         clearSettingError(instance);
         var config = Object.assign({}, instance.config);
         var coordinates = instance.view.querySelector('.txtLatLon').value.trim();
@@ -2726,6 +2797,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             JSON.stringify(filteringSnapshot(instance.savedFilteringConfig || {}));
         instance.saving = true;
         instance.lockError = '';
+        feedbackMessage(instance.view.querySelector('.scheduleSaveStatus'), 'Saving all settings...');
         refreshControls(instance, instance.refreshAvailable);
         loading.show();
         var requiresRiskToken = config.EnableDiscoveryProgressiveImport &&
@@ -2755,6 +2827,9 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 if (!config.CaptureCatalogErrorResponse) clearResponsePreview(instance);
                 showSaveHistory(instance, true, !configurationRequired(config));
                 instance.savedFilteringConfig = JSON.parse(JSON.stringify(config));
+                renderScheduleChanges(instance);
+                feedbackMessage(instance.view.querySelector('.scheduleSaveStatus'),
+                    'Settings saved and locked. Saving did not start a refresh.');
                 if (filteringChanged) {
                     instance.refreshDefaultPending = false;
                     instance.refreshSection.open = true;
@@ -2776,6 +2851,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             if (epoch !== instance.viewEpoch) return;
             console.error('Unable to save TuneIn configuration.', error);
             message(instance, 'Configuration was not saved. Check the settings lock, validation, connectivity and administrator access, then retry.');
+            feedbackMessage(instance.view.querySelector('.scheduleSaveStatus'),
+                'Settings were not saved. Check the settings lock, validation, connectivity and administrator access, then retry.', true);
         }).finally(function () {
             instance.saving = false;
             if (!instance.refreshVisible) return;
@@ -2794,6 +2871,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.maintenanceSection = view.querySelector('.maintenanceSummary').parentNode;
         instance.refreshCategoryRows = new Map();
         instance.refreshSchedules = new Map();
+        instance.channelScheduleChecks = new Map();
+        instance.channelScheduleErrors = new Set();
         instance.selectorErrors = new Map();
         instance.setupControlsReady = false;
         var helpStates = new WeakMap();
@@ -2944,6 +3023,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         });
         view.querySelector('form').addEventListener('submit', onSubmit.bind(this));
         view.querySelector('form').addEventListener('invalid', function (event) {
+            feedbackMessage(view.querySelector('.scheduleSaveStatus'),
+                'Settings were not saved. Check the validation messages above.', true);
             for (var parent = event.target.parentElement; parent && parent !== view; parent = parent.parentElement) {
                 if (parent.tagName === 'DETAILS') parent.open = true;
             }
@@ -3128,12 +3209,10 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             closeChannelScheduleDialog(instance);
         });
         view.querySelector('.channelScheduleAdjust').addEventListener('click', function () {
-            var pending = instance.channelSchedulePending;
-            closeChannelScheduleDialog(instance);
-            if (!pending || editingBlocked(instance)) return;
-            pending.schedule.value = String(pending.previous);
-            instance.refreshSchedules.set(pending.category, pending.previous);
-            pending.schedule.focus();
+            adjustChannelSchedule(instance);
+        });
+        view.querySelector('.channelScheduleDialog').addEventListener('close', function () {
+            if (instance.channelSchedulePending) adjustChannelSchedule(instance);
         });
     }
 
@@ -3215,6 +3294,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.view.querySelector('.stationDeletionNotice').hidden = true;
         instance.view.querySelector('.stationDeletionNotice').textContent = '';
         closeChannelScheduleDialog(instance);
+        instance.channelScheduleChecks.clear();
+        instance.channelScheduleErrors.clear();
+        feedbackMessage(instance.view.querySelector('.scheduleCheckStatus'), '');
+        feedbackMessage(instance.view.querySelector('.scheduleSaveStatus'), '');
+        instance.view.querySelector('.scheduleChanges').hidden = true;
         instance.view.querySelector('.refreshFailureLog').textContent = '';
         instance.view.querySelector('.refreshFailureLog').hidden = true;
         instance.view.querySelector('.refreshLogMessage').textContent = '';
@@ -3244,6 +3328,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             instance.refreshSchedules = new Map((config.RefreshSchedules || []).map(function (schedule) {
                 return [schedule.Category, schedule.IntervalHours];
             }));
+            renderScheduleChanges(instance);
             instance.refreshCategoryRows.forEach(function (row, category) {
                 row.schedule.value = String(instance.refreshSchedules.get(category) || 0);
             });
