@@ -837,6 +837,8 @@ Latest when no explicit order is supplied. When publication dates are absent
 or incomplete, Latest uses the first and Oldest the last item in the observed
 provider listing order. TuneIn does not always supply full dates, so this
 fallback cannot guarantee chronology; the server logs a warning.
+For a show, the episode resolution request includes its validated show ID
+(`sid`); direct episode and station requests are unchanged.
 
 By default, stations play through the plugin's server-loopback relay at
 `/TuneIn/Playback/{item}/{attempt}` rather than giving Emby the station URL.
