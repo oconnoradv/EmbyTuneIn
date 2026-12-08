@@ -1183,13 +1183,22 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         state.textContent = confirmed === true ? 'Locked' : confirmed === false ? 'Unlocked' : 'Checking';
         state.setAttribute('data-lock-state', confirmed === true ? 'locked' : confirmed === false ? 'unlocked' : 'unknown');
         var note = instance.view.querySelector('.settingsLockStatus');
+        var refreshNotice = !instance.lockError && !instance.saving && !instance.lockChanging &&
+            !maintenanceInProgress(instance) && (instance.refreshBusy || instance.refreshAction);
         var text = instance.lockError || (instance.saving ? 'Saving and locking settings...' :
             instance.lockChanging ? 'Updating settings lock...' :
             maintenanceInProgress(instance) ? 'Settings cannot be changed while maintenance is active.' :
             instance.refreshBusy || instance.refreshAction ? 'Settings cannot be changed while catalog refresh is active.' :
             !instance.refreshAvailable ? 'Settings are unavailable until refresh status is available.' :
             typeof confirmed === 'boolean' ? '' : 'Reading settings lock...');
-        feedbackMessage(note, text, !!instance.lockError);
+        var indicator = instance.view.querySelector('.settingsLockRefreshIndicator');
+        if (indicator.hidden === !!refreshNotice) indicator.hidden = !refreshNotice;
+        feedbackMessage(instance.view.querySelector('.settingsLockStatusText'), refreshNotice ? ' - ' + text : text);
+        note.setAttribute('data-error', String(!!instance.lockError && !!text));
+        note.setAttribute('data-refreshing', String(!!refreshNotice));
+        if (note.hidden !== !text) note.hidden = !text;
+        if (refreshNotice) note.setAttribute('tabindex', '0');
+        else note.removeAttribute('tabindex');
         renderOptionalChecks(instance, instance.refreshStatus);
     }
 

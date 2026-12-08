@@ -227,9 +227,12 @@
         .settingsLockState[data-lock-state="unlocked"] {
             color: color-mix(in srgb, #c23e46 58%, currentColor);
         }
-        .settingsLockStatus:empty {
-            margin: 0;
+        .settingsLockStatus[data-refreshing="true"] {
+            font-size: .9em;
+            white-space: nowrap;
+            overflow-x: auto;
         }
+        .settingsLockStatus .tuneInActivity { margin-inline-start: 0; }
         @media (forced-colors: active) {
             .tuneInLockTrack::before {
                 forced-color-adjust: none;
@@ -1135,7 +1138,7 @@
                 </details>
                 </div>
             </div>
-            <p id="tuneInLockStatus" class="settingsLockStatus" role="status">Reading settings lock...</p>
+            <p id="tuneInLockStatus" class="settingsLockStatus" role="status"><span class="tuneInActivity settingsLockRefreshIndicator" hidden>Refreshing</span><span class="settingsLockStatusText">Reading settings lock...</span></p>
             <p class="status playbackSecurityWarning" role="alert" hidden></p>
             <p id="tuneInSettingsMessage" class="status settingsMessage" role="status" aria-live="polite"></p>
             <span id="tuneInSettingFieldError" class="tuneInScreenReaderOnly"></span>
