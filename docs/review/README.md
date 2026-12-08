@@ -111,10 +111,11 @@ has `[Fact]` and was run. The obsolete SDK member and unassigned `IniParser`
 field warnings were present at the pinned base and were not changed.
 
 No live Emby compatibility test was performed for this historical checkpoint.
-The user reports later manual testing on Windows, including screen reader and
-touch, and on Linux; browsing was tested on iOS but not Android. Exact versions
-and scenario coverage were not supplied, and the exact RC5.11 build has not
-been validated on a live Emby host. Before submission, test upgrade,
+The user reports later manual testing of the original RC5.11 DLL
+(`1.2.10.10`) across Windows 10/11, Linux, Emby Theater, Android, iOS and
+Apple TV, with different coverage per surface; see the main README's
+live-server checks for the matrix. The replacement RC5.11 DLL (`1.2.10.11`)
+has not yet been validated on a live Emby host. Before submission, test upgrade,
 first manual baseline, scope isolation, interrupted import/recovery, schedule
 replay, optional discovery imports, backup and cleanup on disposable isolated
 Emby instances with synthetic selections. Validate Emby's import token and
