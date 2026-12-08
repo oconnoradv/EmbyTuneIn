@@ -40,8 +40,8 @@ opt-in and bypasses the relay's network checks.
 
 The PR description reports a successful solution build, 173 passing .NET
 tests including real FFmpeg decoder tests, and 11 passing Node settings tests.
-No live Emby installation or real provider integration was tested, and no
-before/after screenshots are included. German localization is not part of
+The PR description reports no live Emby installation or real provider
+integration test, and no before/after screenshots are included. German localization is not part of
 PR #9; its [reference material](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-german-localization-reference/docs/localization/README.md)
 is retained separately for future work.
 
@@ -76,7 +76,7 @@ The diagnostics work originated at
 was integrated in scoped aggregate
 [`0aa7adb`](https://github.com/oconnoradv/EmbyTuneIn/commit/0aa7adbb6bd0aa1b404cf37fbdbcb27d9dd35367),
 and is prepared after upstream PR #9 in fork branch `oconnoradv-tunein-post-pr9-refresh`.
-The current branch head is [`712aa2a`](https://github.com/oconnoradv/EmbyTuneIn/commit/712aa2af1c7a68779e2da63f15f951b40d6df120);
+The RC5.11 Layer E source is [`1630bf2`](https://github.com/oconnoradv/EmbyTuneIn/commit/1630bf2ebd3e7dcd95a8b1e3c240fda8452bf389);
 [`c970067`](https://github.com/oconnoradv/EmbyTuneIn/commit/c9700678f6ac6a8f76d8909ddb1e057be679f772)
 and [`ec1487e`](https://github.com/oconnoradv/EmbyTuneIn/commit/ec1487e28e115b3d17583e692edb1c576c93e52d)
 are historical checkpoints. Upstream PR #9's current head is an ancestor of
@@ -85,10 +85,15 @@ the Layer E candidate. The fork-only
 has been republished as revision 3 under the same release ID and tag. Its tag
 now targets scoped aggregate
 [`2ac27b3`](https://github.com/oconnoradv/EmbyTuneIn/commit/2ac27b3a632e708b7662c256c0ddaa4d6048d639),
-not the post-PR9 candidate. The latest UI change originated at
+not the post-PR9 candidate. The RC5.3 UI change originated at
 [`c5cf64c`](https://github.com/oconnoradv/EmbyTuneIn/commit/c5cf64c0421de8f1a0c0e9d05bf8a8da8b909a38);
 its source, aggregate and candidate commits have identical patch IDs. The
 release is not an upstream submission.
+
+The [RC5.11 fork prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.11)
+uses scoped-refresh source `4a9c7eab26fc71e8c23ef8467a43ceee2c017107`.
+RC5.3 and the other earlier fork prereleases are deprecated. RC5.11 is not
+an upstream submission.
 
 The candidate mitigates intermittent catalog failures, but the provider's
 HTTP 403 cause remains unknown; this is not a confirmed fix.
@@ -114,8 +119,8 @@ HTTP 403 cause remains unknown; this is not a confirmed fix.
   automatic. Review diagnostic previews for private information before
   sharing.
 
-Anyone who downloaded an earlier RC5.3 should redownload it and verify DLL
-file version `1.2.10.2`. The republished DLL has assembly version `1.2.10.0`
+RC5.3 is deprecated; use RC5.11 rather than downloading RC5.3. For historical
+identification, the republished RC5.3 DLL has file version `1.2.10.2`, assembly version `1.2.10.0`
 and SHA-256 `eac22d35a20d07c31494540fb62385e8f356b6e6caa8712d66d93a718a3595c7`.
 The release metadata records the exact scoped-aggregate source and its project
 assembly/file version `1.2.8.0`; the later post-PR9 candidate project has
@@ -126,7 +131,7 @@ custom build.
 The republication reports 817 .NET tests passed, three skipped, and 215
 dashboard tests passed, with real FFmpeg enabled. The skipped checks require
 real Defender, Defender cloud policy, or a published artwork pack. No live
-deployment or Emby host integration test was performed; automated tests do
+deployment or Emby host integration test was performed for that RC5.3 build; automated tests do
 not establish host compatibility or determine the provider's 403 policy.
 
 The order follows dependencies: parser removal depends on the browsing
@@ -144,8 +149,37 @@ experimental and opt-in. Diagnostics are local unless an administrator
 configures a reporting destination; review redaction, consent and behavior
 when the destination is missing or changed.
 
+## Issues and future work
+
+The open follow-ups are [#10](https://github.com/oconnoradv/EmbyTuneIn/issues/10),
+[#11](https://github.com/oconnoradv/EmbyTuneIn/issues/11),
+[#15](https://github.com/oconnoradv/EmbyTuneIn/issues/15),
+[#16](https://github.com/oconnoradv/EmbyTuneIn/issues/16),
+[#17](https://github.com/oconnoradv/EmbyTuneIn/issues/17),
+[#20](https://github.com/oconnoradv/EmbyTuneIn/issues/20),
+[#21](https://github.com/oconnoradv/EmbyTuneIn/issues/21),
+[#22](https://github.com/oconnoradv/EmbyTuneIn/issues/22),
+[#23](https://github.com/oconnoradv/EmbyTuneIn/issues/23),
+[#25](https://github.com/oconnoradv/EmbyTuneIn/issues/25) and
+[#27](https://github.com/oconnoradv/EmbyTuneIn/issues/27). They are not all
+planned for the current upstream layers; consult each issue's scope.
+
+[#13](https://github.com/oconnoradv/EmbyTuneIn/issues/13) is closed for the
+observed pagination cases; other transitions remain protected and can be
+reinvestigated if reproduced. [#14](https://github.com/oconnoradv/EmbyTuneIn/issues/14)
+is closed because no distinct empty-category policy need was established.
+[#18](https://github.com/oconnoradv/EmbyTuneIn/issues/18) is closed as not
+reproduced, not as a confirmed fix. Reopen these if a corresponding case recurs.
+
 ## Validation and limits
 
+- The user reports completed manual Emby testing on Windows, including
+  screen-reader and touch testing, and on Linux. Browsing was tested on iOS,
+  but not on Android. Exact versions and scenario-by-scenario coverage were not
+  supplied; this does not establish that every feature or build was tested.
+  The exact RC5.11 build has not yet been validated on a live Emby host.
+  The iOS app's administration menu issue is tracked separately in
+  [#27](https://github.com/oconnoradv/EmbyTuneIn/issues/27).
 - **Prepared later layers, not submitted PRs:** the library-artwork checkpoint
   passed 174 .NET tests with FFmpeg enabled and 11 Node dashboard tests. The
   coupled checkpoint built and passed 748 .NET tests (three skipped) and
