@@ -73,7 +73,6 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 - [Investigate rejected By Location filters](https://github.com/oconnoradv/EmbyTuneIn/issues/16).
 - [Evaluate a per-streak rate-limit wait budget](https://github.com/oconnoradv/EmbyTuneIn/issues/17).
 - [Investigate playback cooldown test flakiness](https://github.com/oconnoradv/EmbyTuneIn/issues/18).
-- [Complete real-Emby accessibility and compatibility checks](https://github.com/oconnoradv/EmbyTuneIn/issues/19).
 - [Extend diagnostic packs to other modules](https://github.com/oconnoradv/EmbyTuneIn/issues/20).
 - [Investigate additive staged-import inventory verification](https://github.com/oconnoradv/EmbyTuneIn/issues/21).
 - [Support multiple outstanding refresh recovery debts](https://github.com/oconnoradv/EmbyTuneIn/issues/22).
@@ -518,6 +517,12 @@ settings, request/retry/timeout counts, import refresh depth/restriction and
 consumption counts, and bounded, deduplicated rejection examples. Delivery of a
 listing is not confirmation of Emby database writes. Capturing never changes
 catalog membership, import verification or dirty/recovery state.
+
+When a refresh attempt observes an Emby HTTP exception, the pack records the
+number of observations and the latest exception's timeout flag and valid
+HTTP status, if present. It does not include the exception message or URL.
+These fields do not distinguish a connection cooldown from a request timeout,
+and recording them does not change retry behavior.
 
 Public navigation is **off by default**. When enabled, only trusted public
 catalog IDs and recognized navigation values are retained. Unsupported filters

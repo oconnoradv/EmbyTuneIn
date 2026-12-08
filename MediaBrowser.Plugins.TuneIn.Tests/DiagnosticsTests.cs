@@ -7,6 +7,7 @@ using Moq;
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Reflection;
 using System.Text;
 using System.Threading;
@@ -112,6 +113,48 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             Assert.True(detailed.OmittedNavigationFields >= 2);
             Assert.Equal("operation_failed", detailed.Refresh.ErrorCode);
             Assert.Equal("finished", detailed.Refresh.Phase);
+        }
+
+        [Fact]
+        public void EmbyHttpDiagnosticsAreStructuredPrivateAndResetForEachRun()
+        {
+            var collector = Collector();
+            var legacy = Store.Save(Pack(collector));
+            Assert.DoesNotContain("EmbyHttp", legacy.PreviewText);
+            collector.RecordEmbyHttpException(new IOException("private-wrapper",
+                new MediaBrowser.Model.Net.HttpException("private-url-and-credentials")
+                {
+                    IsTimedOut = true, StatusCode = HttpStatusCode.TooManyRequests
+                }));
+            var captured = Pack(collector);
+            Assert.Equal(1, captured.Refresh.EmbyHttpExceptionCount);
+            Assert.True(captured.Refresh.EmbyHttpIsTimedOut);
+            Assert.Equal(429, captured.Refresh.EmbyHttpStatusCode);
+            var saved = Store.Save(captured);
+            Assert.DoesNotContain("private-", saved.PreviewText);
+            Assert.Equal(legacy.PreviewText, Store.Read(legacy.Id).PreviewText);
+            Assert.Equal(saved.PreviewText, Store.Read(saved.Id).PreviewText);
+
+            collector.RecordEmbyHttpException(new MediaBrowser.Model.Net.HttpException("private")
+                { IsTimedOut = false, StatusCode = (HttpStatusCode)999 });
+            captured = Pack(collector);
+            Assert.Equal(2, captured.Refresh.EmbyHttpExceptionCount);
+            Assert.False(captured.Refresh.EmbyHttpIsTimedOut);
+            Assert.Null(captured.Refresh.EmbyHttpStatusCode);
+            collector.Begin(Configuration());
+            Assert.Equal(0, Pack(collector).Refresh.EmbyHttpExceptionCount);
+        }
+
+        [Fact]
+        public void DiagnosticStoreRejectsInconsistentEmbyHttpMetadata()
+        {
+            var pack = Pack();
+            pack.Refresh.EmbyHttpStatusCode = 429;
+            Assert.Throws<InvalidDataException>(() => Store.Save(pack));
+            pack.Refresh.EmbyHttpExceptionCount = 1;
+            pack.Refresh.EmbyHttpIsTimedOut = true;
+            pack.Refresh.EmbyHttpStatusCode = 999;
+            Assert.Throws<InvalidDataException>(() => Store.Save(pack));
         }
 
         [Fact]
