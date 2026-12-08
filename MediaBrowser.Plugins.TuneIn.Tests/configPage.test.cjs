@@ -62,6 +62,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
     for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.allowPartialCatalogImport', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
         '.loginFields', '.globalFields', '.advancedFields', '.configurationFields', '.button-submit', '.status', '.refreshStatus', '.refreshAnnouncement', '.refreshError',
         '.catalogRefreshPrompt', '.settingsChangeNotice', '.stationDeletionNotice', '.playbackSecurityWarning', '.channelScheduleDialog', '.channelScheduleText',
+        '.scheduleChanges', '.scheduleCheckStatus', '.scheduleSaveStatus', '.scheduleSettingsSave',
         '.discoveryRiskDialog', '.discoveryRiskAccepted', '.discoveryRiskConfirm', '.discoveryRiskCancel', '.discoveryRiskUpgradeNotice', '.discoveryRiskPartialRequirement',
         '.tuneInAdvancedGuideLink', '.tuneInAdvancedGuide', '.tuneInAdvancedGuideClose',
         ...['Artwork', 'Refresh', 'Deletion'].flatMap(name => [
@@ -176,7 +177,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
     const downloads = [];
     const popups = [];
     const popupControl = { blocked: false, throws: false };
-    const scheduledTasks = { tasks: [], requests: [] };
+    const scheduledTasks = { tasks: [], requests: [], manual: false };
     const timers = new Map();
     let timerId = 0;
     let serverLocked = false;
@@ -243,8 +244,8 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
                 if (!manualBackup && options.type === 'GET') request.resolve({ State: 'Ready' });
             }
             else if (options.url.route === 'ScheduledTasks') {
-                scheduledTasks.requests.push(options);
-                request.resolve(scheduledTasks.tasks);
+                scheduledTasks.requests.push({ ...options, ...request });
+                if (!scheduledTasks.manual) request.resolve(scheduledTasks.tasks);
             }
             else selectors.push({ options, ...request });
             return request.promise;
@@ -729,7 +730,7 @@ test('Catalog Refresh uses the native submit theme for its actions and inherits 
 
 test('main settings, refresh, and maintenance share one width container', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /<div class="tuneInWorkspace">\s*<section class="tuneInReadiness"[\s\S]*?<\/section>\s*<div class="auto-center tuneInPanelLayout">\s*<div class="tuneInPinned"[^>]*>[\s\S]*?<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<form class="auto-center fieldsets">[\s\S]*?<\/form>\s*<details class="tuneInSection tuneInNeutralPanel tuneInRefresh"/);
+    assert.match(html, /<div class="tuneInWorkspace">\s*<section class="tuneInReadiness"[\s\S]*?<\/section>\s*<div class="auto-center tuneInPanelLayout">\s*<div class="tuneInPinned"[^>]*>[\s\S]*?<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<form id="tuneInSettingsForm" class="auto-center fieldsets">[\s\S]*?<\/form>\s*<details class="tuneInSection tuneInNeutralPanel tuneInRefresh"/);
     assert.match(html, /<\/details>\s*<details class="tuneInSection tuneInNeutralPanel">\s*<summary class="maintenanceSummary tuneInGuideSummary">/);
     assert.match(html, /\.tuneInWorkspace\s*\{[^}]*max-width:\s*80ch/);
     assert.match(html, /\[data-controller="__plugin\/tuneinjs"\]\s*>\s*\.scrollSlider\s*\{[^}]*position:\s*relative/);
@@ -2467,7 +2468,7 @@ test('reopening waits for an earlier unlock request before locking', async () =>
 
 test('settings lock and accessible help stay in the pinned header, with version beside Global Settings', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    const header = html.match(/<div class="tuneInPinned"[\s\S]*?(?=<form class="auto-center fieldsets">)/)[0];
+    const header = html.match(/<div class="tuneInPinned"[\s\S]*?(?=<form id="tuneInSettingsForm" class="auto-center fieldsets">)/)[0];
     const controls = header.match(/<div class="tuneInLockControls">([\s\S]*?)<p id="tuneInLockStatus"/)[1];
     assert.match(controls, /<p class="status settingsChangeNotice" role="status" aria-live="polite" hidden>[\s\S]*?<\/p>\s*<div class="tuneInLockActions">\s*<label class="tuneInLockToggle">/);
     assert.equal((header.match(/class="status settingsChangeNotice"/g) || []).length, 1);
@@ -3400,6 +3401,11 @@ test('choosing a category schedule confirms when Emby also schedules Refresh Int
     assert.equal(dialog.open, false);
     assert.equal(talk.value, '6');
     assert.equal(app.instance.refreshSchedules.get('talk'), 6);
+    talk.value = '24';
+    await talk.handlers.change();
+    dialog.close();
+    assert.equal(talk.value, '6');
+    assert.equal(app.instance.channelSchedulePending, null);
     const requests = app.scheduledTasks.requests.length;
     app.formHandlers.submit({ preventDefault() {} });
     await settle();
@@ -3878,10 +3884,157 @@ test('category interval dropdowns restore saved values and save changes without 
     talk.handlers.change();
     assert.ok(sports.childNodes.some(option => option.value === '720' && option.textContent === 'Every 30 days'));
     sports.value = '720';
-    sports.handlers.change();
+    await sports.handlers.change();
     app.formHandlers.submit({ preventDefault() {} });
     assert.equal(JSON.stringify(app.writes[0].config.RefreshSchedules), '[{"Category":"sports","IntervalHours":720}]');
     assert.ok(app.refresh.every(request => request.options.type === 'GET'));
+});
+
+test('schedule changes and reversions update readiness without discarding other edits', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, EnableTalk: true,
+        RefreshSchedules: [{ Category: 'talk', IntervalHours: 24 }] });
+    app.refresh[0].resolve({ SettingsLocked: false, ChannelRegistered: true, HasCompleteBaseline: true,
+        Categories: [{ Category: 'talk', Name: 'Talk' }] });
+    await visit;
+    const schedule = app.instance.refreshCategoryRows.get('talk').schedule;
+    assert.equal(app.elements['.scheduleChanges'].hidden, true);
+    schedule.value = '0';
+    await schedule.handlers.change();
+    assert.equal(app.elements['.scheduleChanges'].hidden, false);
+    assert.equal(app.elements['.settingsChangeNotice'].hidden, false);
+    assert.match(app.elements['.readinessSaved'].textContent, /save your settings/i);
+    schedule.value = '24';
+    await schedule.handlers.change();
+    assert.equal(app.elements['.scheduleChanges'].hidden, true);
+    assert.equal(app.elements['.settingsChangeNotice'].hidden, true);
+    app.username.value = 'pending';
+    app.formHandlers.input({ target: app.username });
+    schedule.value = '0';
+    await schedule.handlers.change();
+    schedule.value = '24';
+    await schedule.handlers.change();
+    assert.equal(app.elements['.scheduleChanges'].hidden, true);
+    assert.equal(app.instance.setupDirty, true);
+    assert.equal(app.elements['.settingsChangeNotice'].hidden, false);
+});
+
+test('nearby schedule save shares the form and reports saving, success and failure', async () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /<button\b[^>]*type="submit"[^>]*form="tuneInSettingsForm"[^>]*class="[^"]*\bscheduleSettingsSave\b/);
+    for (const fail of [false, true]) {
+        const app = harness(true, true);
+        const visit = app.instance.onResume();
+        app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+        app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, EnableTalk: true,
+            RefreshSchedules: [{ Category: 'talk', IntervalHours: 24 }] });
+        app.refresh[0].resolve({ SettingsLocked: false, Categories: [{ Category: 'talk', Name: 'Talk' }] });
+        await visit;
+        const schedule = app.instance.refreshCategoryRows.get('talk').schedule;
+        schedule.value = '0';
+        await schedule.handlers.change();
+        app.username.value = 'pending';
+        app.formHandlers.input({ target: app.username });
+        assert.equal(app.elements['.scheduleSettingsSave'].disabled, false);
+        app.requestInterval.value = '31';
+        app.formHandlers.submit({ preventDefault() {} });
+        assert.equal(app.writes.length, 0);
+        assert.match(app.elements['.scheduleSaveStatus'].textContent, /not saved.*validation/i);
+        app.requestInterval.value = '3';
+        app.formHandlers.submit({ preventDefault() {} });
+        assert.equal(app.writes.length, 1);
+        assert.equal(app.writes[0].config.Username, 'pending');
+        assert.equal(app.writes[0].config.RefreshSchedules.length, 0);
+        assert.match(app.elements['.scheduleSaveStatus'].textContent, /saving all settings/i);
+        assert.equal(app.elements['.scheduleSettingsSave'].disabled, true);
+        app.formHandlers.submit({ preventDefault() {} });
+        assert.equal(app.writes.length, 1);
+        if (fail) app.writes[0].reject(new Error('offline'));
+        else app.writes[0].resolve('saved');
+        await settle();
+        if (fail) {
+            assert.match(app.elements['.scheduleSaveStatus'].textContent, /not saved.*retry/i);
+            assert.equal(app.elements['.scheduleChanges'].hidden, false);
+        } else {
+            assert.match(app.elements['.scheduleSaveStatus'].textContent, /saved and locked/i);
+            assert.equal(app.elements['.scheduleChanges'].hidden, true);
+            assert.equal(app.instance.setupDirty, false);
+        }
+        assert.ok(app.refresh.every(request => request.options.type === 'GET'));
+    }
+});
+
+test('schedule overlap checks report unknown failures and block saves while pending', async () => {
+    const app = harness(true);
+    app.scheduledTasks.manual = true;
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, EnableTalk: true });
+    app.refresh[0].resolve({ SettingsLocked: false, Categories: [{ Category: 'talk', Name: 'Talk' }] });
+    await visit;
+    const schedule = app.instance.refreshCategoryRows.get('talk').schedule;
+    schedule.value = '24';
+    const check = schedule.handlers.change();
+    assert.equal(app.elements['.scheduleSettingsSave'].disabled, true);
+    assert.equal(app.elements['.tuneInSettingsSave'].disabled, true);
+    assert.equal(schedule.disabled, true);
+    app.formHandlers.submit({ preventDefault() {} });
+    assert.equal(app.writes.length, 0);
+    app.scheduledTasks.requests[0].reject(new Error('offline'));
+    await check;
+    assert.match(app.elements['.scheduleCheckStatus'].textContent, /overlap is unknown.*scheduled tasks/i);
+    assert.equal(app.elements['.scheduleSettingsSave'].disabled, false);
+    assert.equal(app.elements['.scheduleChanges'].hidden, false);
+    schedule.value = '0';
+    await schedule.handlers.change();
+    assert.equal(app.elements['.scheduleCheckStatus'].textContent, '');
+    assert.equal(app.elements['.scheduleChanges'].hidden, true);
+});
+
+test('a late schedule check cannot affect a reopened view', async () => {
+    const app = harness(true);
+    app.scheduledTasks.manual = true;
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, EnableTalk: true });
+    app.refresh[0].resolve({ SettingsLocked: false, Categories: [{ Category: 'talk', Name: 'Talk' }] });
+    await visit;
+    const schedule = app.instance.refreshCategoryRows.get('talk').schedule;
+    schedule.value = '24';
+    const check = schedule.handlers.change();
+    app.instance.onPause();
+    const reopen = app.instance.onResume();
+    app.reads[1].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, EnableTalk: true });
+    await reopen;
+    app.scheduledTasks.requests[0].reject(new Error('late'));
+    await check;
+    assert.equal(app.elements['.scheduleCheckStatus'].textContent, '');
+    assert.equal(app.elements['.scheduleChanges'].hidden, true);
+    assert.notEqual(app.elements['.channelScheduleDialog'].open, true);
+});
+
+test('a stalled overlap check times out and releases the save controls', async () => {
+    const app = harness(true);
+    app.scheduledTasks.manual = true;
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, EnableTalk: true });
+    app.refresh[0].resolve({ SettingsLocked: false, Categories: [{ Category: 'talk', Name: 'Talk' }] });
+    await visit;
+    const schedule = app.instance.refreshCategoryRows.get('talk').schedule;
+    schedule.value = '24';
+    const check = schedule.handlers.change();
+    const timer = [...app.timers.values()].find(item => item.delay === 10000);
+    assert.ok(timer);
+    timer.handler();
+    await check;
+    assert.match(app.elements['.scheduleCheckStatus'].textContent, /overlap is unknown/i);
+    assert.equal(app.elements['.scheduleSettingsSave'].disabled, false);
+    app.scheduledTasks.requests[0].resolve([{ Key: 'RefreshInternetChannels', Triggers: [{}] }]);
+    await settle();
+    assert.notEqual(app.elements['.channelScheduleDialog'].open, true);
 });
 
 test('returning to configured filtering collapses groups while unfinished filtering opens them', async () => {

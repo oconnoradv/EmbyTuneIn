@@ -1129,7 +1129,7 @@
             <p class="status stationDeletionNotice" role="status" aria-live="polite" hidden></p>
             <p class="status catalogRefreshPrompt" role="status" hidden></p>
         </div>
-        <form class="auto-center fieldsets">
+        <form id="tuneInSettingsForm" class="auto-center fieldsets">
             <div class="tuneInSection tuneInSectionBox tuneInGlobalPanel">
             <details class="tuneInSection tuneInGlobal" open>
                 <summary class="globalSummary">Settings</summary>
@@ -1569,12 +1569,17 @@
                 </div>
                     <dialog id="tuneInRefreshGuide" class="tuneInRecoveryDialog tuneInGuideDialog" aria-labelledby="tuneInRefreshGuideTitle">
                         <h2 id="tuneInRefreshGuideTitle">Refresh Guidance</h2>
-                        <p class="fieldDescription">Choose a refresh interval next to a category, then select Save above. Off keeps that category manual only. Schedules start after the first complete manual baseline.</p>
+                        <p class="fieldDescription">Choose a refresh interval next to a category, then select Save settings. Off keeps that category manual only. Schedules start after the first complete manual baseline.</p>
                         <p class="fieldDescription">Distinct stations at the last category refresh. Latest discovery uses saved filters; Partial is a lower bound. In Emby checks the library and can show pre-import counts during discovery. On the first refresh, the shared import follows discovery; optional discovery-time imports may publish earlier. Not in latest discovery is unavailable for partial discoveries or failed inventory checks.</p>
                         <button is="emby-button" type="button" class="raised button-submit tuneInRefreshGuideClose">Close guide</button>
                     </dialog>
                 <p class="refreshCategoryNote tuneInDynamicNotice" role="status"></p>
                 <ul class="tuneInRefreshCategories" aria-label="Category refresh status"></ul>
+                <p class="scheduleChanges tuneInDynamicNotice" role="status" aria-live="polite" hidden>Unsaved schedule changes.</p>
+                <p class="scheduleCheckStatus tuneInDynamicNotice" role="status" aria-live="polite"></p>
+                <p class="scheduleSaveStatus tuneInDynamicNotice" role="status" aria-live="polite"></p>
+                <button is="emby-button" type="submit" form="tuneInSettingsForm" class="raised button-submit scheduleSettingsSave" disabled>Save settings</button>
+                <p class="fieldDescription">Saves all pending settings and locks them. Saving does not start a refresh. Unlock Settings to make changes.</p>
             </section>
             <details class="tuneInSectionBox tuneInRefreshDetails">
                 <summary>Refresh details and private log</summary>
