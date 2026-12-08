@@ -1,7 +1,13 @@
 # TuneIn upstream review roadmap
 
-**Status:** preparation only. No PRs or native stack registration exist.
-**Important limitation:** the final functional commit is large and does **not**
+**Status:** historical preparation and review notes, not the current PR plan.
+Upstream [PR #8](https://github.com/MediaBrowser/TuneIn/pull/8) has merged and
+[PR #9](https://github.com/MediaBrowser/TuneIn/pull/9) remains open. The
+[current fork-only roadmap](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-implementation-overview/docs/review/README.md)
+tracks the planned B → C → D → E sequence. The later layers are not yet
+submitted.
+
+**Important limitation:** the historical final functional commit is large and does **not**
 deliver the originally proposed small-PR review scope. The topical review
 groups below are reading guides, not independently buildable commits or PRs.
 
@@ -37,9 +43,9 @@ safe transitional boundaries and review before any submission.
 One narrower split was tested separately: an isolated layer-3 checkout with
 only the unused `HtmlAgilityPack` directory removed built successfully and
 passed 173 .NET tests and 11 dashboard tests. This is a feasible candidate
-for an earlier parser-removal layer; it is **not** a separate commit in the
-current pushed topology. The remainder would still be large and would require
-its own independently validated commit chain; no branch history was rewritten.
+for an earlier parser-removal layer. This description reflects the historical
+preparation topology; the current roadmap identifies the later parser and
+artwork candidates. The coupled remainder remains large.
 
 ## Stages and reading guidance
 
@@ -104,7 +110,11 @@ run passed. The cause was not established. The artwork retry regression now
 has `[Fact]` and was run. The obsolete SDK member and unassigned `IniParser`
 field warnings were present at the pinned base and were not changed.
 
-No live Emby compatibility test was performed. Before submission, test upgrade,
+No live Emby compatibility test was performed for this historical checkpoint.
+The user reports later manual testing on Windows, including screen reader and
+touch, and on Linux; browsing was tested on iOS but not Android. Exact versions
+and scenario coverage were not supplied, and the exact RC5.11 build has not
+been validated on a live Emby host. Before submission, test upgrade,
 first manual baseline, scope isolation, interrupted import/recovery, schedule
 replay, optional discovery imports, backup and cleanup on disposable isolated
 Emby instances with synthetic selections. Validate Emby's import token and
