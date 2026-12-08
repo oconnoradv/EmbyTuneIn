@@ -4025,8 +4025,9 @@ test('a stalled overlap check times out and releases the save controls', async (
     await visit;
     const schedule = app.instance.refreshCategoryRows.get('talk').schedule;
     schedule.value = '24';
+    const existingTimers = new Set(app.timers.keys());
     const check = schedule.handlers.change();
-    const timer = [...app.timers.values()].find(item => item.delay === 10000);
+    const timer = [...app.timers].find(([id, item]) => !existingTimers.has(id) && item.delay === 10000)?.[1];
     assert.ok(timer);
     timer.handler();
     await check;
