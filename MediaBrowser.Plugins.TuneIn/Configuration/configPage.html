@@ -1083,7 +1083,7 @@
             .tuneInHeroPanel,
             .tuneInHeroPanel::before { animation: none; }
         }
-    </style>    <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page settingsContainer">
+    </style>    <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page">
 
         <div class="tuneInWorkspace">
         <section class="tuneInReadiness" aria-label="Catalog setup checklist" tabindex="0" hidden>
@@ -1129,7 +1129,7 @@
             <p class="status stationDeletionNotice" role="status" aria-live="polite" hidden></p>
             <p class="status catalogRefreshPrompt" role="status" hidden></p>
         </div>
-        <form id="tuneInSettingsForm" class="auto-center fieldsets">
+        <form id="tuneInSettingsForm">
             <div class="tuneInSection tuneInSectionBox tuneInGlobalPanel">
             <details class="tuneInSection tuneInGlobal" open>
                 <summary class="globalSummary">Settings</summary>
@@ -1543,7 +1543,7 @@
             </details>
             <br />
             <div>
-                <button is="emby-button" type="submit" class="raised button-submit tuneInSettingsSave block fieldsets-item" disabled><span>Save</span></button>
+                <button is="emby-button" type="submit" class="raised button-submit tuneInSettingsSave block" disabled><span>Save</span></button>
             </div>
         </form>
         <details class="tuneInSection tuneInNeutralPanel tuneInRefresh">
@@ -1576,10 +1576,12 @@
                 <p class="refreshCategoryNote tuneInDynamicNotice" role="status"></p>
                 <ul class="tuneInRefreshCategories" aria-label="Category refresh status"></ul>
                 <p class="scheduleChanges tuneInDynamicNotice" role="status" aria-live="polite" hidden>Unsaved schedule changes.</p>
-                <p class="scheduleCheckStatus tuneInDynamicNotice" role="status" aria-live="polite"></p>
-                <p class="scheduleSaveStatus tuneInDynamicNotice" role="status" aria-live="polite"></p>
-                <button is="emby-button" type="submit" form="tuneInSettingsForm" class="raised button-submit scheduleSettingsSave" disabled>Save settings</button>
-                <p class="fieldDescription">Saves all pending settings and locks them. Saving does not start a refresh. Unlock Settings to make changes.</p>
+                <p class="scheduleCheckStatus tuneInDynamicNotice" role="status" aria-live="polite" hidden></p>
+                <p class="scheduleSaveStatus tuneInDynamicNotice" role="status" aria-live="polite" hidden></p>
+                <div class="scheduleSaveControls" hidden>
+                    <button is="emby-button" type="submit" form="tuneInSettingsForm" class="raised button-submit scheduleSettingsSave block" disabled><span>Save settings</span></button>
+                    <p class="fieldDescription">Saves all pending settings and locks them. Saving does not start a refresh.</p>
+                </div>
             </section>
             <details class="tuneInSectionBox tuneInRefreshDetails">
                 <summary>Refresh details and private log</summary>

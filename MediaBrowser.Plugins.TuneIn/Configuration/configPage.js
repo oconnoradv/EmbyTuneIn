@@ -985,7 +985,15 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
     }
 
     function renderScheduleChanges(instance) {
-        instance.view.querySelector('.scheduleChanges').hidden = !schedulesChanged(instance);
+        var changed = schedulesChanged(instance);
+        instance.view.querySelector('.scheduleChanges').hidden = !changed;
+        instance.view.querySelector('.scheduleSaveControls').hidden = !changed;
+    }
+
+    function scheduleFeedback(instance, selector, text, error) {
+        var element = instance.view.querySelector(selector);
+        feedbackMessage(element, text, error);
+        element.hidden = !text;
     }
 
     function setupErrors(instance) {
@@ -1235,7 +1243,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
     function renderScheduleCheck(instance) {
         var checking = instance.channelScheduleChecks.size > 0;
         var failed = instance.channelScheduleErrors.size > 0;
-        feedbackMessage(instance.view.querySelector('.scheduleCheckStatus'),
+        scheduleFeedback(instance, '.scheduleCheckStatus',
             (checking ? "Checking Emby's channel refresh schedule. " : '') +
             (failed ? "Could not check Emby's channel refresh schedule; overlap is unknown. Check Advanced > Scheduled Tasks before saving." : ''),
             failed);
@@ -2056,7 +2064,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                     instance.refreshSchedules.set(item.Category, Number(schedule.value));
                     instance.channelScheduleChecks.delete(item.Category);
                     instance.channelScheduleErrors.delete(item.Category);
-                    feedbackMessage(instance.view.querySelector('.scheduleSaveStatus'), '');
+                    scheduleFeedback(instance, '.scheduleSaveStatus', '');
                     renderScheduleChanges(instance);
                     renderReadiness(instance);
                     if (Number(schedule.value) > 0)
@@ -2664,7 +2672,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var instance = this;
         var epoch = instance.viewEpoch;
         if (editingBlocked(instance) || instance.channelScheduleChecks.size || instance.channelSchedulePending) return false;
-        feedbackMessage(instance.view.querySelector('.scheduleSaveStatus'),
+        scheduleFeedback(instance, '.scheduleSaveStatus',
             'Settings were not saved. Check the validation messages above.', true);
         clearSettingError(instance);
         var config = Object.assign({}, instance.config);
@@ -2797,7 +2805,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             JSON.stringify(filteringSnapshot(instance.savedFilteringConfig || {}));
         instance.saving = true;
         instance.lockError = '';
-        feedbackMessage(instance.view.querySelector('.scheduleSaveStatus'), 'Saving all settings...');
+        scheduleFeedback(instance, '.scheduleSaveStatus', 'Saving all settings...');
         refreshControls(instance, instance.refreshAvailable);
         loading.show();
         var requiresRiskToken = config.EnableDiscoveryProgressiveImport &&
@@ -2828,7 +2836,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 showSaveHistory(instance, true, !configurationRequired(config));
                 instance.savedFilteringConfig = JSON.parse(JSON.stringify(config));
                 renderScheduleChanges(instance);
-                feedbackMessage(instance.view.querySelector('.scheduleSaveStatus'),
+                scheduleFeedback(instance, '.scheduleSaveStatus',
                     'Settings saved and locked. Saving did not start a refresh.');
                 if (filteringChanged) {
                     instance.refreshDefaultPending = false;
@@ -2851,7 +2859,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             if (epoch !== instance.viewEpoch) return;
             console.error('Unable to save TuneIn configuration.', error);
             message(instance, 'Configuration was not saved. Check the settings lock, validation, connectivity and administrator access, then retry.');
-            feedbackMessage(instance.view.querySelector('.scheduleSaveStatus'),
+            scheduleFeedback(instance, '.scheduleSaveStatus',
                 'Settings were not saved. Check the settings lock, validation, connectivity and administrator access, then retry.', true);
         }).finally(function () {
             instance.saving = false;
@@ -3023,7 +3031,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         });
         view.querySelector('form').addEventListener('submit', onSubmit.bind(this));
         view.querySelector('form').addEventListener('invalid', function (event) {
-            feedbackMessage(view.querySelector('.scheduleSaveStatus'),
+            scheduleFeedback(instance, '.scheduleSaveStatus',
                 'Settings were not saved. Check the validation messages above.', true);
             for (var parent = event.target.parentElement; parent && parent !== view; parent = parent.parentElement) {
                 if (parent.tagName === 'DETAILS') parent.open = true;
@@ -3296,9 +3304,10 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         closeChannelScheduleDialog(instance);
         instance.channelScheduleChecks.clear();
         instance.channelScheduleErrors.clear();
-        feedbackMessage(instance.view.querySelector('.scheduleCheckStatus'), '');
-        feedbackMessage(instance.view.querySelector('.scheduleSaveStatus'), '');
+        scheduleFeedback(instance, '.scheduleCheckStatus', '');
+        scheduleFeedback(instance, '.scheduleSaveStatus', '');
         instance.view.querySelector('.scheduleChanges').hidden = true;
+        instance.view.querySelector('.scheduleSaveControls').hidden = true;
         instance.view.querySelector('.refreshFailureLog').textContent = '';
         instance.view.querySelector('.refreshFailureLog').hidden = true;
         instance.view.querySelector('.refreshLogMessage').textContent = '';

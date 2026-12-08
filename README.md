@@ -365,10 +365,11 @@ remain subject to import verification and recovery.
 ### Schedules
 
 Choose **Off**, **Every 6 hours**, **Every 12 hours**, **Daily**, **Weekly** or
-**Every 30 days** beside a category and **Save settings**. The nearby button
-saves all pending settings and locks them; it does not start a refresh. Unsaved
-schedule changes are indicated beside the category controls. Schedules are off
-by default, share the manual queue, and do not replay missed runs. The plugin does not
+**Every 30 days** beside a category. When a schedule has changed, the nearby
+**Save settings** button saves all pending settings and locks them; it does not
+start a refresh. Unsaved schedule changes are indicated beside the category
+controls. Schedules are off by default, share the manual queue, and do not
+replay missed runs. The plugin does not
 run schedules until the first baseline is complete, and does not create or
 change Emby Scheduled Tasks. If Emby's **Refresh Internet Channels**
 task also has triggers, a dialog warns that both will run. To adjust that task,

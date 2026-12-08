@@ -62,7 +62,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
     for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.allowPartialCatalogImport', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
         '.loginFields', '.globalFields', '.advancedFields', '.configurationFields', '.button-submit', '.status', '.refreshStatus', '.refreshAnnouncement', '.refreshError',
         '.catalogRefreshPrompt', '.settingsChangeNotice', '.stationDeletionNotice', '.playbackSecurityWarning', '.channelScheduleDialog', '.channelScheduleText',
-        '.scheduleChanges', '.scheduleCheckStatus', '.scheduleSaveStatus', '.scheduleSettingsSave',
+        '.scheduleChanges', '.scheduleCheckStatus', '.scheduleSaveStatus', '.scheduleSaveControls', '.scheduleSettingsSave',
         '.discoveryRiskDialog', '.discoveryRiskAccepted', '.discoveryRiskConfirm', '.discoveryRiskCancel', '.discoveryRiskUpgradeNotice', '.discoveryRiskPartialRequirement',
         '.tuneInAdvancedGuideLink', '.tuneInAdvancedGuide', '.tuneInAdvancedGuideClose',
         ...['Artwork', 'Refresh', 'Deletion'].flatMap(name => [
@@ -730,7 +730,7 @@ test('Catalog Refresh uses the native submit theme for its actions and inherits 
 
 test('main settings, refresh, and maintenance share one width container', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /<div class="tuneInWorkspace">\s*<section class="tuneInReadiness"[\s\S]*?<\/section>\s*<div class="auto-center tuneInPanelLayout">\s*<div class="tuneInPinned"[^>]*>[\s\S]*?<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<form id="tuneInSettingsForm" class="auto-center fieldsets">[\s\S]*?<\/form>\s*<details class="tuneInSection tuneInNeutralPanel tuneInRefresh"/);
+    assert.match(html, /<div class="tuneInWorkspace">\s*<section class="tuneInReadiness"[\s\S]*?<\/section>\s*<div class="auto-center tuneInPanelLayout">\s*<div class="tuneInPinned"[^>]*>[\s\S]*?<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<form id="tuneInSettingsForm">[\s\S]*?<\/form>\s*<details class="tuneInSection tuneInNeutralPanel tuneInRefresh"/);
     assert.match(html, /<\/details>\s*<details class="tuneInSection tuneInNeutralPanel">\s*<summary class="maintenanceSummary tuneInGuideSummary">/);
     assert.match(html, /\.tuneInWorkspace\s*\{[^}]*max-width:\s*80ch/);
     assert.match(html, /\[data-controller="__plugin\/tuneinjs"\]\s*>\s*\.scrollSlider\s*\{[^}]*position:\s*relative/);
@@ -2468,7 +2468,7 @@ test('reopening waits for an earlier unlock request before locking', async () =>
 
 test('settings lock and accessible help stay in the pinned header, with version beside Global Settings', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    const header = html.match(/<div class="tuneInPinned"[\s\S]*?(?=<form id="tuneInSettingsForm" class="auto-center fieldsets">)/)[0];
+    const header = html.match(/<div class="tuneInPinned"[\s\S]*?(?=<form id="tuneInSettingsForm">)/)[0];
     const controls = header.match(/<div class="tuneInLockControls">([\s\S]*?)<p id="tuneInLockStatus"/)[1];
     assert.match(controls, /<p class="status settingsChangeNotice" role="status" aria-live="polite" hidden>[\s\S]*?<\/p>\s*<div class="tuneInLockActions">\s*<label class="tuneInLockToggle">/);
     assert.equal((header.match(/class="status settingsChangeNotice"/g) || []).length, 1);
@@ -3901,29 +3901,38 @@ test('schedule changes and reversions update readiness without discarding other 
     await visit;
     const schedule = app.instance.refreshCategoryRows.get('talk').schedule;
     assert.equal(app.elements['.scheduleChanges'].hidden, true);
+    assert.equal(app.elements['.scheduleSaveControls'].hidden, true);
+    assert.equal(app.elements['.scheduleCheckStatus'].hidden, true);
+    assert.equal(app.elements['.scheduleSaveStatus'].hidden, true);
     schedule.value = '0';
     await schedule.handlers.change();
     assert.equal(app.elements['.scheduleChanges'].hidden, false);
+    assert.equal(app.elements['.scheduleSaveControls'].hidden, false);
     assert.equal(app.elements['.settingsChangeNotice'].hidden, false);
     assert.match(app.elements['.readinessSaved'].textContent, /save your settings/i);
     schedule.value = '24';
     await schedule.handlers.change();
     assert.equal(app.elements['.scheduleChanges'].hidden, true);
+    assert.equal(app.elements['.scheduleSaveControls'].hidden, true);
     assert.equal(app.elements['.settingsChangeNotice'].hidden, true);
     app.username.value = 'pending';
     app.formHandlers.input({ target: app.username });
+    assert.equal(app.elements['.scheduleSaveControls'].hidden, true);
     schedule.value = '0';
     await schedule.handlers.change();
     schedule.value = '24';
     await schedule.handlers.change();
     assert.equal(app.elements['.scheduleChanges'].hidden, true);
+    assert.equal(app.elements['.scheduleSaveControls'].hidden, true);
     assert.equal(app.instance.setupDirty, true);
     assert.equal(app.elements['.settingsChangeNotice'].hidden, false);
 });
 
 test('nearby schedule save shares the form and reports saving, success and failure', async () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /<button\b[^>]*type="submit"[^>]*form="tuneInSettingsForm"[^>]*class="[^"]*\bscheduleSettingsSave\b/);
+    assert.match(html, /<div class="scheduleSaveControls" hidden>\s*<button\b[^>]*type="submit"[^>]*form="tuneInSettingsForm"[^>]*class="raised button-submit scheduleSettingsSave block"[^>]*><span>Save settings<\/span>/);
+    assert.match(html, /<button\b[^>]*class="raised button-submit tuneInSettingsSave block"[^>]*><span>Save<\/span>/);
+    assert.doesNotMatch(html, /\b(?:fieldsets|fieldsets-item|settingsContainer)\b/);
     for (const fail of [false, true]) {
         const app = harness(true, true);
         const visit = app.instance.onResume();
@@ -3957,9 +3966,11 @@ test('nearby schedule save shares the form and reports saving, success and failu
         if (fail) {
             assert.match(app.elements['.scheduleSaveStatus'].textContent, /not saved.*retry/i);
             assert.equal(app.elements['.scheduleChanges'].hidden, false);
+            assert.equal(app.elements['.scheduleSaveControls'].hidden, false);
         } else {
             assert.match(app.elements['.scheduleSaveStatus'].textContent, /saved and locked/i);
             assert.equal(app.elements['.scheduleChanges'].hidden, true);
+            assert.equal(app.elements['.scheduleSaveControls'].hidden, true);
             assert.equal(app.instance.setupDirty, false);
         }
         assert.ok(app.refresh.every(request => request.options.type === 'GET'));
