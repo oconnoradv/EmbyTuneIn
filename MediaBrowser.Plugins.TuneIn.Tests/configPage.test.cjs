@@ -2072,7 +2072,9 @@ test('library refresh is an always-expanded section inside the collapsible Catal
 
 test('catalog refresh guidance is in the disclosure header and available when collapsed', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /<details class="tuneInSection tuneInNeutralPanel tuneInRefresh">\s*<summary class="refreshSummary tuneInGuideSummary">[\s\S]*?<a href="#tuneInRefreshGuide" class="tuneInGuideLink tuneInRefreshGuideLink" aria-label="Catalog refresh guidance">Guidance<\/a><\/summary>/);
+    assert.match(html, /<details class="tuneInSection tuneInNeutralPanel tuneInRefresh">\s*<summary class="refreshSummary tuneInGuideSummary"><span class="refreshSummaryContent"><span>Catalog Refresh<\/span>[\s\S]*?<span class="refreshSummaryState"><\/span><span class="refreshSummaryDetails"><\/span><span class="refreshOverall"><\/span><\/span><a href="#tuneInRefreshGuide" class="tuneInGuideLink tuneInRefreshGuideLink" aria-label="Catalog refresh guidance">Guidance<\/a><\/summary>/);
+    assert.match(html, /\.refreshSummary\.tuneInGuideSummary\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\) auto;[^}]*align-items:\s*start/);
+    assert.match(html, /\.refreshSummaryContent\s*\{[^}]*min-inline-size:\s*0;[^}]*overflow-wrap:\s*anywhere/);
     assert.match(html, /<\/details>\s*<dialog id="tuneInRefreshGuide"[\s\S]*?<\/dialog>\s*<details class="tuneInSection tuneInNeutralPanel">/);
     assert.equal((html.match(/class="tuneInGuideLink tuneInRefreshGuideLink"/g) || []).length, 1);
 });
@@ -4460,7 +4462,8 @@ test('refresh summary keeps the state separate from expanded live discovery deta
     assert.match(html, /\.tuneInRefresh:not\(\[open\]\)\s*>\s*\.refreshSummary\s+\.refreshSummaryDetails\s*\{\s*display:\s*none/);
     assert.match(app.elements['.refreshElapsed'].textContent, /sec/);
     assert.match(app.elements['.refreshWork'].textContent,
-        /^1(?:,|\.|\s)?842 catalog pages; 2 \/ 8 categories checked$/);
+        /^1(?:,|\.|\s)?842 catalog pages\n2 \/ 8 categories checked$/);
+    assert.match(html, /\.tuneInRefresh \.refreshWork\s*\{[^}]*white-space:\s*pre-line/);
     assert.match(app.elements['.refreshLastProgress'].textContent, /\d+ sec ago/);
     assert.match(app.elements['.refreshDiagnosticsText'].textContent,
         /Provider requests: 25 attempts, 24 successful; 8 cached page replays; 1 active HTTP request; 2 rate-limit retries; Resumed from checkpoint/);
