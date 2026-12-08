@@ -97,6 +97,10 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.backupStatus', '.cleanupBackupVerified', '.cleanupStationReference', '.cleanupStationFields', '.cleanupStationSearch', '.cleanupStationSearchStatus', '.cleanupStationResults', '#tuneInReportHint', '#tuneInSettingFieldError']) elements[name] = new Element();
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
     elements['.playbackSecurityWarning'].hidden = true;
+    elements['.settingsLockRefreshIndicator'] = elements['.settingsLockStatus'].appendChild(new Element('span'));
+    elements['.settingsLockRefreshIndicator'].textContent = 'Refreshing';
+    elements['.settingsLockRefreshIndicator'].hidden = true;
+    elements['.settingsLockStatusText'] = elements['.settingsLockStatus'].appendChild(new Element('span'));
     const notice = html.match(/<p class="status settingsChangeNotice"[^>]*>([^<]+)<\/p>/);
     if (notice) elements['.settingsChangeNotice'].textContent = notice[1];
     elements['.settingsMessage'] = elements['.status'];
@@ -2656,6 +2660,8 @@ test('null and failed status reads discard a previously unlocked state until rec
     assert.equal(app.elements['.globalFields'].disabled, true);
     assert.equal(app.elements['.refreshStatus'].attributes['data-error'], 'true');
     assert.equal(app.elements['.settingsLockStatus'].attributes['data-error'], 'true');
+    assert.equal(app.elements['.settingsLockRefreshIndicator'].hidden, true);
+    assert.equal(app.elements['.settingsLockStatus'].attributes['data-refreshing'], 'false');
     [...app.timers.values()][0].handler();
     app.refresh[3].resolve({ SettingsLocked: true });
     await settle();
@@ -3512,6 +3518,7 @@ test('maintenance previews before confirming and blocks settings and refresh unt
     app.cleanup[1].resolve({ ...live, Cleanup: { State: 'Running', Total: 9, Removed: 0 } });
     await start;
     assert.equal(app.elements['.settingsLocked'].disabled, true);
+    assert.equal(app.elements['.settingsLockRefreshIndicator'].hidden, true);
     assert.equal(app.elements['.globalFields'].disabled, true);
     assert.equal(app.elements['.configurationFields'].disabled, true);
     assert.equal(app.elements['.maintenanceIndicator'].hidden, false);
@@ -3622,22 +3629,54 @@ test('refresh locks settings immediately and shows activity even when the sectio
     assert.equal(app.elements['.globalFields'].disabled, true);
     assert.equal(app.elements['.configurationFields'].disabled, true);
     assert.equal(app.elements['.settingsLocked'].disabled, true);
+    assert.equal(app.elements['.settingsLockRefreshIndicator'].hidden, false);
     app.elements['.tuneInRefresh'].open = false;
     app.refresh[1].resolve({ State: 'Running', Busy: true, Phase: 'Discovering', Category: 'talk',
         SettingsLocked: false, Categories: [{ Category: 'talk', Name: 'Talk', State: 'Discovering' }] });
     await start;
     assert.equal(app.elements['.refreshIndicator'].hidden, false);
     assert.equal(app.elements['.maintenanceIndicator'].hidden, true);
-    assert.match(app.elements['.settingsLockStatus'].textContent, /catalog refresh is active/);
+    assert.equal(app.elements['.settingsLockRefreshIndicator'].hidden, false);
+    assert.equal(app.elements['.settingsLockStatusText'].textContent, ' - Settings cannot be changed while catalog refresh is active.');
+    assert.equal(app.elements['.settingsLockStatus'].attributes['data-refreshing'], 'true');
+    assert.equal(app.elements['.settingsLockStatus'].attributes.tabindex, '0');
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /<p id="tuneInLockStatus" class="settingsLockStatus" role="status"><span class="tuneInActivity settingsLockRefreshIndicator" hidden>Refreshing<\/span><span class="settingsLockStatusText">/);
+    assert.match(html, /\.settingsLockStatus\[data-refreshing="true"\]\s*\{[^}]*font-size:\s*\.9em;[^}]*white-space:\s*nowrap;[^}]*overflow-x:\s*auto/);
     app.formHandlers.submit({ preventDefault() {} });
     assert.equal(app.writes.length, 0);
     app.refresh[2].resolve({ State: 'Completed', Busy: false, SettingsLocked: false,
         Categories: [{ Category: 'talk', Name: 'Talk', State: 'Imported' }] });
     await settle();
     assert.equal(app.elements['.refreshIndicator'].hidden, true);
+    assert.equal(app.elements['.settingsLockRefreshIndicator'].hidden, true);
+    assert.equal(app.elements['.settingsLockStatus'].hidden, true);
+    assert.equal(app.elements['.settingsLockStatus'].attributes.tabindex, undefined);
     assert.equal(app.elements['.globalFields'].disabled, false);
     assert.equal(app.elements['.configurationFields'].disabled, false);
     assert.equal(app.elements['.settingsLocked'].disabled, false);
+});
+
+test('a lock error takes precedence over the refresh activity notice', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'Running', Busy: true, Phase: 'Discovering', SettingsLocked: true });
+    await visit;
+    assert.equal(app.elements['.settingsLockRefreshIndicator'].hidden, false);
+    [...app.timers.values()][0].handler();
+    app.refresh[1].reject(new Error('offline'));
+    await settle();
+    assert.equal(app.elements['.settingsLockRefreshIndicator'].hidden, true);
+    assert.equal(app.elements['.settingsLockStatus'].attributes['data-error'], 'true');
+    assert.match(app.elements['.settingsLockStatusText'].textContent, /Could not read the settings lock/);
+    [...app.timers.values()][0].handler();
+    app.refresh[2].resolve({ State: 'Running', Busy: true, Phase: 'Discovering', SettingsLocked: true });
+    await settle();
+    assert.equal(app.elements['.settingsLockRefreshIndicator'].hidden, false);
+    assert.equal(app.elements['.settingsLockStatus'].attributes['data-error'], 'false');
+    assert.match(app.elements['.settingsLockStatusText'].textContent, /catalog refresh is active/);
+    app.instance.onPause();
 });
 
 test('settings remain disabled when refresh status is unavailable', async () => {
