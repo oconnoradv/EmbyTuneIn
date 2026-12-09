@@ -275,6 +275,53 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         feedbackMessage(instance.view.querySelector('.diagnosticsMessage'), text, error);
     }
 
+    function diagnosticsRepositoryValid(value) {
+        return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}(?![\s\S])/.test(value) &&
+            !/\.git$/i.test(value) && !/\/\.{1,2}$/.test(value);
+    }
+
+    function diagnosticsDestinationValue(instance) {
+        var choice = instance.view.querySelector('.diagnosticsDestination').value;
+        return choice === 'custom' ? instance.view.querySelector('.diagnosticsCustomRepository').value : choice;
+    }
+
+    function diagnosticsDestinationFeedback(instance) {
+        var view = instance.view, custom = view.querySelector('.diagnosticsDestination').value === 'custom';
+        var input = view.querySelector('.diagnosticsCustomRepository');
+        var invalid = custom && !diagnosticsRepositoryValid(input.value);
+        view.querySelector('.diagnosticsCustomContainer').hidden = !custom;
+        input.disabled = !!editingBlocked(instance) || !custom;
+        if (invalid) input.setAttribute('aria-invalid', 'true');
+        else input.removeAttribute('aria-invalid');
+        feedbackMessage(view.querySelector('.diagnosticsDestinationStatus'), invalid
+            ? 'Invalid GitHub repository. Enter a valid owner/repo, or choose another destination.'
+            : '', invalid);
+        return !invalid;
+    }
+
+    function diagnosticsDestinationChanged(instance) {
+        if (instance.invalidSettingField === instance.view.querySelector('.diagnosticsCustomRepository'))
+            clearSettingError(instance);
+        diagnosticsDestinationFeedback(instance);
+        setupChanged(instance);
+        if (instance.diagnostics) {
+            instance.diagnostics.destinationPending = true;
+            instance.diagnostics.listVersion++;
+            diagnosticsClearPreview(instance);
+            diagnosticsMessage(instance, 'Save all settings and select the pack again to review the saved destination.');
+        }
+    }
+
+    function diagnosticsSetDestination(instance, value) {
+        var view = instance.view, select = view.querySelector('.diagnosticsDestination');
+        var known = ['MediaBrowser/TuneIn', 'oconnoradv/EmbyTuneIn'].find(function (item) {
+            return typeof value === 'string' && item.toLowerCase() === value.toLowerCase();
+        });
+        select.value = !value ? '' : known || 'custom';
+        view.querySelector('.diagnosticsCustomRepository').value = value && !known ? value : '';
+        diagnosticsDestinationFeedback(instance);
+    }
+
     function diagnosticsClearDraftLink(instance) {
         var link = instance.view.querySelector('.diagnosticsDraftLink');
         link.hidden = true;
@@ -289,7 +336,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
 
     function diagnosticsControls(instance) {
         var state = instance.diagnostics, view = instance.view, pack = state.preview;
-        var reporting = !!pack && !!pack.Repository && !pack.ReportingError && !!pack.DraftUrl &&
+        var reporting = !state.destinationPending && !!pack && !!pack.Repository && !pack.ReportingError && !!pack.DraftUrl &&
             pack.Repository === state.repository && !state.reportingError &&
             diagnosticsValidUrl(pack.DraftUrl, pack.Repository, pack);
         view.querySelector('.diagnosticsCapture').disabled = !!state.busy || !!state.storageError || !state.latest || !state.captureAvailable;
@@ -328,7 +375,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         view.querySelector('.diagnosticsPackHint').textContent = pack.PublicNavigationIncluded
             ? 'This pack includes public navigation details.' : 'This pack excludes public navigation details.';
         if (pack.ReportingError || state.reportingError)
-            diagnosticsMessage(instance, 'Reporting requires an approved GitHub owner/repo in DiagnosticsIssueRepository. See the installation documentation; local capture and download remain available.', true);
+            diagnosticsMessage(instance, 'Reporting requires a valid GitHub owner/repo in DiagnosticsIssueRepository. Choose and save a destination above; local capture and download remain available.', true);
         diagnosticsControls(instance);
     }
 
@@ -375,7 +422,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         if (state.storageError)
             diagnosticsMessage(instance, state.storageError, true);
         else if (state.reportingError)
-            diagnosticsMessage(instance, 'Reporting requires an approved GitHub owner/repo in DiagnosticsIssueRepository. See the installation documentation; local capture and download remain available.', true);
+            diagnosticsMessage(instance, 'Reporting requires a valid GitHub owner/repo in DiagnosticsIssueRepository. Choose and save a destination above; local capture and download remain available.', true);
         else if (oldStorageError) diagnosticsMessage(instance, '');
         diagnosticsControls(instance);
     }
@@ -1143,6 +1190,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.view.querySelector('.loginFields').disabled = catalogDisabled;
         instance.view.querySelector('.configurationFields').disabled = catalogDisabled;
         instance.view.querySelectorAll('.globalFields').forEach(function (fields) { fields.disabled = disabled; });
+        instance.view.querySelector('.diagnosticsDestination').disabled = disabled;
+        diagnosticsDestinationFeedback(instance);
         instance.view.querySelector('.artworkUpload').disabled = disabled || !!instance.artworkBusy || !!instance.artworkPreflight;
         instance.view.querySelector('.artworkFile').disabled = disabled || !!instance.artworkBusy || !!instance.artworkPreflight;
         instance.view.querySelector('.hideRegionalGenres').disabled = catalogDisabled;
@@ -1172,6 +1221,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var saveDisabled = disabled || instance.channelScheduleChecks.size > 0;
         instance.view.querySelector('.tuneInSettingsSave').disabled = saveDisabled;
         instance.view.querySelector('.scheduleSettingsSave').disabled = saveDisabled;
+        instance.view.querySelector('.diagnosticsSettingsSave').disabled = saveDisabled;
         instance.refreshCategoryRows.forEach(function (row) { row.schedule.disabled = catalogDisabled || instance.channelScheduleChecks.size > 0; });
         var toggle = instance.view.querySelector('.settingsLocked');
         var active = instance.refreshBusy || instance.refreshAction || maintenanceInProgress(instance);
@@ -2689,6 +2739,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             'Settings were not saved. Check the validation messages above.', true);
         clearSettingError(instance);
         var config = Object.assign({}, instance.config);
+        if (!diagnosticsDestinationFeedback(instance)) {
+            settingError(instance, '.diagnosticsCustomRepository', 'Enter a valid GitHub owner/repo, or choose another reporting destination.');
+            return false;
+        }
+        config.DiagnosticsIssueRepository = diagnosticsDestinationValue(instance) || null;
         var coordinates = instance.view.querySelector('.txtLatLon').value.trim();
         var requestInterval = String(instance.view.querySelector('.apiRequestIntervalSeconds').value || '').trim();
         if (!/^[0-9]+$/.test(requestInterval) || Number(requestInterval) < 1 || Number(requestInterval) > 30) {
@@ -2845,6 +2900,13 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 }
                 instance.view.querySelector('.discoveryRiskUpgradeNotice').hidden = true;
                 instance.config = config;
+                if (instance.diagnostics.destinationPending) {
+                    instance.diagnostics.listVersion++;
+                    diagnosticsClearPreview(instance);
+                    instance.diagnostics.destinationPending = false;
+                    diagnosticsMessage(instance, 'Settings saved. Select the pack again to review the saved destination.');
+                }
+                diagnosticsLoad(instance);
                 if (!config.CaptureCatalogErrorResponse) clearResponsePreview(instance);
                 showSaveHistory(instance, true, !configurationRequired(config));
                 instance.savedFilteringConfig = JSON.parse(JSON.stringify(config));
@@ -3142,6 +3204,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         view.querySelector('.refreshResponseCompareButton').addEventListener('click', function () { return compareResponse(instance); });
         view.querySelector('.diagnosticsCapture').addEventListener('click', function () { return diagnosticsCapture(instance); });
         view.querySelector('.diagnosticsPacks').addEventListener('change', function () { return diagnosticsSelect(instance); });
+        view.querySelector('.diagnosticsDestination').addEventListener('change', function () { diagnosticsDestinationChanged(instance); });
+        view.querySelector('.diagnosticsCustomRepository').addEventListener('input', function () { diagnosticsDestinationChanged(instance); });
         view.querySelector('.diagnosticsReviewed').addEventListener('change', function () {
             diagnosticsClearDraftLink(instance);
             instance.diagnostics.reviewVersion++;
@@ -3290,7 +3354,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.diagnostics = { epoch: epoch, packs: [], latest: null, captureAvailable: false,
             repository: null, reportingError: null, storageError: null, hasStoredPacks: false,
             preview: null, previewVersion: 0, reviewVersion: 0,
-            listVersion: 0, listPending: false, listAgain: false, busy: false, refreshSignature: null };
+            listVersion: 0, listPending: false, listAgain: false, busy: false, destinationPending: false, refreshSignature: null };
         instance.view.querySelector('.diagnosticsPublic').checked = false;
         instance.view.querySelector('.diagnosticsPacks').value = '';
         instance.view.querySelector('.diagnosticsRepository').textContent = 'Unavailable';
@@ -3345,6 +3409,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
             if (epoch !== instance.viewEpoch) return;
             instance.config = config;
+            diagnosticsSetDestination(instance, config.DiagnosticsIssueRepository);
             instance.savedFilteringConfig = JSON.parse(JSON.stringify(config));
             renderCatalogRefreshPrompt(instance);
             instance.refreshSchedules = new Map((config.RefreshSchedules || []).map(function (schedule) {

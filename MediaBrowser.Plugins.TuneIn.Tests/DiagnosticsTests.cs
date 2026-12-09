@@ -275,9 +275,23 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         [InlineData("owner/repo.git")]
         [InlineData(" owner/repo ")]
         [InlineData("owner\n/repo")]
-        public void HiddenDestinationAcceptsOnlyAnExplicitGitHubRepositoryName(string value)
+        public void DestinationRejectsInvalidGitHubRepositoryNames(string value)
         {
             Assert.Throws<ArgumentException>(() => TuneInDiagnosticFormat.Repository(value));
+        }
+
+        [Theory]
+        [InlineData("MediaBrowser/TuneIn")]
+        [InlineData("oconnoradv/EmbyTuneIn")]
+        [InlineData("other-owner/custom.repo")]
+        public void DestinationCreatesGitHubDraftForConfiguredRepository(string repository)
+        {
+            var saved = Store.Save(Pack());
+            using var refresh = EmptyRefresh();
+            var service = Service(refresh, () => repository);
+            var preview = Assert.IsType<TuneInDiagnosticPreview>(service.Get(new GetTuneInDiagnosticPack { Id = saved.Id }));
+            Assert.Equal(repository, preview.Repository);
+            Assert.StartsWith("https://github.com/" + repository + "/issues/new?", preview.DraftUrl);
         }
 
         [Fact]
