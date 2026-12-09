@@ -459,12 +459,17 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         state.packs = Array.isArray(result.Packs) ? result.Packs : [];
         state.hasStoredPacks = result.HasStoredPacks === true || !!state.packs.length;
         var unreadable = typeof result.UnreadablePacks === 'number' && result.UnreadablePacks > 0 ? result.UnreadablePacks : 0;
+        var futureDated = typeof result.FutureDatedPacks === 'number' && result.FutureDatedPacks > 0 ? result.FutureDatedPacks : 0;
         var warning = view.querySelector('.diagnosticsPackWarning');
-        warning.textContent = unreadable
-            ? unreadable + (unreadable === 1 ? ' saved pack' : ' saved packs') +
-                ' could not be safely read or verified (for example, because an entry is linked, inaccessible, corrupt or from an older plugin version). They are not listed and may prevent new captures; use Delete all packs or remove the entry after checking it.'
-            : '';
-        warning.hidden = !unreadable;
+        var warnings = [];
+        if (unreadable) warnings.push(
+            unreadable + (unreadable === 1 ? ' saved pack' : ' saved packs') +
+                ' could not be safely read or verified (for example, because an entry is linked, inaccessible, corrupt or from an older plugin version). They are not listed and may prevent new captures; use Delete all packs or remove the entry after checking it.');
+        if (futureDated) warnings.push(
+            futureDated + (futureDated === 1 ? ' saved pack has' : ' saved packs have') +
+                ' a capture time in the future. Check the Emby server clock. These packs remain available and count toward storage limits; they expire seven days after their capture time.');
+        warning.textContent = warnings.join(' ');
+        warning.hidden = !warnings.length;
         diagnosticsSyncSavedRepository(instance, result);
         if (oldRepository !== state.repository) diagnosticsResetReview(instance);
         var latest = state.latest;

@@ -9,6 +9,7 @@ using MediaBrowser.Model.Services;
 using MediaBrowser.Model.Tasks;
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.Serialization;
 using System.Security;
 using System.Xml;
@@ -123,12 +124,13 @@ namespace MediaBrowser.Plugins.TuneIn
             }
             if (unreadable > 0)
                 logger?.Warn("TuneIn diagnostics skipped {0} saved pack(s) that this plugin version cannot read.", unreadable);
+            var currentTime = clock();
             return new TuneInDiagnosticsStatus
             {
                 CaptureAvailable = latest != null && storageError == null, LatestRefresh = latest, Packs = packs,
                 Repository = destination, SavedRepository = saved,
                 ReportingError = error, StorageError = storageError, UnreadablePacks = unreadable,
-                HasStoredPacks = hasStoredPacks
+                HasStoredPacks = hasStoredPacks, FutureDatedPacks = packs.Count(pack => pack.CapturedUtc > currentTime)
             };
         }
 

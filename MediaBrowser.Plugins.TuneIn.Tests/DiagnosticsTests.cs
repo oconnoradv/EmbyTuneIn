@@ -208,6 +208,91 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Fact]
+        public void NewCapturesRejectTimestampsBeyondFiveMinutesInTheFuture()
+        {
+            var boundary = Pack();
+            boundary.CapturedUtc = now.AddMinutes(5);
+            var saved = Store.Save(boundary);
+            var tooFar = Pack();
+            tooFar.CapturedUtc = now.AddMinutes(5).AddTicks(1);
+
+            Assert.Throws<InvalidDataException>(() => Store.Save(tooFar));
+            Assert.Equal(saved.Id, Assert.Single(Store.List()).Id);
+        }
+
+        [Fact]
+        public void ClockRollbackWarnsWithoutHidingOrPreventingDeletionOfValidPacks()
+        {
+            var saved = Store.Save(Pack());
+            now = now.AddDays(-1);
+            using var refresh = EmptyRefresh();
+            var service = Service(refresh);
+
+            var status = Assert.IsType<TuneInDiagnosticsStatus>(service.Get(new GetTuneInDiagnostics()));
+            Assert.Equal(saved.Id, Assert.Single(status.Packs).Id);
+            Assert.Equal(1, status.FutureDatedPacks);
+            Assert.Equal(0, status.UnreadablePacks);
+            var preview = Store.Read(saved.Id);
+            Assert.Equal(saved.Revision, preview.Revision);
+            Store.Delete(saved.Id, preview.Revision, false);
+
+            status = Assert.IsType<TuneInDiagnosticsStatus>(service.Get(new GetTuneInDiagnostics()));
+            Assert.Empty(status.Packs);
+            Assert.Equal(0, status.FutureDatedPacks);
+        }
+
+        [Fact]
+        public void FutureDatedPacksShareQuotaAndEvictByCaptureTime()
+        {
+            var saved = new List<TuneInDiagnosticPreview>();
+            for (var index = 0; index < TuneInDiagnosticStore.MaximumPacks; index++)
+            {
+                saved.Add(Store.Save(Pack()));
+                now = now.AddSeconds(1);
+            }
+            now = now.AddDays(-1);
+            var incoming = Store.Save(Pack());
+
+            var packs = Store.List(out var unreadable);
+            Assert.Equal(0, unreadable);
+            Assert.Equal(TuneInDiagnosticStore.MaximumPacks, packs.Length);
+            Assert.True(packs.Sum(pack => (long)pack.Bytes) <= TuneInDiagnosticStore.MaximumTotalBytes);
+            Assert.DoesNotContain(packs, pack => pack.Id == saved[0].Id);
+            Assert.All(saved.Skip(1), item => Assert.Contains(packs, pack => pack.Id == item.Id));
+            Assert.Contains(packs, pack => pack.Id == incoming.Id);
+            Assert.All(packs, pack => Assert.InRange(pack.Bytes, 1, TuneInDiagnosticStore.MaximumPackBytes));
+        }
+
+        [Fact]
+        public void FutureDatedPacksCountTowardTotalBytesDuringCapture()
+        {
+            var future = Store.Save(Pack());
+            now = now.AddDays(-1);
+            var incoming = Pack();
+            var incomingBytes = TuneInDiagnosticFormat.Serialize(incoming).Length;
+            var remaining = TuneInDiagnosticStore.MaximumTotalBytes - future.Bytes - incomingBytes + 1;
+            long opaqueBytes = 0;
+            for (var index = 0; index < 4; index++)
+            {
+                var size = Math.Min(remaining, TuneInDiagnosticStore.MaximumPackBytes);
+                var path = Path.Combine(root, Guid.NewGuid().ToString("N") + ".json");
+                using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+                    file.SetLength(size);
+                remaining -= size;
+                opaqueBytes += size;
+            }
+            Assert.Equal(0, remaining);
+            Assert.True(opaqueBytes + future.Bytes + incomingBytes > TuneInDiagnosticStore.MaximumTotalBytes);
+
+            var saved = Store.Save(incoming);
+            var packs = Store.List(out var unreadable);
+            Assert.Equal(4, unreadable);
+            Assert.Equal(saved.Id, Assert.Single(packs).Id);
+            Assert.True(opaqueBytes + saved.Bytes <= TuneInDiagnosticStore.MaximumTotalBytes);
+            Assert.DoesNotContain(packs, pack => pack.Id == future.Id);
+        }
+
+        [Fact]
         public void LinkedEntriesAreSkippedAndCountTowardCaptureQuotasWithoutFollowingTheirTargets()
         {
             if (!OperatingSystem.IsLinux()) return;
