@@ -255,7 +255,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     return true;
                 }
             }
-            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException
+            catch (Exception error) when (error is IOException || error is InvalidDataException || error is UnauthorizedAccessException
                 || error is SecurityException || error is SerializationException || error is XmlException
                 || error is ArgumentException || error is FormatException)
             {
