@@ -1,6 +1,8 @@
 using Microsoft.Win32.SafeHandles;
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -130,6 +132,16 @@ namespace MediaBrowser.Plugins.TuneIn
             return windows ? CreateNewWindows(name) : CreateNewLinux(name);
         }
 
+        internal string[] EnumerateNames(string extension)
+        {
+            if (extension != ".json" && extension != ".tmp")
+                throw new ArgumentException("Invalid diagnostic storage extension.", nameof(extension));
+            if (!windows) return EnumerateLinuxNames(extension);
+            return Directory.EnumerateFiles(directory, "*" + extension, SearchOption.TopDirectoryOnly)
+                .Where(path => Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _))
+                .Select(Path.GetFileName).Take(65).ToArray();
+        }
+
         internal void MoveNew(string source, string destination)
         {
             ValidateName(source);
@@ -172,7 +184,7 @@ namespace MediaBrowser.Plugins.TuneIn
             var current = OpenLinuxDirectory(root);
             try
             {
-                VerifyLinuxDirectory(GetLinuxStat(current), false);
+                VerifyLinuxDirectory(GetLinuxStat(current, true), false);
                 var parts = path.Substring(root.Length).Split(new[] { Path.DirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
                 for (var index = 0; index < parts.Length; index++)
                 {
@@ -196,7 +208,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     var next = new SafeFileHandle((IntPtr)child, true);
                     try
                     {
-                        var stat = GetLinuxStat(next);
+                        var stat = GetLinuxStat(next, !final);
                         VerifyLinuxDirectory(stat, final);
                         current.Dispose();
                         current = next;
@@ -584,9 +596,72 @@ namespace MediaBrowser.Plugins.TuneIn
             catch { handle.Dispose(); throw; }
         }
 
-        private static LinuxStatx GetLinuxStat(SafeFileHandle handle)
+        private string[] EnumerateLinuxNames(string extension)
         {
-            VerifyLinuxFileSystem(handle);
+            var descriptor = OpenAt(directoryHandle.DangerousGetHandle().ToInt32(), ".",
+                LinuxDirectory | LinuxNoFollow | LinuxCloseOnExec);
+            if (descriptor < 0) throw LinuxFailure("Could not enumerate diagnostic storage.");
+            using (var handle = new SafeFileHandle((IntPtr)descriptor, true))
+            {
+                var original = GetLinuxStat(directoryHandle);
+                var opened = GetLinuxStat(handle);
+                VerifyLinuxDirectory(opened, true);
+                if (original.DeviceMajor != opened.DeviceMajor || original.DeviceMinor != opened.DeviceMinor
+                    || original.Inode != opened.Inode)
+                    throw new IOException("The diagnostic storage directory changed while it was being opened.");
+                try
+                {
+                    var directoryStream = FdOpenDir(descriptor);
+                    if (directoryStream == IntPtr.Zero) throw LinuxFailure("Could not enumerate diagnostic storage.");
+                    handle.SetHandleAsInvalid();
+                    try
+                    {
+                        var names = new List<string>();
+                        var expectedLength = 32 + extension.Length;
+                        while (names.Count < 65)
+                        {
+                            Marshal.WriteInt32(ErrnoLocation(), 0);
+                            var entry = ReadDir64(directoryStream);
+                            if (entry == IntPtr.Zero)
+                            {
+                                var error = Marshal.GetLastWin32Error();
+                                if (error != 0) throw LinuxFailure("Could not enumerate diagnostic storage.", error);
+                                break;
+                            }
+                            var recordLength = unchecked((ushort)Marshal.ReadInt16(entry, 16));
+                            if (recordLength < 19 + expectedLength + 1 || Marshal.ReadByte(entry, 18) == 4
+                                || Marshal.ReadByte(entry, 19 + expectedLength) != 0) continue;
+                            var chars = new char[expectedLength];
+                            var ascii = true;
+                            for (var index = 0; index < chars.Length; index++)
+                            {
+                                var value = Marshal.ReadByte(entry, 19 + index);
+                                if (value == 0 || value > 127) { ascii = false; break; }
+                                chars[index] = (char)value;
+                            }
+                            if (!ascii) continue;
+                            var name = new string(chars);
+                            if (name.EndsWith(extension, StringComparison.Ordinal)
+                                && Guid.TryParseExact(name.Substring(0, 32), "N", out _))
+                                names.Add(name);
+                        }
+                        return names.ToArray();
+                    }
+                    finally
+                    {
+                        if (CloseDir(directoryStream) != 0) throw LinuxFailure("Could not close diagnostic storage enumeration.");
+                    }
+                }
+                catch (EntryPointNotFoundException error)
+                {
+                    throw new IOException("This Linux system cannot safely enumerate diagnostic storage.", error);
+                }
+            }
+        }
+
+        private static LinuxStatx GetLinuxStat(SafeFileHandle handle, bool allowOverlayAncestor = false)
+        {
+            VerifyLinuxFileSystem(handle, allowOverlayAncestor);
             try
             {
                 if (Statx(handle.DangerousGetHandle().ToInt32(), string.Empty, LinuxAtEmptyPath,
@@ -602,14 +677,14 @@ namespace MediaBrowser.Plugins.TuneIn
             }
         }
 
-        internal static void VerifyLinuxFileSystem(SafeFileHandle handle)
+        internal static void VerifyLinuxFileSystem(SafeFileHandle handle, bool allowOverlayAncestor = false)
         {
             var buffer = Marshal.AllocHGlobal(256);
             try
             {
                 if (FStatFs(handle.DangerousGetHandle().ToInt32(), buffer) != 0)
                     throw LinuxFailure("Could not verify the diagnostic storage filesystem.");
-                VerifyLinuxFileSystemType(unchecked((uint)Marshal.ReadIntPtr(buffer).ToInt64()));
+                VerifyLinuxFileSystemType(unchecked((uint)Marshal.ReadIntPtr(buffer).ToInt64()), allowOverlayAncestor);
             }
             catch (EntryPointNotFoundException error)
             {
@@ -618,10 +693,11 @@ namespace MediaBrowser.Plugins.TuneIn
             finally { Marshal.FreeHGlobal(buffer); }
         }
 
-        internal static void VerifyLinuxFileSystemType(uint type)
+        internal static void VerifyLinuxFileSystemType(uint type, bool allowOverlayAncestor = false)
         {
-            if (type != 0xef53 && type != 0x58465342 && type != 0x9123683e && type != 0x01021994)
-                throw new IOException("Private diagnostic storage requires verified local ext2/3/4, XFS, Btrfs or tmpfs filesystems for the storage path and its parents. Network, FUSE, overlay and unknown filesystems are not supported.");
+            if (type != 0xef53 && type != 0x58465342 && type != 0x9123683e && type != 0x01021994
+                && !(allowOverlayAncestor && type == 0x794c7630))
+                throw new IOException("Private diagnostic storage requires ext2/3/4, XFS, Btrfs or tmpfs for the storage directory and files; parents must use those filesystems or overlay. Network, FUSE and unknown filesystems are not supported.");
         }
 
         private static void ValidateName(string name)
@@ -727,6 +803,18 @@ namespace MediaBrowser.Plugins.TuneIn
 
         [DllImport("libc", EntryPoint = "fstatfs", SetLastError = true)]
         private static extern int FStatFs(int descriptor, IntPtr buffer);
+
+        [DllImport("libc", EntryPoint = "fdopendir", SetLastError = true)]
+        private static extern IntPtr FdOpenDir(int descriptor);
+
+        [DllImport("libc", EntryPoint = "readdir64", SetLastError = true)]
+        private static extern IntPtr ReadDir64(IntPtr directoryStream);
+
+        [DllImport("libc", EntryPoint = "closedir", SetLastError = true)]
+        private static extern int CloseDir(IntPtr directoryStream);
+
+        [DllImport("libc", EntryPoint = "__errno_location")]
+        private static extern IntPtr ErrnoLocation();
 
         [DllImport("libc", EntryPoint = "geteuid", SetLastError = true)]
         private static extern uint GetEffectiveUserId();

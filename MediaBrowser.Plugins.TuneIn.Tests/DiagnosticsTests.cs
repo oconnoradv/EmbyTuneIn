@@ -462,7 +462,16 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         public void LinuxStorageRejectsNetworkOverlayFuseAndUnknownFilesystemTypes(uint type)
         {
             var error = Assert.Throws<IOException>(() => TuneInDiagnosticStorage.VerifyLinuxFileSystemType(type));
-            Assert.Contains("storage path and its parents", error.Message);
+            Assert.Contains("storage directory and files", error.Message);
+            if (type != 0x794c7630)
+                Assert.Throws<IOException>(() => TuneInDiagnosticStorage.VerifyLinuxFileSystemType(type, true));
+        }
+
+        [Fact]
+        public void LinuxOverlayIsAcceptedOnlyForAncestors()
+        {
+            TuneInDiagnosticStorage.VerifyLinuxFileSystemType(0x794c7630, true);
+            Assert.Throws<IOException>(() => TuneInDiagnosticStorage.VerifyLinuxFileSystemType(0x794c7630));
         }
 
         [Fact]
@@ -473,8 +482,93 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 Assert.Throws<IOException>(() => TuneInDiagnosticStorage.VerifyLinuxFileSystem(invalid));
             var originalMode = File.GetUnixFileMode("/proc");
             var error = Assert.Throws<IOException>(() => TuneInDiagnosticStorage.Open("/proc/self"));
-            Assert.Contains("storage path and its parents", error.Message);
+            Assert.Contains("storage directory and files", error.Message);
             Assert.Equal(originalMode, File.GetUnixFileMode("/proc"));
+        }
+
+        [Fact]
+        public void LinuxEnumerationUsesOpenedDirectoryAfterPathReplacement()
+        {
+            if (!OperatingSystem.IsLinux()) return;
+            var saved = Store.Save(Pack());
+            var temporary = Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(Path.Combine(root, temporary), "old");
+            var moved = root + "-moved";
+            try
+            {
+                using (var storage = TuneInDiagnosticStorage.Open(root))
+                {
+                    Directory.Move(root, moved);
+                    Directory.CreateDirectory(root);
+                    var replacement = Guid.NewGuid().ToString("N") + ".tmp";
+                    File.WriteAllText(Path.Combine(root, replacement), "replacement");
+
+                    Assert.Equal(saved.Id + ".json", Assert.Single(storage.EnumerateNames(".json")));
+                    Assert.Equal(temporary, Assert.Single(storage.EnumerateNames(".tmp")));
+                    storage.Delete(temporary);
+                    Assert.True(File.Exists(Path.Combine(root, replacement)));
+                    Assert.False(File.Exists(Path.Combine(moved, temporary)));
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(moved)) Directory.Delete(moved, true);
+            }
+        }
+
+        [Theory]
+        [InlineData(".json", "Too many diagnostic files")]
+        [InlineData(".tmp", "Too many interrupted diagnostic captures")]
+        public void DiagnosticEnumerationPreservesFileCountBounds(string extension, string message)
+        {
+            Store.List();
+            for (var index = 0; index < 65; index++)
+                File.WriteAllText(Path.Combine(root, Guid.NewGuid().ToString("N") + extension), "test");
+
+            var error = Assert.Throws<InvalidDataException>(() => Store.List());
+            Assert.Contains(message, error.Message);
+        }
+
+        [Fact]
+        public void LinuxContainerMountFixtureEnforcesStorageAndEntryFilesystemPolicy()
+        {
+            if (!OperatingSystem.IsLinux()) return;
+            var fixture = Environment.GetEnvironmentVariable("TUNEIN_DIAGNOSTIC_MOUNT_TEST_ROOT");
+            if (string.IsNullOrEmpty(fixture)) return;
+            var overlay = Path.Combine(fixture, "overlay");
+            var bind = Path.Combine(fixture, "bind");
+            var nested = Path.Combine(fixture, "nested");
+            var overlayMode = File.GetUnixFileMode(overlay);
+            var bindMode = File.GetUnixFileMode(bind);
+            var nestedDirectory = Path.Combine(nested, "diagnostics");
+            var nestedMode = File.GetUnixFileMode(nestedDirectory);
+            var mountedEntry = Path.Combine(nestedDirectory, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json");
+            var mountedMode = File.GetUnixFileMode(mountedEntry);
+            var directory = Path.Combine(bind, "diagnostics-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store = new TuneInDiagnosticStore(directory, () => now);
+                var saved = store.Save(Pack());
+                Assert.Equal(saved.Revision, Assert.Single(store.List()).Revision);
+                Assert.Equal(saved.Revision, store.Read(saved.Id).Revision);
+                store.Delete(saved.Id, saved.Revision, false);
+                Assert.Empty(store.List());
+                Assert.Throws<IOException>(() => TuneInDiagnosticStorage.Open(overlay));
+
+                var nestedStore = new TuneInDiagnosticStore(nestedDirectory, () => now);
+                Assert.Empty(nestedStore.List(out var unreadable));
+                Assert.Equal(1, unreadable);
+                var error = Assert.Throws<InvalidDataException>(() => nestedStore.Save(Pack()));
+                Assert.Contains("could not be inspected", error.Message);
+                Assert.Equal(overlayMode, File.GetUnixFileMode(overlay));
+                Assert.Equal(bindMode, File.GetUnixFileMode(bind));
+                Assert.Equal(nestedMode, File.GetUnixFileMode(nestedDirectory));
+                Assert.Equal(mountedMode, File.GetUnixFileMode(mountedEntry));
+            }
+            finally
+            {
+                if (Directory.Exists(directory)) Directory.Delete(directory, true);
+            }
         }
 
         [Fact]

@@ -549,13 +549,15 @@ New storage directories and pack files are created with restrictive permissions.
 Existing directories and parent permissions are never changed, including paths
 created by earlier plugin versions; their privacy is checked before use. Windows
 requires a local filesystem with verifiable ACL support. Linux verifies ownership,
-mode bits and the filesystem type of every path component and opened entry. Only
-local ext2/3/4, XFS, Btrfs and tmpfs are supported; NFS, CIFS/SMB, FUSE, overlay
-and unknown filesystems fail closed, including when used by a parent directory or
-container root. Mode bits alone do not establish confidentiality on network
-filesystems. Configure a supported local path and parents if verification fails.
-This does not protect against privileged host administrators or access to
-underlying storage and backups. Unsupported or unverifiable storage fails closed
+mode bits and the filesystem type of every path component and opened entry. The
+storage directory and packs must use ext2/3/4, XFS, Btrfs or tmpfs. OverlayFS
+is allowed only for ancestors, such as a container root above a bind-mounted
+local configuration directory. NFS, CIFS/SMB, FUSE and unknown filesystems are
+not accepted for storage or ancestors; mode bits alone do not establish
+confidentiality on network filesystems. Verification assumes trusted overlay
+backing layers and does not protect against privileged host administrators,
+cross-namespace access, or access to underlying storage and backups.
+Unsupported or unverifiable storage fails closed
 rather than weakening privacy. Symbolic links/reparse entries
 are not followed. Per-entry failures are skipped and reported as warnings;
 unreadable entries count toward quotas when their size can be verified and may
