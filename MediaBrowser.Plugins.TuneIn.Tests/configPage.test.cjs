@@ -69,7 +69,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
             `.tuneIn${name}GuideLink`, `#tuneIn${name}Guide`, `.tuneIn${name}GuideClose`
         ]),
         '.optionalChecksRun', '.optionalChecksStatus', '.optionalChecksMessage',
-        '.optionalChecksUnlockHint', '.skipOptionalChecks',
+        '.skipOptionalChecks',
         '.tuneInReadiness', '.readinessFiltering', '.readinessCategory', '.readinessRequirements',
         '.readinessSaved', '.readinessChannel', '.readinessBaseline', '.readinessArtwork',
         ...['Filtering', 'Category', 'Requirements', 'Saved', 'Channel', 'Baseline'].map(name => `.readiness${name}Check`),
@@ -1029,7 +1029,7 @@ test('error feedback uses a theme-independent highlight for explicit and inline 
     assert.match(html, /\[role="alert"\]:not\(:empty\):not\(\[hidden\]\)/);
     assert.match(html, /\.tuneInValidationError:not\(:empty\):not\(\[hidden\]\)/);
     assert.match(html, /\.tuneInDynamicNotice:not\(:empty\):not\(\[hidden\]\)/);
-    assert.match(html, /class="optionalChecksUnlockHint tuneInDynamicNotice" role="status" hidden/);
+    assert.doesNotMatch(html, /optionalChecksUnlockHint|Unlock Settings to change this option/);
     assert.match(html, /class="refreshCategoryNote tuneInDynamicNotice" role="status"/);
     assert.match(html, /background: #fff2a8;\s*color: #332900;/);
 });
@@ -2861,7 +2861,7 @@ test('artwork preference respects the settings lock and unknown lock status', as
     app.reads[0].resolve({ SettingsSaved: true, SchemaVersion: 1, ConfigurationCompleted: true });
     app.refresh[0].resolve({ SettingsLocked: true, OptionalChecksEligible: true, SkipOptionalStartupChecks: null });
     await visit;
-    assert.equal(app.elements['.optionalChecksUnlockHint'].hidden, false);
+    assert.equal(app.elements['.settingsLockState'].textContent, 'Locked');
     assert.equal(app.elements['.skipOptionalChecks'].disabled, true);
     app.elements['.skipOptionalChecks'].checked = true;
     app.elements['.skipOptionalChecks'].handlers.change.call(app.elements['.skipOptionalChecks'], { stopPropagation() {} });

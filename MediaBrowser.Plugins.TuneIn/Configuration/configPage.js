@@ -1530,7 +1530,6 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         toggle.checked = selected === true;
         var blocked = !!editingBlocked(instance);
         toggle.disabled = blocked || (!eligible && selected !== true);
-        view.querySelector('.optionalChecksUnlockHint').hidden = !eligible || !blocked;
     }
 
     function saveOptionalChecks(instance, skip) {
