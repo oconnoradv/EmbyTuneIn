@@ -285,12 +285,32 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         return choice === 'custom' ? instance.view.querySelector('.diagnosticsCustomRepository').value : choice;
     }
 
+    function diagnosticsSavedRepository(instance) {
+        return instance.config && instance.config.DiagnosticsIssueRepository || '';
+    }
+
+    function diagnosticsDestinationPending(instance) {
+        return (diagnosticsDestinationValue(instance) || '').toLowerCase() !== diagnosticsSavedRepository(instance).toLowerCase();
+    }
+
+    // The reporting destination is saved on its own, so the settings lock does not apply to it.
+    function diagnosticsRepositoryBlocked(instance) {
+        return !instance.config || !instance.diagnostics || !!instance.diagnostics.repositorySaving || !!instance.saving;
+    }
+
+    function diagnosticsRepositoryControls(instance) {
+        var view = instance.view, blocked = diagnosticsRepositoryBlocked(instance);
+        view.querySelector('.diagnosticsDestination').disabled = blocked;
+        var valid = diagnosticsDestinationFeedback(instance);
+        view.querySelector('.diagnosticsRepositorySave').disabled = blocked || !valid || !diagnosticsDestinationPending(instance);
+    }
+
     function diagnosticsDestinationFeedback(instance) {
         var view = instance.view, custom = view.querySelector('.diagnosticsDestination').value === 'custom';
         var input = view.querySelector('.diagnosticsCustomRepository');
         var invalid = custom && !diagnosticsRepositoryValid(input.value);
         view.querySelector('.diagnosticsCustomContainer').hidden = !custom;
-        input.disabled = !!editingBlocked(instance) || !custom;
+        input.disabled = diagnosticsRepositoryBlocked(instance) || !custom;
         if (invalid) input.setAttribute('aria-invalid', 'true');
         else input.removeAttribute('aria-invalid');
         feedbackMessage(view.querySelector('.diagnosticsDestinationStatus'), invalid
@@ -300,16 +320,15 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
     }
 
     function diagnosticsDestinationChanged(instance) {
-        if (instance.invalidSettingField === instance.view.querySelector('.diagnosticsCustomRepository'))
-            clearSettingError(instance);
-        diagnosticsDestinationFeedback(instance);
-        setupChanged(instance);
-        if (instance.diagnostics) {
-            instance.diagnostics.destinationPending = true;
-            instance.diagnostics.listVersion++;
-            diagnosticsClearPreview(instance);
-            diagnosticsMessage(instance, 'Save all settings and select the pack again to review the saved destination.');
-        }
+        diagnosticsRepositoryControls(instance);
+        feedbackMessage(instance.view.querySelector('.diagnosticsRepositorySaveStatus'), '');
+        var state = instance.diagnostics;
+        if (!state) return;
+        var pending = diagnosticsDestinationPending(instance);
+        state.destinationPending = pending;
+        state.listVersion++;
+        diagnosticsClearPreview(instance);
+        diagnosticsMessage(instance, pending ? 'Save the repository, then select the pack again to review the draft.' : '');
     }
 
     function diagnosticsSetDestination(instance, value) {
@@ -319,7 +338,40 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         });
         select.value = !value ? '' : known || 'custom';
         view.querySelector('.diagnosticsCustomRepository').value = value && !known ? value : '';
-        diagnosticsDestinationFeedback(instance);
+        diagnosticsRepositoryControls(instance);
+    }
+
+    function diagnosticsSaveRepository(instance) {
+        var state = instance.diagnostics, view = instance.view, config = instance.config;
+        if (!state || !diagnosticsCurrent(instance, state) || diagnosticsRepositoryBlocked(instance) ||
+            view.querySelector('.diagnosticsRepositorySave').disabled) return;
+        var value = diagnosticsDestinationValue(instance) || '';
+        var status = view.querySelector('.diagnosticsRepositorySaveStatus');
+        state.repositorySaving = true;
+        state.listVersion++;
+        diagnosticsClearPreview(instance);
+        diagnosticsRepositoryControls(instance);
+        feedbackMessage(status, 'Saving the reporting repository...');
+        return diagnosticsRequest('/Repository', { Repository: value, ExpectedRepository: diagnosticsSavedRepository(instance) })
+            .then(function (result) {
+                if (!diagnosticsCurrent(instance, state) || instance.config !== config) return;
+                config.DiagnosticsIssueRepository = value || null;
+                if (instance.savedFilteringConfig) instance.savedFilteringConfig.DiagnosticsIssueRepository = value || null;
+                state.destinationPending = diagnosticsDestinationPending(instance);
+                diagnosticsApplyList(instance, result);
+                feedbackMessage(status, 'Repository saved. Other settings and the settings lock were not changed.');
+                if (!state.storageError && !state.reportingError)
+                    diagnosticsMessage(instance, 'Select the pack again to review the draft for the saved repository.');
+            }).catch(function () {
+                if (diagnosticsCurrent(instance, state))
+                    feedbackMessage(status, 'Could not save the repository. It may have been changed in another session; reload the page and try again.', true);
+            }).finally(function () {
+                if (!diagnosticsCurrent(instance, state)) return;
+                state.repositorySaving = false;
+                diagnosticsRepositoryControls(instance);
+                diagnosticsControls(instance);
+                if (state.listAgain) { state.listAgain = false; diagnosticsLoad(instance); }
+            });
     }
 
     function diagnosticsClearDraftLink(instance) {
@@ -336,7 +388,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
 
     function diagnosticsControls(instance) {
         var state = instance.diagnostics, view = instance.view, pack = state.preview;
-        var reporting = !state.destinationPending && !!pack && !!pack.Repository && !pack.ReportingError && !!pack.DraftUrl &&
+        var reporting = !state.destinationPending && !state.repositorySaving && !!pack && !!pack.Repository && !pack.ReportingError && !!pack.DraftUrl &&
             pack.Repository === state.repository && !state.reportingError &&
             diagnosticsValidUrl(pack.DraftUrl, pack.Repository, pack);
         view.querySelector('.diagnosticsCapture').disabled = !!state.busy || !!state.storageError || !state.latest || !state.captureAvailable;
@@ -390,6 +442,13 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         state.captureAvailable = result.CaptureAvailable === true;
         state.packs = Array.isArray(result.Packs) ? result.Packs : [];
         state.hasStoredPacks = result.HasStoredPacks === true || !!state.packs.length;
+        var unreadable = typeof result.UnreadablePacks === 'number' && result.UnreadablePacks > 0 ? result.UnreadablePacks : 0;
+        var warning = view.querySelector('.diagnosticsPackWarning');
+        warning.textContent = unreadable
+            ? unreadable + (unreadable === 1 ? ' saved pack' : ' saved packs') +
+                ' could not be read, possibly because an older plugin version created them. They are not listed; capture a new pack, or use Delete all packs to remove them.'
+            : '';
+        warning.hidden = !unreadable;
         if (oldRepository !== state.repository) diagnosticsResetReview(instance);
         var latest = state.latest;
         view.querySelector('.diagnosticsLatest').textContent = latest
@@ -1190,8 +1249,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.view.querySelector('.loginFields').disabled = catalogDisabled;
         instance.view.querySelector('.configurationFields').disabled = catalogDisabled;
         instance.view.querySelectorAll('.globalFields').forEach(function (fields) { fields.disabled = disabled; });
-        instance.view.querySelector('.diagnosticsDestination').disabled = disabled;
-        diagnosticsDestinationFeedback(instance);
+        diagnosticsRepositoryControls(instance);
         instance.view.querySelector('.artworkUpload').disabled = disabled || !!instance.artworkBusy || !!instance.artworkPreflight;
         instance.view.querySelector('.artworkFile').disabled = disabled || !!instance.artworkBusy || !!instance.artworkPreflight;
         instance.view.querySelector('.hideRegionalGenres').disabled = catalogDisabled;
@@ -1221,7 +1279,6 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var saveDisabled = disabled || instance.channelScheduleChecks.size > 0;
         instance.view.querySelector('.tuneInSettingsSave').disabled = saveDisabled;
         instance.view.querySelector('.scheduleSettingsSave').disabled = saveDisabled;
-        instance.view.querySelector('.diagnosticsSettingsSave').disabled = saveDisabled;
         instance.refreshCategoryRows.forEach(function (row) { row.schedule.disabled = catalogDisabled || instance.channelScheduleChecks.size > 0; });
         var toggle = instance.view.querySelector('.settingsLocked');
         var active = instance.refreshBusy || instance.refreshAction || maintenanceInProgress(instance);
@@ -2734,16 +2791,13 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         event.preventDefault();
         var instance = this;
         var epoch = instance.viewEpoch;
-        if (editingBlocked(instance) || instance.channelScheduleChecks.size || instance.channelSchedulePending) return false;
+        if (editingBlocked(instance) || instance.channelScheduleChecks.size || instance.channelSchedulePending ||
+            instance.diagnostics && instance.diagnostics.repositorySaving) return false;
         scheduleFeedback(instance, '.scheduleSaveStatus',
             'Settings were not saved. Check the validation messages above.', true);
         clearSettingError(instance);
+        // The reporting destination keeps its saved value here; it has its own Save repository action.
         var config = Object.assign({}, instance.config);
-        if (!diagnosticsDestinationFeedback(instance)) {
-            settingError(instance, '.diagnosticsCustomRepository', 'Enter a valid GitHub owner/repo, or choose another reporting destination.');
-            return false;
-        }
-        config.DiagnosticsIssueRepository = diagnosticsDestinationValue(instance) || null;
         var coordinates = instance.view.querySelector('.txtLatLon').value.trim();
         var requestInterval = String(instance.view.querySelector('.apiRequestIntervalSeconds').value || '').trim();
         if (!/^[0-9]+$/.test(requestInterval) || Number(requestInterval) < 1 || Number(requestInterval) > 30) {
@@ -2900,12 +2954,6 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 }
                 instance.view.querySelector('.discoveryRiskUpgradeNotice').hidden = true;
                 instance.config = config;
-                if (instance.diagnostics.destinationPending) {
-                    instance.diagnostics.listVersion++;
-                    diagnosticsClearPreview(instance);
-                    instance.diagnostics.destinationPending = false;
-                    diagnosticsMessage(instance, 'Settings saved. Select the pack again to review the saved destination.');
-                }
                 diagnosticsLoad(instance);
                 if (!config.CaptureCatalogErrorResponse) clearResponsePreview(instance);
                 showSaveHistory(instance, true, !configurationRequired(config));
@@ -3206,6 +3254,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         view.querySelector('.diagnosticsPacks').addEventListener('change', function () { return diagnosticsSelect(instance); });
         view.querySelector('.diagnosticsDestination').addEventListener('change', function () { diagnosticsDestinationChanged(instance); });
         view.querySelector('.diagnosticsCustomRepository').addEventListener('input', function () { diagnosticsDestinationChanged(instance); });
+        view.querySelector('.diagnosticsRepositorySave').addEventListener('click', function () { return diagnosticsSaveRepository(instance); });
         view.querySelector('.diagnosticsReviewed').addEventListener('change', function () {
             diagnosticsClearDraftLink(instance);
             instance.diagnostics.reviewVersion++;
@@ -3354,7 +3403,10 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.diagnostics = { epoch: epoch, packs: [], latest: null, captureAvailable: false,
             repository: null, reportingError: null, storageError: null, hasStoredPacks: false,
             preview: null, previewVersion: 0, reviewVersion: 0,
-            listVersion: 0, listPending: false, listAgain: false, busy: false, destinationPending: false, refreshSignature: null };
+            listVersion: 0, listPending: false, listAgain: false, busy: false, destinationPending: false, repositorySaving: false,
+            refreshSignature: null };
+        feedbackMessage(instance.view.querySelector('.diagnosticsRepositorySaveStatus'), '');
+        instance.view.querySelector('.diagnosticsPackWarning').hidden = true;
         instance.view.querySelector('.diagnosticsPublic').checked = false;
         instance.view.querySelector('.diagnosticsPacks').value = '';
         instance.view.querySelector('.diagnosticsRepository').textContent = 'Unavailable';

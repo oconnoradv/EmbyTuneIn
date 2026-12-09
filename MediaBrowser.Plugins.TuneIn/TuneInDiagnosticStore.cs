@@ -4,9 +4,11 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Xml;
 
 namespace MediaBrowser.Plugins.TuneIn
 {
@@ -37,6 +39,7 @@ namespace MediaBrowser.Plugins.TuneIn
         public bool CaptureAvailable { get; set; }
         public string StorageError { get; set; }
         public bool HasStoredPacks { get; set; }
+        public int UnreadablePacks { get; set; }
         public TuneInDiagnosticRun LatestRefresh { get; set; }
         public TuneInDiagnosticPackInfo[] Packs { get; set; }
         public string Repository { get; set; }
@@ -66,9 +69,11 @@ namespace MediaBrowser.Plugins.TuneIn
             this.clock = clock ?? (() => DateTime.UtcNow);
         }
 
-        internal TuneInDiagnosticPackInfo[] List()
+        internal TuneInDiagnosticPackInfo[] List() => List(out _);
+
+        internal TuneInDiagnosticPackInfo[] List(out int unreadable)
         {
-            lock (gate) return Prune().Select(e => Info(e.Pack, e.Bytes)).ToArray();
+            lock (gate) return Prune(null, out unreadable).Select(e => Info(e.Pack, e.Bytes)).ToArray();
         }
 
         internal bool HasStoredPacks()
@@ -147,24 +152,23 @@ namespace MediaBrowser.Plugins.TuneIn
             }
         }
 
-        private (TuneInDiagnosticPack Pack, byte[] Bytes)[] Prune(string preserve = null)
+        private (TuneInDiagnosticPack Pack, byte[] Bytes)[] Prune(string preserve = null) => Prune(preserve, out _);
+
+        private (TuneInDiagnosticPack Pack, byte[] Bytes)[] Prune(string preserve, out int unreadable)
         {
+            unreadable = 0;
             if (!StorageDirectoryExists()) return Array.Empty<(TuneInDiagnosticPack, byte[])>();
             EnsureDirectory();
             var now = clock();
-            var entries = Paths().Select(path =>
+            var readable = new System.Collections.Generic.List<(TuneInDiagnosticPack Pack, byte[] Bytes)>();
+            foreach (var path in Paths())
             {
                 RejectReparse(path);
-                var size = new FileInfo(path).Length;
-                if (size > MaximumPackBytes) throw new InvalidDataException("A saved diagnostic pack exceeds its size limit. Delete saved packs to recover.");
-                var bytes = ReadBounded(path);
-                var pack = TuneInDiagnosticFormat.Deserialize<TuneInDiagnosticPack>(bytes);
-                Validate(pack);
-                if (pack.Id != Path.GetFileNameWithoutExtension(path)
-                    || !bytes.SequenceEqual(TuneInDiagnosticFormat.Serialize(pack)))
-                    throw new InvalidDataException("A saved diagnostic pack failed validation. Delete saved packs to recover.");
-                return (Pack: pack, Bytes: bytes);
-            }).OrderByDescending(e => e.Pack.Id == preserve).ThenByDescending(e => e.Pack.CapturedUtc)
+                // Packs written by other plugin versions or damaged files are left untouched and reported, not listed.
+                if (TryReadPack(path, out var entry)) readable.Add(entry);
+                else unreadable++;
+            }
+            var entries = readable.OrderByDescending(e => e.Pack.Id == preserve).ThenByDescending(e => e.Pack.CapturedUtc)
                 .ThenBy(e => e.Pack.Id, StringComparer.Ordinal).ToArray();
             var count = 0;
             var total = 0;
@@ -184,6 +188,28 @@ namespace MediaBrowser.Plugins.TuneIn
                 }
             }
             return kept.OrderByDescending(e => e.Pack.CapturedUtc).ToArray();
+        }
+
+        private static bool TryReadPack(string path, out (TuneInDiagnosticPack Pack, byte[] Bytes) entry)
+        {
+            entry = default;
+            if (new FileInfo(path).Length > MaximumPackBytes) return false;
+            try
+            {
+                var bytes = ReadBounded(path);
+                var pack = TuneInDiagnosticFormat.Deserialize<TuneInDiagnosticPack>(bytes);
+                Validate(pack);
+                if (pack.Id != Path.GetFileNameWithoutExtension(path)
+                    || !bytes.SequenceEqual(TuneInDiagnosticFormat.Serialize(pack)))
+                    return false;
+                entry = (pack, bytes);
+                return true;
+            }
+            catch (Exception error) when (error is InvalidDataException || error is SerializationException
+                || error is XmlException || error is ArgumentException || error is FormatException)
+            {
+                return false;
+            }
         }
 
         private string[] Paths()

@@ -59,11 +59,20 @@ namespace MediaBrowser.Plugins.TuneIn
         public string Url { get; set; }
     }
 
+    [Route("/TuneIn/Diagnostics/Repository", "POST")]
+    [Authenticated(Roles = "Admin")]
+    public sealed class SaveTuneInDiagnosticRepository : IReturn<TuneInDiagnosticsStatus>
+    {
+        public string Repository { get; set; }
+        public string ExpectedRepository { get; set; }
+    }
+
     public sealed class TuneInDiagnosticsService : IService, IRequiresRequest
     {
         private readonly TuneInRefresh refresh;
         private readonly TuneInDiagnosticStore store;
         private readonly Func<string> repository;
+        private readonly Action<string, string> saveRepository;
         private readonly string embyVersion;
         private readonly ILogger logger;
         private readonly Func<DateTime> clock;
@@ -74,14 +83,16 @@ namespace MediaBrowser.Plugins.TuneIn
             : this(TuneInRefreshService.GetShared(client, host, paths, manager, logs, library, tasks),
                 new TuneInDiagnosticStore(Path.Combine(paths.PluginConfigurationsPath, "TuneInDiagnostics")),
                 () => Plugin.Instance.Configuration.DiagnosticsIssueRepository,
-                host.GetType().Assembly.GetName().Version?.ToString(), logs.GetLogger(nameof(TuneInDiagnosticsService))) { }
+                host.GetType().Assembly.GetName().Version?.ToString(), logs.GetLogger(nameof(TuneInDiagnosticsService)),
+                saveRepository: (value, expected) => Plugin.Instance.SaveDiagnosticsIssueRepository(value, expected)) { }
 
         internal TuneInDiagnosticsService(TuneInRefresh refresh, TuneInDiagnosticStore store, Func<string> repository,
-            string embyVersion, ILogger logger = null, Func<DateTime> clock = null)
+            string embyVersion, ILogger logger = null, Func<DateTime> clock = null, Action<string, string> saveRepository = null)
         {
             this.refresh = refresh ?? throw new ArgumentNullException(nameof(refresh));
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             this.repository = repository ?? throw new ArgumentNullException(nameof(repository));
+            this.saveRepository = saveRepository;
             this.embyVersion = embyVersion;
             this.logger = logger;
             this.clock = clock ?? (() => DateTime.UtcNow);
@@ -94,19 +105,36 @@ namespace MediaBrowser.Plugins.TuneIn
             var latest = refresh.LatestDiagnosticRun();
             TuneInDiagnosticPackInfo[] packs;
             string storageError = null;
-            try { packs = store.List(); }
+            var unreadable = 0;
+            try { packs = store.List(out unreadable); }
             catch (Exception failure) when (StorageFailure(failure))
             {
                 logger?.Error("TuneIn diagnostic storage failed ({0}).", failure.GetType().Name);
                 storageError = StorageError;
                 packs = Array.Empty<TuneInDiagnosticPackInfo>();
             }
+            if (unreadable > 0)
+                logger?.Warn("TuneIn diagnostics skipped {0} saved pack(s) that this plugin version cannot read.", unreadable);
             return new TuneInDiagnosticsStatus
             {
                 CaptureAvailable = latest != null && storageError == null, LatestRefresh = latest, Packs = packs,
-                Repository = destination, ReportingError = error, StorageError = storageError,
+                Repository = destination, ReportingError = error, StorageError = storageError, UnreadablePacks = unreadable,
                 HasStoredPacks = Storage(() => store.HasStoredPacks())
             };
+        }
+
+        public object Post(SaveTuneInDiagnosticRepository request)
+        {
+            EnsureAdmin();
+            if (saveRepository == null) throw new InvalidOperationException("The reporting destination cannot be saved.");
+            string value;
+            try { value = TuneInDiagnosticFormat.Repository(string.IsNullOrEmpty(request.Repository) ? null : request.Repository); }
+            catch (ArgumentException)
+            {
+                throw new InvalidOperationException("Enter a GitHub.com repository as owner/repo, not a URL.");
+            }
+            saveRepository(value, string.IsNullOrEmpty(request.ExpectedRepository) ? null : request.ExpectedRepository);
+            return Get(new GetTuneInDiagnostics());
         }
 
         public object Post(CaptureTuneInDiagnostics request)

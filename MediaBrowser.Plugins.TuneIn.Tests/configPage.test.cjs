@@ -90,7 +90,8 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         ...['Latest', 'Public', 'Capture', 'Packs', 'PackHint', 'PreviewDetails', 'Preview', 'Download',
             'Delete', 'DeleteAll', 'Repository', 'DraftDetails', 'DraftTitle', 'DraftBody', 'Reviewed', 'Open',
             'Message', 'DraftLink', 'DeleteDialog', 'DeleteTitle', 'DeleteCancel', 'DeleteConfirm',
-            'Destination', 'CustomContainer', 'CustomRepository', 'DestinationStatus', 'SettingsSave'].map(name => `.diagnostics${name}`),
+            'Destination', 'CustomContainer', 'CustomRepository', 'DestinationStatus', 'RepositorySave',
+            'RepositorySaveStatus', 'PackWarning'].map(name => `.diagnostics${name}`),
         '.tuneInRefreshCategories', '.refreshCategoryNote', '.settingsLocked',
         '.settingsLockState', '.settingsLockStatus', '.refreshQueueNote', '.tuneInRefreshRecoveryDialog', '.refreshRecoveryText',
         '.refreshResumeFirst', '.refreshNewFirst', '.cleanupStatus', '.cleanupError', '.cleanupPreview',
@@ -1063,44 +1064,127 @@ test('diagnostic destination maps existing values, including invalid values with
         assert.equal(app.elements['.diagnosticsCustomRepository'].value, custom);
         assert.equal(app.elements['.diagnosticsCustomContainer'].hidden, choice !== 'custom');
         assert.equal(app.elements['.diagnosticsDestinationStatus'].attributes['data-error'], String(invalid));
+        assert.equal(app.elements['.diagnosticsRepositorySave'].disabled, true);
         if (invalid) {
             app.formHandlers.submit({ preventDefault() {} });
-            assert.equal(app.writes.length, 0);
-            assert.equal(app.instance.config.DiagnosticsIssueRepository, saved);
+            await settle();
+            assert.equal(app.writes[0].config.DiagnosticsIssueRepository, saved);
+            assert.equal(app.elements['.diagnosticsCustomRepository'].value, saved);
         }
     }
 });
 
-test('diagnostic destination saves each choice and validates custom identifiers', async () => {
-    for (const [choice, custom, expected] of [
-        ['', '', null], ['MediaBrowser/TuneIn', '', 'MediaBrowser/TuneIn'],
-        ['oconnoradv/EmbyTuneIn', '', 'oconnoradv/EmbyTuneIn'],
-        ['custom', 'owner/repo.name', 'owner/repo.name']
+async function repositorySave(app, expectedData, result) {
+    const save = app.elements['.diagnosticsRepositorySave'].click();
+    const request = app.diagnostics.at(-1);
+    assert.equal(request.options.url.route, 'TuneIn/Diagnostics/Repository');
+    assert.deepEqual(JSON.parse(request.options.data), expectedData);
+    if (result instanceof Error) request.reject(result);
+    else request.resolve(result);
+    await save;
+    await settle();
+}
+
+test('diagnostic repository saves each choice alone and validates custom identifiers', async () => {
+    for (const [saved, choice, custom, expected] of [
+        ['owner/repo', '', '', ''], ['', 'MediaBrowser/TuneIn', '', 'MediaBrowser/TuneIn'],
+        ['', 'oconnoradv/EmbyTuneIn', '', 'oconnoradv/EmbyTuneIn'],
+        ['', 'custom', 'owner/repo.name', 'owner/repo.name']
     ]) {
         const app = harness();
         const visit = app.instance.onResume();
-        app.reads[0].resolve({});
-        await visit;
+        app.reads[0].resolve({ DiagnosticsIssueRepository: saved });
+        await visit; await settle();
+        const locks = app.locks.length;
         app.elements['.diagnosticsDestination'].value = choice;
         app.elements['.diagnosticsCustomRepository'].value = custom;
         app.elements['.diagnosticsDestination'].handlers.change();
-        app.formHandlers.submit({ preventDefault() {} });
-        await settle();
-        assert.equal(app.writes[0].config.DiagnosticsIssueRepository, expected);
+        assert.equal(app.elements['.diagnosticsRepositorySave'].disabled, false);
+        await repositorySave(app, { Repository: expected, ExpectedRepository: saved },
+            diagnosticList([], expected || null));
+        assert.equal(app.writes.length, 0);
+        assert.equal(app.locks.length, locks);
+        assert.equal(app.instance.config.DiagnosticsIssueRepository, expected || null);
+        assert.equal(app.elements['.diagnosticsRepositorySave'].disabled, true);
+        assert.match(app.elements['.diagnosticsRepositorySaveStatus'].textContent, /settings lock were not changed/);
     }
     for (const value of ['', 'https://github.com/a/b', 'owner/repo.git', 'owner/..',
         '-owner/repo', 'owner/repo\n', ' owner/repo', 'owner/' + 'a'.repeat(101)]) {
         const app = harness();
         const visit = app.instance.onResume();
         app.reads[0].resolve({});
-        await visit;
+        await visit; await settle();
         app.elements['.diagnosticsDestination'].value = 'custom';
         app.elements['.diagnosticsCustomRepository'].value = value;
         app.elements['.diagnosticsDestination'].handlers.change();
-        app.formHandlers.submit({ preventDefault() {} });
-        assert.equal(app.writes.length, 0, value);
+        assert.equal(app.elements['.diagnosticsRepositorySave'].disabled, true, value);
+        const before = app.diagnostics.length;
+        app.elements['.diagnosticsRepositorySave'].click();
+        assert.equal(app.diagnostics.length, before, value);
         assert.equal(app.elements['.diagnosticsCustomRepository'].attributes['aria-invalid'], 'true');
     }
+});
+
+test('diagnostic repository save works while settings are locked and preserves unsaved settings', async () => {
+    const pack = diagnosticPack('one', 'MediaBrowser/TuneIn');
+    const app = await diagnosticsVisit([diagnosticPack()]);
+    app.instance.settingsLocked = true;
+    app.latLon.value = 'unsaved coordinates';
+    const locks = app.locks.length;
+    app.elements['.diagnosticsDestination'].value = 'MediaBrowser/TuneIn';
+    app.elements['.diagnosticsDestination'].handlers.change();
+    assert.equal(app.elements['.diagnosticsDestination'].disabled, false);
+    await repositorySave(app, { Repository: 'MediaBrowser/TuneIn', ExpectedRepository: '' },
+        diagnosticList([pack], 'MediaBrowser/TuneIn'));
+    assert.equal(app.instance.settingsLocked, true);
+    assert.equal(app.locks.length, locks);
+    assert.equal(app.writes.length, 0);
+    assert.equal(app.latLon.value, 'unsaved coordinates');
+    assert.equal(app.instance.config.HiddenRepositoryOverride, 'preserve-me');
+    assert.equal(app.instance.diagnostics.destinationPending, false);
+});
+
+test('a failed or concurrent repository save keeps the saved destination and blocks reporting', async () => {
+    const app = await diagnosticsVisit([diagnosticPack()]);
+    app.elements['.diagnosticsDestination'].value = 'MediaBrowser/TuneIn';
+    app.elements['.diagnosticsDestination'].handlers.change();
+    await repositorySave(app, { Repository: 'MediaBrowser/TuneIn', ExpectedRepository: '' },
+        new Error('The reporting destination changed in another session.'));
+    assert.equal(app.instance.config.DiagnosticsIssueRepository, undefined);
+    assert.equal(app.elements['.diagnosticsRepositorySaveStatus'].attributes['data-error'], 'true');
+    assert.equal(app.instance.diagnostics.destinationPending, true);
+    assert.equal(app.elements['.diagnosticsRepositorySave'].disabled, false);
+    assert.equal(app.elements['.diagnosticsReviewed'].disabled, true);
+});
+
+test('the main settings save keeps the saved repository and an unsaved destination choice', async () => {
+    const app = harness();
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ DiagnosticsIssueRepository: 'owner/repo' });
+    await visit; await settle();
+    app.elements['.diagnosticsDestination'].value = 'MediaBrowser/TuneIn';
+    app.elements['.diagnosticsDestination'].handlers.change();
+    app.formHandlers.submit({ preventDefault() {} });
+    await settle();
+    assert.equal(app.writes[0].config.DiagnosticsIssueRepository, 'owner/repo');
+    assert.equal(app.elements['.diagnosticsDestination'].value, 'MediaBrowser/TuneIn');
+    assert.equal(app.instance.diagnostics.destinationPending, true);
+    assert.equal(app.elements['.diagnosticsRepositorySave'].disabled, false);
+});
+
+test('unreadable saved packs are reported without blocking capture', async () => {
+    const app = harness(true, false, false, false, true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ SettingsLocked: true, State: 'Running', Busy: true });
+    app.diagnostics[0].resolve({ ...diagnosticList([diagnosticPack()]), UnreadablePacks: 2 });
+    await visit; await settle();
+    const warning = app.elements['.diagnosticsPackWarning'];
+    assert.equal(warning.hidden, false);
+    assert.match(warning.textContent, /^2 saved packs could not be read.*Delete all packs/);
+    assert.equal(app.elements['.diagnosticsCapture'].disabled, false);
+    assert.equal(app.elements['.diagnosticsPacks'].disabled, false);
+    assert.equal(app.elements['.diagnosticsMessage'].textContent, '');
 });
 
 test('editing a destination immediately invalidates review and blocks old drafts until saved', async () => {
@@ -1137,13 +1221,12 @@ test('saving a new diagnostic destination reloads the pack and requires a fresh 
     app.elements['.diagnosticsDestination'].handlers.change();
     await diagnosticSelect(app, oldPack);
     assert.equal(reviewed.disabled, true);
-    app.formHandlers.submit({ preventDefault() {} });
-    await settle();
-    assert.equal(app.writes[0].config.DiagnosticsIssueRepository, 'MediaBrowser/TuneIn');
+    await repositorySave(app, { Repository: 'MediaBrowser/TuneIn', ExpectedRepository: 'owner/repo' },
+        diagnosticList([updated], updated.Repository));
+    assert.equal(app.writes.length, 0);
+    assert.equal(app.instance.config.DiagnosticsIssueRepository, 'MediaBrowser/TuneIn');
     assert.equal(app.instance.diagnostics.preview, null);
     assert.equal(reviewed.disabled, true);
-    app.diagnostics.at(-1).resolve(diagnosticList([updated], updated.Repository));
-    await settle();
     await diagnosticSelect(app, updated);
     assert.equal(reviewed.checked, false);
     assert.equal(reviewed.disabled, false);

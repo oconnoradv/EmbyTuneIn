@@ -1635,6 +1635,7 @@
                     <label for="diagnosticsPacks">Saved diagnostic pack</label>
                     <select is="emby-select" id="diagnosticsPacks" class="diagnosticsPacks" disabled><option value="">Select a saved pack</option></select>
                     <p class="diagnosticsPackHint" role="status"></p>
+                    <p class="diagnosticsPackWarning" role="status" hidden></p>
                     <details class="diagnosticsPreviewDetails" hidden><summary>Diagnostic pack preview</summary>
                         <p class="fieldDescription">The download contains this exact immutable redacted revision.</p>
                         <pre class="diagnosticsPreview" tabindex="0" aria-label="Exact redacted diagnostic pack preview"></pre>
@@ -1660,9 +1661,12 @@
                         <label for="diagnosticsCustomRepository">Custom GitHub repository (owner/repo)</label>
                         <input is="emby-input" id="diagnosticsCustomRepository" class="diagnosticsCustomRepository" type="text" maxlength="140" aria-describedby="diagnosticsDestinationHint diagnosticsDestinationStatus" disabled />
                     </div>
-                    <p id="diagnosticsDestinationHint" class="fieldDescription">Unlock settings to change the destination, then save all settings. Use a GitHub.com owner/repo, not a URL.</p>
+                    <p id="diagnosticsDestinationHint" class="fieldDescription">Use a GitHub.com owner/repo, not a URL. Saving the repository changes only this destination; other settings and the settings lock are not changed.</p>
                     <p id="diagnosticsDestinationStatus" class="diagnosticsDestinationStatus" role="status" aria-live="polite"></p>
-                    <button is="emby-button" type="submit" form="tuneInSettingsForm" class="raised button-submit diagnosticsSettingsSave" disabled>Save all settings</button>
+                    <div class="tuneInRefreshActions">
+                        <button is="emby-button" type="button" class="raised button-submit diagnosticsRepositorySave" disabled>Save repository</button>
+                    </div>
+                    <p class="diagnosticsRepositorySaveStatus" role="status" aria-live="polite"></p>
                     <p>Saved repository: <strong class="diagnosticsRepository">Unavailable</strong>. Sign in on GitHub, review the issue draft, attach the downloaded pack and submit it yourself.</p>
                     <details class="diagnosticsDraftDetails" hidden><summary>GitHub issue draft preview</summary>
                         <p>Title</p><pre class="diagnosticsDraftTitle" tabindex="0"></pre>
