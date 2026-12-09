@@ -293,6 +293,82 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Fact]
+        public void TotalByteQuotaRejectsCaptureEvenWhenPackCountWouldFit()
+        {
+            Store.List();
+            var paths = new List<string>();
+            for (var index = 0; index < 4; index++)
+            {
+                var path = Path.Combine(root, Guid.NewGuid().ToString("N") + ".json");
+                using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+                    file.SetLength(TuneInDiagnosticStore.MaximumPackBytes);
+                paths.Add(path);
+            }
+            Assert.Equal(TuneInDiagnosticStore.MaximumTotalBytes, paths.Sum(path => new FileInfo(path).Length));
+            Assert.True(paths.Count + 1 <= TuneInDiagnosticStore.MaximumPacks);
+
+            var error = Assert.Throws<InvalidDataException>(() => Store.Save(Pack()));
+            Assert.Contains("storage limits cannot be met", error.Message);
+            Assert.All(paths, path => Assert.Equal(TuneInDiagnosticStore.MaximumPackBytes, new FileInfo(path).Length));
+            Assert.Empty(Directory.GetFiles(root, "*.tmp"));
+            Assert.Empty(Store.List(out var unreadable));
+            Assert.Equal(4, unreadable);
+        }
+
+        [Fact]
+        public void WindowsSharingViolationIsIsolatedAndOtherPacksRemainAvailable()
+        {
+            if (!OperatingSystem.IsWindows()) return;
+            var accessible = Store.Save(Pack());
+            var blocked = Store.Save(Pack());
+            var path = Path.Combine(root, blocked.Id + ".json");
+            using (var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                using var refresh = EmptyRefresh();
+                var status = Assert.IsType<TuneInDiagnosticsStatus>(Service(refresh).Get(new GetTuneInDiagnostics()));
+                Assert.Null(status.StorageError);
+                Assert.Equal(1, status.UnreadablePacks);
+                Assert.Equal(accessible.Id, Assert.Single(status.Packs).Id);
+                Assert.Equal(accessible.Revision, Store.Read(accessible.Id).Revision);
+                var saved = Store.Save(Pack());
+                Assert.Equal(2, Store.List(out var unreadable).Length);
+                Assert.Equal(1, unreadable);
+                Assert.Equal(saved.Revision, Store.Read(saved.Id).Revision);
+            }
+            Assert.Equal(3, Store.List(out var restoredUnreadable).Length);
+            Assert.Equal(0, restoredUnreadable);
+        }
+
+        [Fact]
+        public void LinuxDeniedReadIsIsolatedAndOtherPacksRemainAvailable()
+        {
+            if (!OperatingSystem.IsLinux() || Environment.UserName == "root") return;
+            var accessible = Store.Save(Pack());
+            var blocked = Store.Save(Pack());
+            var path = Path.Combine(root, blocked.Id + ".json");
+            var originalMode = File.GetUnixFileMode(path);
+            File.SetUnixFileMode(path, UnixFileMode.UserWrite);
+            try
+            {
+                Assert.Throws<UnauthorizedAccessException>(() => File.ReadAllBytes(path));
+                using var refresh = EmptyRefresh();
+                var status = Assert.IsType<TuneInDiagnosticsStatus>(Service(refresh).Get(new GetTuneInDiagnostics()));
+                Assert.Null(status.StorageError);
+                Assert.Equal(1, status.UnreadablePacks);
+                Assert.Equal(accessible.Id, Assert.Single(status.Packs).Id);
+                Assert.Equal(accessible.Revision, Store.Read(accessible.Id).Revision);
+                var saved = Store.Save(Pack());
+                Assert.Equal(2, Store.List(out var unreadable).Length);
+                Assert.Equal(1, unreadable);
+                Assert.NotNull(Store.Read(saved.Id));
+                Assert.Equal(UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+            }
+            finally { File.SetUnixFileMode(path, originalMode); }
+            Assert.Equal(3, Store.List(out var restoredUnreadable).Length);
+            Assert.Equal(0, restoredUnreadable);
+        }
+
+        [Fact]
         public void LinkedEntriesAreSkippedAndCountTowardCaptureQuotasWithoutFollowingTheirTargets()
         {
             if (!OperatingSystem.IsLinux()) return;
