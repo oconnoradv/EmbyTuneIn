@@ -10,6 +10,7 @@ using MediaBrowser.Model.Tasks;
 using System;
 using System.IO;
 using System.Runtime.Serialization;
+using System.Security;
 using System.Xml;
 
 namespace MediaBrowser.Plugins.TuneIn
@@ -108,7 +109,12 @@ namespace MediaBrowser.Plugins.TuneIn
             TuneInDiagnosticPackInfo[] packs;
             string storageError = null;
             var unreadable = 0;
-            try { packs = store.List(out unreadable); }
+            bool? hasStoredPacks = null;
+            try
+            {
+                packs = store.List(out unreadable, out var stored);
+                hasStoredPacks = stored;
+            }
             catch (Exception failure) when (StorageFailure(failure))
             {
                 logger?.Error("TuneIn diagnostic storage failed ({0}).", failure.GetType().Name);
@@ -122,7 +128,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 CaptureAvailable = latest != null && storageError == null, LatestRefresh = latest, Packs = packs,
                 Repository = destination, SavedRepository = saved,
                 ReportingError = error, StorageError = storageError, UnreadablePacks = unreadable,
-                HasStoredPacks = Storage(() => store.HasStoredPacks())
+                HasStoredPacks = hasStoredPacks
             };
         }
 
@@ -218,12 +224,13 @@ namespace MediaBrowser.Plugins.TuneIn
             catch (Exception error) when (StorageFailure(error))
             {
                 logger?.Error("TuneIn diagnostic storage failed ({0}).", error.GetType().Name);
-                throw new InvalidOperationException(StorageError);
+                throw new InvalidOperationException(error is InvalidDataException ? error.Message : StorageError);
             }
         }
 
-        private const string StorageError = "The diagnostic storage operation failed. Check storage access and available space; corrupt saved packs can be removed with Delete all packs.";
-        private static bool StorageFailure(Exception error) => error is IOException || error is InvalidDataException || error is UnauthorizedAccessException
+        private const string StorageError = "The diagnostic storage operation failed because private storage could not be verified or accessed. Check its permissions, parent directory, available space and filesystem support. Existing permissions are not changed; remove unsafe or unreadable entries only after checking them.";
+        private static bool StorageFailure(Exception error) => error is IOException || error is InvalidDataException
+            || error is UnauthorizedAccessException || error is System.Security.SecurityException
             || error is SerializationException || error is XmlException || error is ArgumentException;
 
         private void EnsureAdmin()

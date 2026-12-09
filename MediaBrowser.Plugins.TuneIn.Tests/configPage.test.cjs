@@ -775,7 +775,7 @@ test('all control sections stay in the main column and settings stay in their fo
     assert.match(html, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.tuneInActivity\s*\{\s*animation:\s*none/);
 });
 
-test('every plugin support button sits in a centered action row', () => {
+test('every plugin support button sits in a left-aligned action row', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
     const start = html.indexOf('<details class="tuneInSectionBox tuneInDiagnostics">');
     const section = html.slice(start, html.indexOf('<dialog class="tuneInRecoveryDialog tuneInRefreshRecoveryDialog"', start));
@@ -783,7 +783,15 @@ test('every plugin support button sits in a centered action row', () => {
     const grouped = rows.reduce((count, row) => count + (row[2].match(/<button\b/g) || []).length, 0);
     assert.equal(grouped, (section.match(/<button\b/g) || []).length);
     assert.equal(grouped, 8);
-    assert.match(html, /\.tuneInRefreshActions, \.diagnosticsDeleteDialog \.tuneInRecoveryActions \{\s*justify-content: center;/);
+    assert.match(html, /\.tuneInDiagnostics \.tuneInRefreshActions, \.diagnosticsDeleteDialog \.tuneInRecoveryActions \{\s*justify-content: flex-start;/);
+    assert.match(html, /\.tuneInRefreshActions \{\s*justify-content: center;/);
+});
+
+test('diagnostic storage help explains future packs, skipped links, and fail-closed permissions', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /Future-dated valid packs remain available until their retention period ends/);
+    assert.match(html, /Linked, inaccessible or unrecognized entries are not read/);
+    assert.match(html, /Existing directory and parent permissions are never changed; storage fails closed/);
 });
 
 test('expanded station selectors use two responsive columns without a category outline', () => {
@@ -1244,7 +1252,7 @@ test('unreadable saved packs are reported without blocking capture', async () =>
     await visit; await settle();
     const warning = app.elements['.diagnosticsPackWarning'];
     assert.equal(warning.hidden, false);
-    assert.match(warning.textContent, /^2 saved packs could not be read.*Delete all packs/);
+    assert.match(warning.textContent, /^2 saved packs could not be safely read or verified.*Delete all packs/);
     assert.equal(app.elements['.diagnosticsCapture'].disabled, false);
     assert.equal(app.elements['.diagnosticsPacks'].disabled, false);
     assert.equal(app.elements['.diagnosticsMessage'].textContent, '');

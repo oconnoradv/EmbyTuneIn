@@ -538,12 +538,21 @@ redaction as guaranteed anonymity.
 
 Saved packs live in `PluginConfigurationsPath\TuneInDiagnostics`: at most
 **5 packs**, **256 KiB each**, **1 MiB total**. They expire after **7 days**;
-expired/oldest packs and interrupted temporary captures are removed on the next
-diagnostics operation. They inherit Emby's configuration-directory permissions
-on Windows; Unix additionally uses owner-only directory/file modes. Keep the
-configuration directory private. Packs that cannot be read, for example ones
-written by an older plugin version, are left on disk, omitted from the list and
-reported as a warning; capture and other packs remain available.
+expired/oldest readable packs and interrupted temporary captures are removed on
+the next diagnostics operation. A pack expires seven days after its capture
+time; a valid future-dated pack remains reviewable and counts toward the same
+quotas until that retention period ends.
+
+New storage directories and pack files are created with restrictive permissions.
+Existing directories and parent permissions are never changed, including paths
+created by earlier plugin versions; their privacy is checked before use. Windows
+requires a local filesystem with verifiable ACL support, and Linux verifies the
+owner and mode bits. Unsupported or unverifiable storage fails closed with an
+actionable error rather than weakening privacy. Symbolic links/reparse entries
+are not followed. Per-entry failures are skipped and reported as warnings;
+unreadable entries count toward quotas when their size can be verified and may
+prevent new captures until removed. Packs that cannot be read, for example ones
+written by an older plugin version, are omitted from the list and reported.
 **Delete selected pack** requires its current
 revision; **Delete all packs** can also clear unreadable/corrupt saved packs.
 Deletion never removes downloaded copies or content already shared on GitHub.
