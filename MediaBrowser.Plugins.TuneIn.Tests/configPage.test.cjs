@@ -792,7 +792,8 @@ test('diagnostic storage help explains future packs, skipped links, and fail-clo
     assert.match(html, /Future-dated valid packs remain reviewable but are subject to quota eviction/);
     assert.match(html, /Linked, inaccessible or unrecognized entries are not read/);
     assert.match(html, /Existing directory and parent permissions are never changed; storage fails closed/);
-    assert.match(html, /network, FUSE and overlay filesystems are not supported/);
+    assert.match(html, /overlay is allowed for trusted parents only, not for packs/);
+    assert.match(html, /Network and FUSE filesystems are not supported/);
 });
 
 test('expanded station selectors use two responsive columns without a category outline', () => {

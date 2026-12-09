@@ -144,7 +144,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 if (all)
                 {
                     using (var storage = OpenStorage())
-                        foreach (var name in Paths())
+                        foreach (var name in Paths(storage))
                             storage.Delete(name);
                     return;
                 }
@@ -161,7 +161,7 @@ namespace MediaBrowser.Plugins.TuneIn
             var now = clock();
             var readable = new System.Collections.Generic.List<(TuneInDiagnosticPack Pack, byte[] Bytes)>();
             var opaque = new System.Collections.Generic.List<(long Bytes, bool SizeKnown)>();
-            var paths = Paths();
+            var paths = Paths(storage);
             hasStoredPacks = paths.Length != 0;
             foreach (var name in paths)
             {
@@ -263,11 +263,9 @@ namespace MediaBrowser.Plugins.TuneIn
             }
         }
 
-        private string[] Paths()
+        private static string[] Paths(TuneInDiagnosticStorage storage)
         {
-            var paths = Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly)
-                .Where(path => Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _))
-                .Select(Path.GetFileName).Take(65).ToArray();
+            var paths = storage.EnumerateNames(".json");
             if (paths.Length > 64) throw new InvalidDataException("Too many diagnostic files. Remove old diagnostic files before continuing.");
             return paths;
         }
@@ -291,9 +289,7 @@ namespace MediaBrowser.Plugins.TuneIn
 
         private void CleanupTemporaryFiles(TuneInDiagnosticStorage storage)
         {
-            var temporary = Directory.EnumerateFiles(directory, "*.tmp", SearchOption.TopDirectoryOnly)
-                .Where(path => Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _))
-                .Select(Path.GetFileName).Take(65).ToArray();
+            var temporary = storage.EnumerateNames(".tmp");
             if (temporary.Length > 64)
                 throw new InvalidDataException("Too many interrupted diagnostic captures. Remove old temporary files before continuing.");
             foreach (var name in temporary)
