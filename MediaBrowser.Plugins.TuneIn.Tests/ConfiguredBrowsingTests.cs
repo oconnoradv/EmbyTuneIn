@@ -781,6 +781,70 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Fact]
+        public void FullSettingsSavesCannotOverwriteOrRaceTheReportingRepository()
+        {
+            var root = Path.Combine(Path.GetTempPath(), $"tunein-repository-save-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(root);
+            try
+            {
+                var paths = new Mock<MediaBrowser.Common.Configuration.IApplicationPaths>();
+                paths.SetupGet(value => value.DataPath).Returns(root);
+                paths.SetupGet(value => value.PluginConfigurationsPath).Returns(root);
+                var serializer = new Mock<MediaBrowser.Model.Serialization.IXmlSerializer>();
+                var saved = new PluginConfiguration { DiagnosticsIssueRepository = "owner/repo" };
+                serializer.SetReturnsDefault<object>(saved);
+                serializer.SetReturnsDefault<PluginConfiguration>(saved);
+                var plugin = new Plugin(paths.Object, serializer.Object);
+                typeof(MediaBrowser.Common.Plugins.BasePlugin).GetProperty("AssemblyFilePath").SetValue(plugin, typeof(Plugin).Assembly.Location);
+                plugin.SetStartupInfo(_ => { });
+                PluginConfiguration StaleTab(string repository) =>
+                    new PluginConfiguration { EnableTalk = true, DiagnosticsIssueRepository = repository };
+
+                plugin.SettingsLock.Set(false);
+                plugin.UpdateConfiguration(StaleTab("stale/repo"));
+                Assert.Equal("owner/repo", plugin.Configuration.DiagnosticsIssueRepository);
+                Assert.True(plugin.Configuration.EnableTalk);
+                Assert.True(plugin.SettingsLock.IsLocked);
+
+                // A repository-only save works while locked, keeps the lock and leaves other settings alone.
+                plugin.SaveDiagnosticsIssueRepository("MediaBrowser/TuneIn", "owner/repo");
+                Assert.True(plugin.SettingsLock.IsLocked);
+                Assert.True(plugin.Configuration.EnableTalk);
+                Assert.Equal("MediaBrowser/TuneIn", plugin.Configuration.DiagnosticsIssueRepository);
+
+                // A tab that loaded before that save still sends the old value in its full save.
+                plugin.SettingsLock.Set(false);
+                plugin.UpdateConfiguration(StaleTab("owner/repo"));
+                Assert.Equal("MediaBrowser/TuneIn", plugin.Configuration.DiagnosticsIssueRepository);
+                plugin.SettingsLock.Set(false);
+                plugin.UpdateConfiguration(StaleTab(null));
+                Assert.Equal("MediaBrowser/TuneIn", plugin.Configuration.DiagnosticsIssueRepository);
+                Assert.Throws<InvalidOperationException>(() => plugin.SaveDiagnosticsIssueRepository("stale/repo", "owner/repo"));
+                Assert.Equal("MediaBrowser/TuneIn", plugin.Configuration.DiagnosticsIssueRepository);
+
+                // Concurrent saves are serialized: exactly one compare-and-swap wins and full saves never change it.
+                plugin.SettingsLock.Set(false);
+                var winners = new System.Collections.Concurrent.ConcurrentBag<string>();
+                var saves = Enumerable.Range(0, 16).Select(index => System.Threading.Tasks.Task.Run(() =>
+                {
+                    if (index % 4 == 0)
+                    {
+                        try { plugin.UpdateConfiguration(StaleTab("stale/repo")); }
+                        catch (InvalidOperationException) { }
+                        return;
+                    }
+                    var candidate = "owner/candidate" + index;
+                    try { plugin.SaveDiagnosticsIssueRepository(candidate, "MediaBrowser/TuneIn"); winners.Add(candidate); }
+                    catch (InvalidOperationException) { }
+                })).ToArray();
+                System.Threading.Tasks.Task.WaitAll(saves);
+                Assert.Equal(Assert.Single(winners), plugin.Configuration.DiagnosticsIssueRepository);
+                Assert.True(plugin.Configuration.EnableTalk);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
         public void OptionalPreferenceRequiresManualUnlockAndPreservesTheLockState()
         {
             var root = Path.Combine(Path.GetTempPath(), $"tunein-preference-lock-{Guid.NewGuid():N}");

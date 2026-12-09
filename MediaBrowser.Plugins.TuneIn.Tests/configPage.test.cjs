@@ -1172,6 +1172,58 @@ test('the main settings save keeps the saved repository and an unsaved destinati
     assert.equal(app.elements['.diagnosticsRepositorySave'].disabled, false);
 });
 
+async function idleDiagnosticsVisit(packs) {
+    const app = harness(false, false, false, false, true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, EnableTalk: true, DiagnosticsIssueRepository: 'owner/repo' });
+    await settle();
+    app.diagnostics[0].resolve(diagnosticList(packs, 'owner/repo'));
+    await visit;
+    await settle();
+    return app;
+}
+
+test('a stale tab follows a repository saved in another session after any diagnostics reload', async () => {
+    const pack = diagnosticPack();
+    const app = await idleDiagnosticsVisit([pack]);
+    await diagnosticSelect(app, pack);
+    app.formHandlers.submit({ preventDefault() {} });
+    await settle();
+    assert.equal(app.writes[0].config.DiagnosticsIssueRepository, 'owner/repo');
+    const updated = diagnosticPack('one', 'MediaBrowser/TuneIn');
+    app.diagnostics.at(-1).resolve({ ...diagnosticList([updated], 'MediaBrowser/TuneIn'), SavedRepository: 'MediaBrowser/TuneIn' });
+    await settle();
+    assert.equal(app.instance.config.DiagnosticsIssueRepository, 'MediaBrowser/TuneIn');
+    assert.equal(app.elements['.diagnosticsDestination'].value, 'MediaBrowser/TuneIn');
+    assert.equal(app.instance.diagnostics.destinationPending, false);
+    assert.equal(app.instance.diagnostics.preview, null);
+    assert.equal(app.elements['.diagnosticsReviewed'].disabled, true);
+    assert.match(app.elements['.diagnosticsRepositorySaveStatus'].textContent, /changed in another session/);
+    app.elements['.diagnosticsDestination'].value = 'oconnoradv/EmbyTuneIn';
+    app.elements['.diagnosticsDestination'].handlers.change();
+    await repositorySave(app, { Repository: 'oconnoradv/EmbyTuneIn', ExpectedRepository: 'MediaBrowser/TuneIn' },
+        { ...diagnosticList([], 'oconnoradv/EmbyTuneIn'), SavedRepository: 'oconnoradv/EmbyTuneIn' });
+    assert.equal(app.instance.config.DiagnosticsIssueRepository, 'oconnoradv/EmbyTuneIn');
+});
+
+test('an unsaved destination choice survives a resync and compares against the new saved value', async () => {
+    const app = await idleDiagnosticsVisit([diagnosticPack()]);
+    app.elements['.diagnosticsDestination'].value = 'custom';
+    app.elements['.diagnosticsCustomRepository'].value = 'mine/choice';
+    app.elements['.diagnosticsDestination'].handlers.change();
+    app.formHandlers.submit({ preventDefault() {} });
+    await settle();
+    app.diagnostics.at(-1).resolve({ ...diagnosticList([], 'MediaBrowser/TuneIn'), SavedRepository: 'MediaBrowser/TuneIn' });
+    await settle();
+    assert.equal(app.instance.config.DiagnosticsIssueRepository, 'MediaBrowser/TuneIn');
+    assert.equal(app.elements['.diagnosticsDestination'].value, 'custom');
+    assert.equal(app.elements['.diagnosticsCustomRepository'].value, 'mine/choice');
+    assert.equal(app.instance.diagnostics.destinationPending, true);
+    await repositorySave(app, { Repository: 'mine/choice', ExpectedRepository: 'MediaBrowser/TuneIn' },
+        { ...diagnosticList([], 'mine/choice'), SavedRepository: 'mine/choice' });
+    assert.equal(app.instance.diagnostics.destinationPending, false);
+});
+
 test('unreadable saved packs are reported without blocking capture', async () => {
     const app = harness(true, false, false, false, true);
     const visit = app.instance.onResume();

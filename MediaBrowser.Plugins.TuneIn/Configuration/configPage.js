@@ -374,6 +374,22 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             });
     }
 
+    // Another tab may have saved the repository; follow the server's persisted value and keep any unsaved choice.
+    function diagnosticsSyncSavedRepository(instance, result) {
+        var state = instance.diagnostics, config = instance.config;
+        if (!config || state.repositorySaving || !Object.prototype.hasOwnProperty.call(result, 'SavedRepository')) return;
+        var saved = typeof result.SavedRepository === 'string' && result.SavedRepository ? result.SavedRepository : null;
+        if ((config.DiagnosticsIssueRepository || null) === saved) return;
+        var keepChoice = state.destinationPending;
+        config.DiagnosticsIssueRepository = saved;
+        if (instance.savedFilteringConfig) instance.savedFilteringConfig.DiagnosticsIssueRepository = saved;
+        if (!keepChoice) diagnosticsSetDestination(instance, saved);
+        state.destinationPending = diagnosticsDestinationPending(instance);
+        diagnosticsRepositoryControls(instance);
+        feedbackMessage(instance.view.querySelector('.diagnosticsRepositorySaveStatus'),
+            'The saved repository was changed in another session and is now ' + (saved || 'not configured') + '.');
+    }
+
     function diagnosticsClearDraftLink(instance) {
         var link = instance.view.querySelector('.diagnosticsDraftLink');
         link.hidden = true;
@@ -449,6 +465,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 ' could not be read, possibly because an older plugin version created them. They are not listed; capture a new pack, or use Delete all packs to remove them.'
             : '';
         warning.hidden = !unreadable;
+        diagnosticsSyncSavedRepository(instance, result);
         if (oldRepository !== state.repository) diagnosticsResetReview(instance);
         var latest = state.latest;
         view.querySelector('.diagnosticsLatest').textContent = latest
@@ -2796,7 +2813,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         scheduleFeedback(instance, '.scheduleSaveStatus',
             'Settings were not saved. Check the validation messages above.', true);
         clearSettingError(instance);
-        // The reporting destination keeps its saved value here; it has its own Save repository action.
+        // The server keeps its persisted reporting destination on full saves; only Save repository changes it.
         var config = Object.assign({}, instance.config);
         var coordinates = instance.view.querySelector('.txtLatLon').value.trim();
         var requestInterval = String(instance.view.querySelector('.apiRequestIntervalSeconds').value || '').trim();
