@@ -555,7 +555,9 @@ The selector offers **Not configured** (the default), **MediaBrowser/TuneIn**,
 **oconnoradv/EmbyTuneIn**, or a custom GitHub.com `owner/repo` (not a URL).
 Choose a repository that accepts these reports. **Save repository** updates only the existing
 `DiagnosticsIssueRepository` property (rejecting the save if another session
-changed it first); existing valid custom values remain
+changed it first). **Save all settings** never changes the destination, so an
+older browser tab cannot overwrite it; open pages follow the saved value on their
+next diagnostics reload and say so. Existing valid custom values remain
 available. Invalid saved values are shown for correction and disable reporting,
 but do not prevent refreshes, local capture or download. A changed destination
 or pack revision requires fresh review. This property does not change catalog IDs.

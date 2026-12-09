@@ -277,6 +277,12 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             var status = Assert.IsType<TuneInDiagnosticsStatus>(service.Post(new SaveTuneInDiagnosticRepository
                 { Repository = "oconnoradv/EmbyTuneIn", ExpectedRepository = "" }));
             Assert.Equal("oconnoradv/EmbyTuneIn", status.Repository);
+            Assert.Equal("oconnoradv/EmbyTuneIn", status.SavedRepository);
+            repository = "https://private-host/report";
+            var invalid = Assert.IsType<TuneInDiagnosticsStatus>(service.Get(new GetTuneInDiagnostics()));
+            Assert.Null(invalid.Repository);
+            Assert.Equal("https://private-host/report", invalid.SavedRepository);
+            repository = "oconnoradv/EmbyTuneIn";
             service.Post(new SaveTuneInDiagnosticRepository { Repository = "", ExpectedRepository = "oconnoradv/EmbyTuneIn" });
             Assert.Equal(new[] { ("oconnoradv/EmbyTuneIn", (string)null), ((string)null, "oconnoradv/EmbyTuneIn") }, saves);
             var error = Assert.Throws<InvalidOperationException>(() => service.Post(new SaveTuneInDiagnosticRepository

@@ -101,7 +101,9 @@ namespace MediaBrowser.Plugins.TuneIn
         public object Get(GetTuneInDiagnostics request)
         {
             EnsureAdmin();
-            var destination = Destination(out var error);
+            var saved = repository();
+            if (string.IsNullOrEmpty(saved)) saved = null;
+            var destination = Destination(saved, out var error);
             var latest = refresh.LatestDiagnosticRun();
             TuneInDiagnosticPackInfo[] packs;
             string storageError = null;
@@ -118,7 +120,8 @@ namespace MediaBrowser.Plugins.TuneIn
             return new TuneInDiagnosticsStatus
             {
                 CaptureAvailable = latest != null && storageError == null, LatestRefresh = latest, Packs = packs,
-                Repository = destination, ReportingError = error, StorageError = storageError, UnreadablePacks = unreadable,
+                Repository = destination, SavedRepository = saved,
+                ReportingError = error, StorageError = storageError, UnreadablePacks = unreadable,
                 HasStoredPacks = Storage(() => store.HasStoredPacks())
             };
         }
@@ -190,11 +193,13 @@ namespace MediaBrowser.Plugins.TuneIn
             return preview;
         }
 
-        private string Destination(out string error)
+        private string Destination(out string error) => Destination(repository(), out error);
+
+        private static string Destination(string saved, out string error)
         {
             try
             {
-                var result = TuneInDiagnosticFormat.Repository(repository());
+                var result = TuneInDiagnosticFormat.Repository(saved);
                 error = result == null
                     ? "No reporting repository is configured. Choose and save a GitHub issue repository in settings. Local capture and download are still available."
                     : null;

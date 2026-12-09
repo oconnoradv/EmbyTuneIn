@@ -40,6 +40,8 @@ namespace MediaBrowser.Plugins.TuneIn
         public string StorageError { get; set; }
         public bool HasStoredPacks { get; set; }
         public int UnreadablePacks { get; set; }
+        // Raw persisted DiagnosticsIssueRepository (including invalid values) so open pages can resync it.
+        public string SavedRepository { get; set; }
         public TuneInDiagnosticRun LatestRefresh { get; set; }
         public TuneInDiagnosticPackInfo[] Packs { get; set; }
         public string Repository { get; set; }

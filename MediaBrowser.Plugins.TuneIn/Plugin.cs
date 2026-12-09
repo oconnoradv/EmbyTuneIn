@@ -79,6 +79,9 @@ namespace MediaBrowser.Plugins.TuneIn
                 value.NavigationSecret = Configuration.NavigationSecret;
                 value.HasStartedCatalogRefresh = Configuration.HasStartedCatalogRefresh;
                 value.SkipOptionalStartupChecks = Configuration.SkipOptionalStartupChecks;
+                // Only SaveDiagnosticsIssueRepository (compare-and-swap under this gate) may change the reporting
+                // destination, so a full save from a stale tab cannot overwrite or race a newer repository save.
+                value.DiagnosticsIssueRepository = Configuration.DiagnosticsIssueRepository;
                 TuneInRefreshService.UpdateConfiguration(() =>
                 {
                     var accepted = ApplyDiscoveryRiskAcceptance(Configuration, value, DateTime.UtcNow);
