@@ -81,6 +81,8 @@ The candidate is prepared in fork branch
 [`oconnoradv-tunein-post-pr9-refresh`](https://github.com/oconnoradv/EmbyTuneIn/tree/oconnoradv-tunein-post-pr9-refresh);
 PR #9's current head is an ancestor. The separate
 [upstream PR #5](https://github.com/MediaBrowser/TuneIn/pull/5) is closed.
+The fork's [RC5.12 prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.12)
+is not an upstream release.
 
 The candidate mitigates intermittent catalog failures, but the provider's
 HTTP 403 cause remains unknown; this is not a confirmed fix.
@@ -99,6 +101,9 @@ HTTP 403 cause remains unknown; this is not a confirmed fix.
   administrator may request a separate one-use comparison; it is not
   automatic. Review diagnostic previews for private information before
   sharing.
+- Diagnostic issue drafts support a selectable GitHub repository, including a
+  custom destination. Saving the destination is independent of other settings;
+  unreadable saved packs are retained and reported instead of blocking the list.
 
 The order follows dependencies: parser removal depends on the browsing
 changes, and later artwork and refresh work builds on earlier channel changes.
@@ -124,8 +129,11 @@ for follow-ups; not all are planned for the current upstream layers.
 
 ### Live-server and accessibility checks
 
-The user reports the following manual testing of RC5.11. These results do not
-establish complete scenario coverage.
+The user reports the following manual testing of RC5.11. The user also reports
+testing the diagnostics selector build (`1.2.10.13`), but the matrix below is
+not established for that build. The subsequent stale-tab fix in `1.2.10.14`
+has not been reported as live-host tested. These results do not establish
+complete scenario coverage.
 
 **Tested — browsing and playback**
 
