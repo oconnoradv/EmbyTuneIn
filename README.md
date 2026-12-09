@@ -540,9 +540,10 @@ Saved packs live in `PluginConfigurationsPath\TuneInDiagnostics`: at most
 **5 packs**, **256 KiB each**, **1 MiB total**. They expire after **7 days**;
 expired/oldest readable packs and interrupted temporary captures are removed on
 the next diagnostics operation. A pack expires seven days after its capture
-time; a valid future-dated pack remains reviewable and counts toward the same
-quotas until that retention period ends. If a pack is future-dated, the
-dashboard warns you to check the Emby server clock.
+time; a valid future-dated pack remains reviewable, but is subject to normal
+quota eviction before then. Future timestamps sort newer, so older packs may be
+evicted first. If a pack is future-dated, the dashboard warns you to check the
+Emby server clock.
 
 New storage directories and pack files are created with restrictive permissions.
 Existing directories and parent permissions are never changed, including paths
