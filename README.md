@@ -958,9 +958,11 @@ structured message identifiers.
 
 ### Live-server and accessibility checks
 
-The user reports the following manual testing of the original RC5.11 build
-(DLL file version `1.2.10.10`). These results do not cover the replacement
-RC5.11 build (`1.2.10.11`) or establish complete scenario coverage.
+The user reports the following manual testing of RC5.11. The user also reports
+testing the diagnostics selector build (`1.2.10.13`), but the matrix below is
+not established for that build. The subsequent stale-tab fix in `1.2.10.14`
+has not been reported as live-host tested. These results do not establish
+complete scenario coverage.
 
 **Tested — browsing and playback**
 
