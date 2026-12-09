@@ -497,8 +497,10 @@ dashboard capture remain deferred.
    removes the uncaptured context, not saved packs.
 2. Select a saved pack and inspect its exact JSON preview. **Download JSON pack**
    saves that revision locally. The private refresh log is not part of the pack.
-3. Unlock settings and select a GitHub issue repository in the optional reporting
-   step, then save all settings. Inspect the saved repository and issue title/body, then check the review
+3. Select a GitHub issue repository in the optional reporting step and select
+   **Save repository**. This saves only the destination: it does not require
+   unlocking settings, change the settings lock or save other unsaved fields.
+   Inspect the saved repository and issue title/body, then check the review
    confirmation and select **Open GitHub issue draft**. Sign into GitHub, attach
    the downloaded pack and submit the issue yourself. The plugin does not create
    an issue, upload the pack, store GitHub credentials or send reports in the
@@ -539,7 +541,10 @@ Saved packs live in `PluginConfigurationsPath\TuneInDiagnostics`: at most
 expired/oldest packs and interrupted temporary captures are removed on the next
 diagnostics operation. They inherit Emby's configuration-directory permissions
 on Windows; Unix additionally uses owner-only directory/file modes. Keep the
-configuration directory private. **Delete selected pack** requires its current
+configuration directory private. Packs that cannot be read, for example ones
+written by an older plugin version, are left on disk, omitted from the list and
+reported as a warning; capture and other packs remain available.
+**Delete selected pack** requires its current
 revision; **Delete all packs** can also clear unreadable/corrupt saved packs.
 Deletion never removes downloaded copies or content already shared on GitHub.
 Storage and reporting errors remain explicit; they do not trigger uploads.
@@ -548,8 +553,9 @@ Storage and reporting errors remain explicit; they do not trigger uploads.
 
 The selector offers **Not configured** (the default), **MediaBrowser/TuneIn**,
 **oconnoradv/EmbyTuneIn**, or a custom GitHub.com `owner/repo` (not a URL).
-Choose a repository that accepts these reports. The selector saves the existing
-`DiagnosticsIssueRepository` property; existing valid custom values remain
+Choose a repository that accepts these reports. **Save repository** updates only the existing
+`DiagnosticsIssueRepository` property (rejecting the save if another session
+changed it first); existing valid custom values remain
 available. Invalid saved values are shown for correction and disable reporting,
 but do not prevent refreshes, local capture or download. A changed destination
 or pack revision requires fresh review. This property does not change catalog IDs.

@@ -148,6 +148,25 @@ namespace MediaBrowser.Plugins.TuneIn
             return true;
         }
 
+        internal void SaveDiagnosticsIssueRepository(string repository, string expected)
+        {
+            lock (configurationGate)
+            {
+                var value = Configuration;
+                var previous = value.DiagnosticsIssueRepository;
+                if (!string.Equals(string.IsNullOrEmpty(previous) ? null : previous, expected, StringComparison.Ordinal))
+                    throw new InvalidOperationException("The reporting destination changed in another session. Reload settings and choose it again.");
+                // Only the reporting destination changes, so the settings lock and all other saved values stay as they are.
+                value.DiagnosticsIssueRepository = repository;
+                try { base.UpdateConfiguration(value); }
+                catch
+                {
+                    value.DiagnosticsIssueRepository = previous;
+                    throw;
+                }
+            }
+        }
+
         internal void MarkCatalogRefreshStarted()
         {
             lock (configurationGate)

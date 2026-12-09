@@ -5,6 +5,7 @@ using MediaBrowser.Model.Services;
 using MediaBrowser.Plugins.TuneIn.Configuration;
 using Moq;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -230,14 +231,63 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             using var refresh = EmptyRefresh();
             var service = Service(refresh);
             var status = Assert.IsType<TuneInDiagnosticsStatus>(service.Get(new GetTuneInDiagnostics()));
-            Assert.NotNull(status.StorageError);
+            Assert.Null(status.StorageError);
             Assert.True(status.HasStoredPacks);
             Assert.Empty(status.Packs);
-            Assert.DoesNotContain("private-secret", status.StorageError);
+            Assert.Equal(1, status.UnreadablePacks);
+            Assert.True(File.Exists(path));
             Assert.Throws<InvalidOperationException>(() => service.Get(new GetTuneInDiagnosticPack { Id = saved.Id }));
             var cleared = Assert.IsType<TuneInDiagnosticsStatus>(service.Post(new DeleteTuneInDiagnosticPacks { All = true }));
             Assert.False(cleared.HasStoredPacks);
             Assert.Null(cleared.StorageError);
+            Assert.Equal(0, cleared.UnreadablePacks);
+        }
+
+        [Fact]
+        public void LegacyOrCorruptPacksAreSkippedWithoutDeletionAndCaptureStillWorks()
+        {
+            var valid = Store.Save(Pack());
+            var legacy = Path.Combine(root, Guid.NewGuid().ToString("N") + ".json");
+            File.WriteAllText(legacy, "{\"SchemaVersion\":0,\"Format\":\"older-plugin\"}");
+            var truncated = Path.Combine(root, Guid.NewGuid().ToString("N") + ".json");
+            File.WriteAllText(truncated, "{\"Id\":");
+            var listed = Store.List(out var unreadable);
+            Assert.Equal(valid.Revision, Assert.Single(listed).Revision);
+            Assert.Equal(2, unreadable);
+            using var refresh = EmptyRefresh();
+            var service = Service(refresh);
+            var status = Assert.IsType<TuneInDiagnosticsStatus>(service.Get(new GetTuneInDiagnostics()));
+            Assert.Null(status.StorageError);
+            Assert.Equal(2, status.UnreadablePacks);
+            Assert.Single(status.Packs);
+            Store.Save(Pack());
+            Assert.True(File.Exists(legacy));
+            Assert.True(File.Exists(truncated));
+        }
+
+        [Fact]
+        public void RepositorySaveChangesOnlyTheDestinationAndRejectsUrls()
+        {
+            using var refresh = EmptyRefresh();
+            string repository = null;
+            var saves = new List<(string Value, string Expected)>();
+            var service = new TuneInDiagnosticsService(refresh, Store, () => repository, "4.10.2.0", clock: () => now,
+                saveRepository: (value, expected) => { saves.Add((value, expected)); repository = value; })
+                { Request = Mock.Of<IRequest>() };
+            var status = Assert.IsType<TuneInDiagnosticsStatus>(service.Post(new SaveTuneInDiagnosticRepository
+                { Repository = "oconnoradv/EmbyTuneIn", ExpectedRepository = "" }));
+            Assert.Equal("oconnoradv/EmbyTuneIn", status.Repository);
+            service.Post(new SaveTuneInDiagnosticRepository { Repository = "", ExpectedRepository = "oconnoradv/EmbyTuneIn" });
+            Assert.Equal(new[] { ("oconnoradv/EmbyTuneIn", (string)null), ((string)null, "oconnoradv/EmbyTuneIn") }, saves);
+            var error = Assert.Throws<InvalidOperationException>(() => service.Post(new SaveTuneInDiagnosticRepository
+                { Repository = "https://github.com/owner/repo" }));
+            Assert.Contains("not a URL", error.Message);
+            Assert.Equal(2, saves.Count);
+            Assert.Equal("Admin", typeof(SaveTuneInDiagnosticRepository).GetCustomAttribute<AuthenticatedAttribute>().Roles);
+            var anonymous = new TuneInDiagnosticsService(refresh, Store, () => null, "4.10.2.0",
+                saveRepository: (value, expected) => saves.Add((value, expected)));
+            Assert.Throws<UnauthorizedAccessException>(() => anonymous.Post(new SaveTuneInDiagnosticRepository { Repository = "owner/repo" }));
+            Assert.Equal(2, saves.Count);
         }
 
         [Fact]
@@ -250,7 +300,8 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             Assert.Empty(Store.List());
             Assert.False(File.Exists(temporary));
             File.WriteAllBytes(Path.Combine(root, id + ".json"), new byte[TuneInDiagnosticStore.MaximumPackBytes + 1]);
-            Assert.Throws<InvalidDataException>(() => Store.List());
+            Assert.Empty(Store.List(out var unreadable));
+            Assert.Equal(1, unreadable);
             Store.Delete(null, null, true);
             Assert.Empty(Store.List());
         }
