@@ -1258,6 +1258,21 @@ test('unreadable saved packs are reported without blocking capture', async () =>
     assert.equal(app.elements['.diagnosticsMessage'].textContent, '');
 });
 
+test('future-dated packs show a clock warning alongside unreadable entries', async () => {
+    const app = harness(true, false, false, false, true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ SettingsLocked: true, State: 'Running', Busy: true });
+    app.diagnostics[0].resolve({ ...diagnosticList([diagnosticPack()]), UnreadablePacks: 1, FutureDatedPacks: 1 });
+    await visit; await settle();
+    const warning = app.elements['.diagnosticsPackWarning'];
+    assert.equal(warning.hidden, false);
+    assert.match(warning.textContent, /1 saved pack could not be safely read/);
+    assert.match(warning.textContent, /1 saved pack has a capture time in the future\. Check the Emby server clock/);
+    assert.equal(app.elements['.diagnosticsPacks'].disabled, false);
+    assert.equal(app.elements['.diagnosticsCapture'].disabled, false);
+});
+
 test('editing a destination immediately invalidates review and blocks old drafts until saved', async () => {
     const pack = diagnosticPack();
     const app = await diagnosticsVisit([pack]);
