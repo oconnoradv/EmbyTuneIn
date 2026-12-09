@@ -775,6 +775,17 @@ test('all control sections stay in the main column and settings stay in their fo
     assert.match(html, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.tuneInActivity\s*\{\s*animation:\s*none/);
 });
 
+test('every plugin support button sits in a centered action row', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    const start = html.indexOf('<details class="tuneInSectionBox tuneInDiagnostics">');
+    const section = html.slice(start, html.indexOf('<dialog class="tuneInRecoveryDialog tuneInRefreshRecoveryDialog"', start));
+    const rows = [...section.matchAll(/<div class="(tuneInRefreshActions|tuneInRecoveryActions)">([\s\S]*?)<\/div>/g)];
+    const grouped = rows.reduce((count, row) => count + (row[2].match(/<button\b/g) || []).length, 0);
+    assert.equal(grouped, (section.match(/<button\b/g) || []).length);
+    assert.equal(grouped, 8);
+    assert.match(html, /\.tuneInRefreshActions, \.diagnosticsDeleteDialog \.tuneInRecoveryActions \{\s*justify-content: center;/);
+});
+
 test('expanded station selectors use two responsive columns without a category outline', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
     const styles = html.match(/<style>([\s\S]*?)<\/style>/)[1];

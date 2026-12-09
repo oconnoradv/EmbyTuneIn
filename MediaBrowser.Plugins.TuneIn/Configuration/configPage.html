@@ -593,7 +593,7 @@
             align-items: center;
             gap: .35em;
         }
-        .tuneInRefreshActions {
+        .tuneInRefreshActions, .diagnosticsDeleteDialog .tuneInRecoveryActions {
             justify-content: center;
         }
         .cleanupStationResults {
@@ -1626,7 +1626,9 @@
                     <p class="fieldDescription">Only the latest available refresh can be captured. Active runs are point-in-time snapshots; saved packs survive subsequent refreshes and server restarts.</p>
                     <label class="emby-checkbox-label"><input is="emby-checkbox" type="checkbox" class="diagnosticsPublic" aria-describedby="diagnosticsPublicHint" /> <span>Include public TuneIn navigation IDs and supported filter/pagination values</span></label>
                     <p id="diagnosticsPublicHint" class="fieldDescription">Off by default. These details may reveal regions or interests. Credentials, coordinates, favorites, stream URLs, private labels and local paths are never intentionally included.</p>
-                    <button is="emby-button" type="button" class="raised button-submit diagnosticsCapture" disabled>Capture redacted pack</button>
+                    <div class="tuneInRefreshActions">
+                        <button is="emby-button" type="button" class="raised button-submit diagnosticsCapture" disabled>Capture redacted pack</button>
+                    </div>
                 </div>
                 <div>
                     <div class="diagnosticsHeading"><h3>2. Review and download</h3><details class="tuneInHelp"><summary aria-label="Help: diagnostic pack retention and deletion">?</summary><div>At most 5 packs, 256 KiB each and 1 MiB total. Packs expire after 7 days and are removed on the next diagnostics operation; oldest packs are also removed as needed to enforce storage limits. Deletion does not remove downloaded or shared copies.</div></details></div>
@@ -1674,7 +1676,9 @@
                     </details>
                     <label class="emby-checkbox-label"><input is="emby-checkbox" type="checkbox" class="diagnosticsReviewed" aria-describedby="diagnosticsShareHint" disabled /> <span>I have reviewed this pack and issue draft, and understand the draft summary will be sent to GitHub when opened.</span></label>
                     <p id="diagnosticsShareHint" class="fieldDescription">Review resets when the pack, revision or destination changes. The pack is not uploaded when opening the draft. No GitHub credentials are stored.</p>
-                    <button is="emby-button" type="button" class="raised button-submit diagnosticsOpen" disabled>Open GitHub issue draft</button>
+                    <div class="tuneInRefreshActions">
+                        <button is="emby-button" type="button" class="raised button-submit diagnosticsOpen" disabled>Open GitHub issue draft</button>
+                    </div>
                 </div>
                 <p class="diagnosticsMessage" role="status" aria-live="polite"></p>
                 <p><a class="diagnosticsDraftLink" target="_blank" rel="noopener noreferrer" hidden>Open the reviewed GitHub issue draft in a new tab</a></p>
