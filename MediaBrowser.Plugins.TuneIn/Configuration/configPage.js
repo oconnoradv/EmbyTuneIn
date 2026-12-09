@@ -462,7 +462,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var warning = view.querySelector('.diagnosticsPackWarning');
         warning.textContent = unreadable
             ? unreadable + (unreadable === 1 ? ' saved pack' : ' saved packs') +
-                ' could not be read, possibly because an older plugin version created them. They are not listed; capture a new pack, or use Delete all packs to remove them.'
+                ' could not be safely read or verified (for example, because an entry is linked, inaccessible, corrupt or from an older plugin version). They are not listed and may prevent new captures; use Delete all packs or remove the entry after checking it.'
             : '';
         warning.hidden = !unreadable;
         diagnosticsSyncSavedRepository(instance, result);

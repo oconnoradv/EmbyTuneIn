@@ -593,8 +593,11 @@
             align-items: center;
             gap: .35em;
         }
-        .tuneInRefreshActions, .diagnosticsDeleteDialog .tuneInRecoveryActions {
+        .tuneInRefreshActions {
             justify-content: center;
+        }
+        .tuneInDiagnostics .tuneInRefreshActions, .diagnosticsDeleteDialog .tuneInRecoveryActions {
+            justify-content: flex-start;
         }
         .cleanupStationResults {
             display: grid;
@@ -1631,9 +1634,9 @@
                     </div>
                 </div>
                 <div>
-                    <div class="diagnosticsHeading"><h3>2. Review and download</h3><details class="tuneInHelp"><summary aria-label="Help: diagnostic pack retention and deletion">?</summary><div>At most 5 packs, 256 KiB each and 1 MiB total. Packs expire after 7 days and are removed on the next diagnostics operation; oldest packs are also removed as needed to enforce storage limits. Deletion does not remove downloaded or shared copies.</div></details></div>
+                    <div class="diagnosticsHeading"><h3>2. Review and download</h3><details class="tuneInHelp"><summary aria-label="Help: diagnostic pack retention and deletion">?</summary><div>At most 5 packs, 256 KiB each and 1 MiB total. Packs expire after 7 days and are removed on the next diagnostics operation; oldest readable packs are also removed as needed to enforce storage limits. Future-dated valid packs remain available until their retention period ends. Linked, inaccessible or unrecognized entries are not read and may prevent new captures until removed. Existing directory and parent permissions are never changed; storage fails closed if privacy cannot be verified. Deletion does not remove downloaded or shared copies.</div></details></div>
                     <p>Review and download the pack. It may contain information about your listening interests or location.</p>
-                    <p class="fieldDescription">Local retention: up to 5 packs, 256 KiB each and 1 MiB total. Packs expire after 7 days and are removed on the next diagnostics operation.</p>
+                    <p class="fieldDescription">Local retention: up to 5 packs, 256 KiB each and 1 MiB total. Packs expire 7 days after their capture time and are removed on the next diagnostics operation.</p>
                     <label for="diagnosticsPacks">Saved diagnostic pack</label>
                     <select is="emby-select" id="diagnosticsPacks" class="diagnosticsPacks" disabled><option value="">Select a saved pack</option></select>
                     <p class="diagnosticsPackHint" role="status"></p>
