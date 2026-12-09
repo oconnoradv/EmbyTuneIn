@@ -789,9 +789,10 @@ test('every plugin support button sits in a left-aligned action row', () => {
 
 test('diagnostic storage help explains future packs, skipped links, and fail-closed permissions', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /Future-dated valid packs remain available until their retention period ends/);
+    assert.match(html, /Future-dated valid packs remain reviewable but are subject to quota eviction/);
     assert.match(html, /Linked, inaccessible or unrecognized entries are not read/);
     assert.match(html, /Existing directory and parent permissions are never changed; storage fails closed/);
+    assert.match(html, /network, FUSE and overlay filesystems are not supported/);
 });
 
 test('expanded station selectors use two responsive columns without a category outline', () => {

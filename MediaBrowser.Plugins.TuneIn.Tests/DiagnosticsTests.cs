@@ -441,6 +441,42 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             finally { Directory.Delete(existing, true); }
         }
 
+        [Theory]
+        [InlineData(0xef53u)]
+        [InlineData(0x58465342u)]
+        [InlineData(0x9123683eu)]
+        [InlineData(0x01021994u)]
+        public void LinuxStorageAllowsVerifiedLocalFilesystemTypes(uint type)
+        {
+            TuneInDiagnosticStorage.VerifyLinuxFileSystemType(type);
+        }
+
+        [Theory]
+        [InlineData(0xff534d42u)]
+        [InlineData(0xfe534d42u)]
+        [InlineData(0x6969u)]
+        [InlineData(0x65735546u)]
+        [InlineData(0x794c7630u)]
+        [InlineData(0x01021997u)]
+        [InlineData(0u)]
+        public void LinuxStorageRejectsNetworkOverlayFuseAndUnknownFilesystemTypes(uint type)
+        {
+            var error = Assert.Throws<IOException>(() => TuneInDiagnosticStorage.VerifyLinuxFileSystemType(type));
+            Assert.Contains("storage path and its parents", error.Message);
+        }
+
+        [Fact]
+        public void LinuxStorageFailsClosedForUnverifiableOrUnsupportedFilesystemHandles()
+        {
+            if (!OperatingSystem.IsLinux()) return;
+            using (var invalid = new Microsoft.Win32.SafeHandles.SafeFileHandle(new IntPtr(-1), false))
+                Assert.Throws<IOException>(() => TuneInDiagnosticStorage.VerifyLinuxFileSystem(invalid));
+            var originalMode = File.GetUnixFileMode("/proc");
+            var error = Assert.Throws<IOException>(() => TuneInDiagnosticStorage.Open("/proc/self"));
+            Assert.Contains("storage path and its parents", error.Message);
+            Assert.Equal(originalMode, File.GetUnixFileMode("/proc"));
+        }
+
         [Fact]
         public async Task ConcurrentCapturesKeepOnlyFiveBoundedImmutablePacks()
         {
@@ -514,6 +550,28 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             Store.Save(Pack());
             Assert.True(File.Exists(legacy));
             Assert.True(File.Exists(truncated));
+        }
+
+        [Fact]
+        public void DeserializablePacksWithInvalidFieldsAreIsolatedFromValidPacks()
+        {
+            var valid = Store.Save(Pack());
+            var invalid = Store.Save(Pack());
+            var path = Path.Combine(root, invalid.Id + ".json");
+            var invalidPack = TuneInDiagnosticFormat.Deserialize<TuneInDiagnosticPack>(Encoding.UTF8.GetBytes(invalid.PreviewText));
+            invalidPack.SchemaVersion = 0;
+            File.WriteAllBytes(path, TuneInDiagnosticFormat.Serialize(invalidPack));
+
+            using var refresh = EmptyRefresh();
+            var status = Assert.IsType<TuneInDiagnosticsStatus>(Service(refresh).Get(new GetTuneInDiagnostics()));
+            Assert.Null(status.StorageError);
+            Assert.Equal(1, status.UnreadablePacks);
+            Assert.Equal(valid.Id, Assert.Single(status.Packs).Id);
+            Assert.Equal(valid.Revision, Store.Read(valid.Id).Revision);
+            Assert.True(File.Exists(path));
+            var saved = Store.Save(Pack());
+            Assert.Equal(saved.Revision, Store.Read(saved.Id).Revision);
+            Assert.True(File.Exists(path));
         }
 
         [Fact]

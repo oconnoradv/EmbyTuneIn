@@ -23,7 +23,7 @@ namespace MediaBrowser.Plugins.TuneIn
         private const int LinuxWriteOnly = 1, LinuxNonBlocking = 0x800, LinuxAtEmptyPath = 0x1000;
         private const int LinuxModeDirectory = 0x4000, LinuxModeRegular = 0x8000, LinuxModeSymlink = 0xA000;
         private const int LinuxModeTypeMask = 0xF000;
-        private const uint StatxBasicStats = 0x7ff;
+        private const uint StatxBasicStats = 0x7ff, StatxRequired = 0x30b;
         private const string PrivateSddl = "D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;OW)";
         private const string TrustedInstallerSid = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
 
@@ -172,6 +172,7 @@ namespace MediaBrowser.Plugins.TuneIn
             var current = OpenLinuxDirectory(root);
             try
             {
+                VerifyLinuxDirectory(GetLinuxStat(current), false);
                 var parts = path.Substring(root.Length).Split(new[] { Path.DirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
                 for (var index = 0; index < parts.Length; index++)
                 {
@@ -585,10 +586,42 @@ namespace MediaBrowser.Plugins.TuneIn
 
         private static LinuxStatx GetLinuxStat(SafeFileHandle handle)
         {
-            if (Statx(handle.DangerousGetHandle().ToInt32(), string.Empty, LinuxAtEmptyPath,
-                StatxBasicStats, out var stat) != 0)
-                throw LinuxFailure("Could not verify private diagnostic storage.");
-            return stat;
+            VerifyLinuxFileSystem(handle);
+            try
+            {
+                if (Statx(handle.DangerousGetHandle().ToInt32(), string.Empty, LinuxAtEmptyPath,
+                    StatxBasicStats, out var stat) != 0)
+                    throw LinuxFailure("Could not verify private diagnostic storage.");
+                if ((stat.Mask & StatxRequired) != StatxRequired)
+                    throw new IOException("The filesystem did not provide the metadata required to verify private diagnostic storage.");
+                return stat;
+            }
+            catch (EntryPointNotFoundException error)
+            {
+                throw new IOException("This Linux system cannot verify diagnostic storage metadata. Use a supported Linux system.", error);
+            }
+        }
+
+        internal static void VerifyLinuxFileSystem(SafeFileHandle handle)
+        {
+            var buffer = Marshal.AllocHGlobal(256);
+            try
+            {
+                if (FStatFs(handle.DangerousGetHandle().ToInt32(), buffer) != 0)
+                    throw LinuxFailure("Could not verify the diagnostic storage filesystem.");
+                VerifyLinuxFileSystemType(unchecked((uint)Marshal.ReadIntPtr(buffer).ToInt64()));
+            }
+            catch (EntryPointNotFoundException error)
+            {
+                throw new IOException("This Linux system cannot verify the diagnostic storage filesystem.", error);
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+
+        internal static void VerifyLinuxFileSystemType(uint type)
+        {
+            if (type != 0xef53 && type != 0x58465342 && type != 0x9123683e && type != 0x01021994)
+                throw new IOException("Private diagnostic storage requires verified local ext2/3/4, XFS, Btrfs or tmpfs filesystems for the storage path and its parents. Network, FUSE, overlay and unknown filesystems are not supported.");
         }
 
         private static void ValidateName(string name)
@@ -691,6 +724,9 @@ namespace MediaBrowser.Plugins.TuneIn
 
         [DllImport("libc", EntryPoint = "statx", SetLastError = true)]
         private static extern int Statx(int directory, string path, int flags, uint mask, out LinuxStatx stat);
+
+        [DllImport("libc", EntryPoint = "fstatfs", SetLastError = true)]
+        private static extern int FStatFs(int descriptor, IntPtr buffer);
 
         [DllImport("libc", EntryPoint = "geteuid", SetLastError = true)]
         private static extern uint GetEffectiveUserId();

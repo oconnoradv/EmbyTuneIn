@@ -548,9 +548,15 @@ Emby server clock.
 New storage directories and pack files are created with restrictive permissions.
 Existing directories and parent permissions are never changed, including paths
 created by earlier plugin versions; their privacy is checked before use. Windows
-requires a local filesystem with verifiable ACL support, and Linux verifies the
-owner and mode bits. Unsupported or unverifiable storage fails closed with an
-actionable error rather than weakening privacy. Symbolic links/reparse entries
+requires a local filesystem with verifiable ACL support. Linux verifies ownership,
+mode bits and the filesystem type of every path component and opened entry. Only
+local ext2/3/4, XFS, Btrfs and tmpfs are supported; NFS, CIFS/SMB, FUSE, overlay
+and unknown filesystems fail closed, including when used by a parent directory or
+container root. Mode bits alone do not establish confidentiality on network
+filesystems. Configure a supported local path and parents if verification fails.
+This does not protect against privileged host administrators or access to
+underlying storage and backups. Unsupported or unverifiable storage fails closed
+rather than weakening privacy. Symbolic links/reparse entries
 are not followed. Per-entry failures are skipped and reported as warnings;
 unreadable entries count toward quotas when their size can be verified and may
 prevent new captures until removed. Packs that cannot be read, for example ones
