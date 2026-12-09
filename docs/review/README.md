@@ -168,6 +168,14 @@ screen-reader, touch and theme checks and the environments used.
 
 ### Preparation checkpoints
 
+- **RC5.13 fork candidate:** on commit
+  [`8821ea9`](https://github.com/oconnoradv/EmbyTuneIn/commit/8821ea97bc18c75bda587cb0fd0ca977eadbe1a4),
+  the full .NET suite reported 855 passed and 7 skipped on each of Windows and
+  WSL Linux; the Node dashboard suite reported 238 passed. Platform-specific
+  and mount-fixture test bodies are gated. A separate WSL overlay and ext4
+  bind-mount fixture passed. An initial Windows full run had one failure whose
+  cause was not established; the focused cases and a full rerun passed. These
+  results do not establish live Emby compatibility or apply to future rebases.
 - **Prepared later layers, not submitted PRs:** the library-artwork checkpoint
   passed 174 .NET tests with FFmpeg enabled and 11 Node dashboard tests. The
   coupled checkpoint built and passed 748 .NET tests (three skipped) and
