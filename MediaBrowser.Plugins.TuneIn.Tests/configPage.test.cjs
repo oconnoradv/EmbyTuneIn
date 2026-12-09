@@ -89,7 +89,8 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.refreshResponseButton', '.refreshResponseCompareButton', '.refreshResponseMessage', '.refreshResponsePreview',
         ...['Latest', 'Public', 'Capture', 'Packs', 'PackHint', 'PreviewDetails', 'Preview', 'Download',
             'Delete', 'DeleteAll', 'Repository', 'DraftDetails', 'DraftTitle', 'DraftBody', 'Reviewed', 'Open',
-            'Message', 'DraftLink', 'DeleteDialog', 'DeleteTitle', 'DeleteCancel', 'DeleteConfirm'].map(name => `.diagnostics${name}`),
+            'Message', 'DraftLink', 'DeleteDialog', 'DeleteTitle', 'DeleteCancel', 'DeleteConfirm',
+            'Destination', 'CustomContainer', 'CustomRepository', 'DestinationStatus', 'SettingsSave'].map(name => `.diagnostics${name}`),
         '.tuneInRefreshCategories', '.refreshCategoryNote', '.settingsLocked',
         '.settingsLockState', '.settingsLockStatus', '.refreshQueueNote', '.tuneInRefreshRecoveryDialog', '.refreshRecoveryText',
         '.refreshResumeFirst', '.refreshNewFirst', '.cleanupStatus', '.cleanupError', '.cleanupPreview',
@@ -1044,6 +1045,111 @@ test('save retains unrelated configuration and converts empty fields to null', a
     assert.equal(app.writes[0].config.DiscoveryDeadlineHours, 12);
     assert.equal(app.writes[0].config.EnableCatalogIdentityDiagnostics, false);
     assert.deepEqual(app.notices, ['saved']);
+});
+
+test('diagnostic destination maps existing values, including invalid values without replacing them', async () => {
+    for (const [saved, choice, custom, invalid] of [
+        [undefined, '', '', false], ['', '', '', false],
+        ['MediaBrowser/TuneIn', 'MediaBrowser/TuneIn', '', false],
+        ['OCONNORADV/EMBYTUNEIN', 'oconnoradv/EmbyTuneIn', '', false],
+        ['other/project', 'custom', 'other/project', false],
+        ['https://github.com/other/project', 'custom', 'https://github.com/other/project', true]
+    ]) {
+        const app = harness();
+        const visit = app.instance.onResume();
+        app.reads[0].resolve({ DiagnosticsIssueRepository: saved });
+        await visit;
+        assert.equal(app.elements['.diagnosticsDestination'].value, choice);
+        assert.equal(app.elements['.diagnosticsCustomRepository'].value, custom);
+        assert.equal(app.elements['.diagnosticsCustomContainer'].hidden, choice !== 'custom');
+        assert.equal(app.elements['.diagnosticsDestinationStatus'].attributes['data-error'], String(invalid));
+        if (invalid) {
+            app.formHandlers.submit({ preventDefault() {} });
+            assert.equal(app.writes.length, 0);
+            assert.equal(app.instance.config.DiagnosticsIssueRepository, saved);
+        }
+    }
+});
+
+test('diagnostic destination saves each choice and validates custom identifiers', async () => {
+    for (const [choice, custom, expected] of [
+        ['', '', null], ['MediaBrowser/TuneIn', '', 'MediaBrowser/TuneIn'],
+        ['oconnoradv/EmbyTuneIn', '', 'oconnoradv/EmbyTuneIn'],
+        ['custom', 'owner/repo.name', 'owner/repo.name']
+    ]) {
+        const app = harness();
+        const visit = app.instance.onResume();
+        app.reads[0].resolve({});
+        await visit;
+        app.elements['.diagnosticsDestination'].value = choice;
+        app.elements['.diagnosticsCustomRepository'].value = custom;
+        app.elements['.diagnosticsDestination'].handlers.change();
+        app.formHandlers.submit({ preventDefault() {} });
+        await settle();
+        assert.equal(app.writes[0].config.DiagnosticsIssueRepository, expected);
+    }
+    for (const value of ['', 'https://github.com/a/b', 'owner/repo.git', 'owner/..',
+        '-owner/repo', 'owner/repo\n', ' owner/repo', 'owner/' + 'a'.repeat(101)]) {
+        const app = harness();
+        const visit = app.instance.onResume();
+        app.reads[0].resolve({});
+        await visit;
+        app.elements['.diagnosticsDestination'].value = 'custom';
+        app.elements['.diagnosticsCustomRepository'].value = value;
+        app.elements['.diagnosticsDestination'].handlers.change();
+        app.formHandlers.submit({ preventDefault() {} });
+        assert.equal(app.writes.length, 0, value);
+        assert.equal(app.elements['.diagnosticsCustomRepository'].attributes['aria-invalid'], 'true');
+    }
+});
+
+test('editing a destination immediately invalidates review and blocks old drafts until saved', async () => {
+    const pack = diagnosticPack();
+    const app = await diagnosticsVisit([pack]);
+    await diagnosticSelect(app, pack);
+    const reviewed = app.elements['.diagnosticsReviewed'];
+    reviewed.checked = true; reviewed.handlers.change();
+    const draft = app.elements['.diagnosticsOpen'].click();
+    app.elements['.diagnosticsDestination'].value = 'MediaBrowser/TuneIn';
+    app.elements['.diagnosticsDestination'].handlers.change();
+    assert.equal(reviewed.checked, false);
+    assert.equal(app.elements['.diagnosticsOpen'].disabled, true);
+    app.diagnostics.at(-1).resolve({ Id: pack.Id, Revision: pack.Revision, Repository: pack.Repository, Url: pack.DraftUrl });
+    await draft;
+    assert.equal(app.popups.length, 0);
+    await diagnosticSelect(app, pack);
+    assert.equal(reviewed.disabled, true);
+    assert.equal(app.elements['.diagnosticsDownload'].disabled, false);
+});
+
+test('saving a new diagnostic destination reloads the pack and requires a fresh review', async () => {
+    const oldPack = diagnosticPack();
+    const updated = diagnosticPack('one', 'MediaBrowser/TuneIn');
+    const app = harness(false, false, false, false, true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ DiagnosticsIssueRepository: 'owner/repo' });
+    app.diagnostics[0].resolve(diagnosticList([oldPack]));
+    await visit; await settle();
+    await diagnosticSelect(app, oldPack);
+    const reviewed = app.elements['.diagnosticsReviewed'];
+    reviewed.checked = true; reviewed.handlers.change();
+    app.elements['.diagnosticsDestination'].value = 'MediaBrowser/TuneIn';
+    app.elements['.diagnosticsDestination'].handlers.change();
+    await diagnosticSelect(app, oldPack);
+    assert.equal(reviewed.disabled, true);
+    app.formHandlers.submit({ preventDefault() {} });
+    await settle();
+    assert.equal(app.writes[0].config.DiagnosticsIssueRepository, 'MediaBrowser/TuneIn');
+    assert.equal(app.instance.diagnostics.preview, null);
+    assert.equal(reviewed.disabled, true);
+    app.diagnostics.at(-1).resolve(diagnosticList([updated], updated.Repository));
+    await settle();
+    await diagnosticSelect(app, updated);
+    assert.equal(reviewed.checked, false);
+    assert.equal(reviewed.disabled, false);
+    assert.equal(app.elements['.diagnosticsOpen'].disabled, true);
+    reviewed.checked = true; reviewed.handlers.change();
+    assert.equal(app.elements['.diagnosticsOpen'].disabled, false);
 });
 
 test('rate-limit wait validates and saves the configured budget', async () => {

@@ -497,7 +497,8 @@ dashboard capture remain deferred.
    removes the uncaptured context, not saved packs.
 2. Select a saved pack and inspect its exact JSON preview. **Download JSON pack**
    saves that revision locally. The private refresh log is not part of the pack.
-3. Inspect the resolved repository and issue title/body, then check the review
+3. Unlock settings and select a GitHub issue repository in the optional reporting
+   step, then save all settings. Inspect the saved repository and issue title/body, then check the review
    confirmation and select **Open GitHub issue draft**. Sign into GitHub, attach
    the downloaded pack and submit the issue yourself. The plugin does not create
    an issue, upload the pack, store GitHub credentials or send reports in the
@@ -543,20 +544,15 @@ revision; **Delete all packs** can also clear unreadable/corrupt saved packs.
 Deletion never removes downloaded copies or content already shared on GitHub.
 Storage and reporting errors remain explicit; they do not trigger uploads.
 
-#### Hidden reporting destination
+#### Reporting destination
 
-The optional `DiagnosticsIssueRepository` configuration property accepts a
-GitHub `owner/repo`, not a URL or another host. It has no dashboard settings
-control. When absent or empty, issue drafting is disabled; local capture and
-download remain available. No repository is selected by default.
-
-For an explicit override, stop Emby, back up the plugin configuration and set,
-for example, `<DiagnosticsIssueRepository>owner/repo</DiagnosticsIssueRepository>`
-only when that repository accepts these reports, then restart Emby. Remove the
-override to disable issue drafting again. The resolved repository is always
-shown before sharing. A changed destination or pack revision requires fresh
-review; invalid values disable reporting with an error but do not prevent
-refreshes, local capture or download. This property does not change catalog IDs.
+The selector offers **Not configured** (the default), **MediaBrowser/TuneIn**,
+**oconnoradv/EmbyTuneIn**, or a custom GitHub.com `owner/repo` (not a URL).
+Choose a repository that accepts these reports. The selector saves the existing
+`DiagnosticsIssueRepository` property; existing valid custom values remain
+available. Invalid saved values are shown for correction and disable reporting,
+but do not prevent refreshes, local capture or download. A changed destination
+or pack revision requires fresh review. This property does not change catalog IDs.
 
 ## Control Panel colors
 

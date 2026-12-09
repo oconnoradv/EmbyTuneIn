@@ -1647,7 +1647,23 @@
                 </div>
                 <div>
                     <h3>3. Report an issue on GitHub (optional)</h3>
-                    <p>Resolved repository: <strong class="diagnosticsRepository">Unavailable</strong>. Reporting is disabled until an approved GitHub owner/repo is configured in <code>DiagnosticsIssueRepository</code>; see the plugin documentation. Sign in on GitHub, review the issue draft, attach the downloaded pack and submit it yourself.</p>
+                    <div class="selectContainer">
+                        <label for="diagnosticsDestination">GitHub issue repository</label>
+                        <select is="emby-select" id="diagnosticsDestination" class="diagnosticsDestination" aria-describedby="diagnosticsDestinationHint diagnosticsDestinationStatus" disabled>
+                            <option value="">Not configured</option>
+                            <option value="MediaBrowser/TuneIn">MediaBrowser/TuneIn</option>
+                            <option value="oconnoradv/EmbyTuneIn">oconnoradv/EmbyTuneIn</option>
+                            <option value="custom">Custom GitHub.com repository</option>
+                        </select>
+                    </div>
+                    <div class="inputContainer diagnosticsCustomContainer" hidden>
+                        <label for="diagnosticsCustomRepository">Custom GitHub repository (owner/repo)</label>
+                        <input is="emby-input" id="diagnosticsCustomRepository" class="diagnosticsCustomRepository" type="text" maxlength="140" aria-describedby="diagnosticsDestinationHint diagnosticsDestinationStatus" disabled />
+                    </div>
+                    <p id="diagnosticsDestinationHint" class="fieldDescription">Unlock settings to change the destination, then save all settings. Use a GitHub.com owner/repo, not a URL.</p>
+                    <p id="diagnosticsDestinationStatus" class="diagnosticsDestinationStatus" role="status" aria-live="polite"></p>
+                    <button is="emby-button" type="submit" form="tuneInSettingsForm" class="raised button-submit diagnosticsSettingsSave" disabled>Save all settings</button>
+                    <p>Saved repository: <strong class="diagnosticsRepository">Unavailable</strong>. Sign in on GitHub, review the issue draft, attach the downloaded pack and submit it yourself.</p>
                     <details class="diagnosticsDraftDetails" hidden><summary>GitHub issue draft preview</summary>
                         <p>Title</p><pre class="diagnosticsDraftTitle" tabindex="0"></pre>
                         <p>Body</p><pre class="diagnosticsDraftBody" tabindex="0"></pre>

@@ -168,13 +168,13 @@ namespace MediaBrowser.Plugins.TuneIn
             {
                 var result = TuneInDiagnosticFormat.Repository(repository());
                 error = result == null
-                    ? "No reporting repository is configured. Set DiagnosticsIssueRepository to an approved GitHub owner/repo and restart Emby. Local capture and download are still available."
+                    ? "No reporting repository is configured. Choose and save a GitHub issue repository in settings. Local capture and download are still available."
                     : null;
                 return result;
             }
             catch (ArgumentException)
             {
-                error = "The hidden DiagnosticsIssueRepository setting is invalid. Correct its GitHub owner/repo value before reporting. Local capture and download are still available.";
+                error = "The saved DiagnosticsIssueRepository setting is invalid. Correct its GitHub owner/repo value before reporting. Local capture and download are still available.";
                 return null;
             }
         }
