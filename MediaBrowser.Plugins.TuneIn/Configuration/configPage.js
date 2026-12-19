@@ -1253,8 +1253,10 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
     function showSaveHistory(instance, saved, filteringConfigured) {
         var view = instance.view;
         view.querySelector('.globalSummary').parentNode.setAttribute('data-saved', String(saved));
+        view.querySelector('.settingsSavedState').textContent = saved ? ' - Saved' : '';
         var browsing = view.querySelector('.browsingSummary').parentNode;
         browsing.setAttribute('data-filtering-configured', String(!!filteringConfigured));
+        view.querySelector('.filteringConfiguredState').textContent = filteringConfigured ? ' - Configured' : '';
         browsing.open = !filteringConfigured;
         ['.globalSummary', '.categoriesSummary', '.stationSelectionsSummary'].forEach(function (selector) {
             view.querySelector(selector).parentNode.open = !saved;
@@ -1517,8 +1519,9 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             : /^(Failed|Error|Timed out|TimedOut)$/.test(state) ? 'Error' : '';
     }
 
-    function setRefreshOutcome(instance, outcome, text) {
+    function setRefreshOutcome(instance, outcome, text, refreshing) {
         instance.refreshSection.setAttribute('data-outcome', outcome);
+        instance.refreshSection.setAttribute('data-refreshing', String(!!refreshing));
         instance.view.querySelector('.refreshOverall').textContent = formatMessage('overall', { status: text });
     }
 
@@ -1960,7 +1963,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         setRefreshOutcome(instance, overall === 'Limited' ? 'Completed' : overall, overall === 'Error' ? 'error'
             : overall === 'Limited' ? 'successful (limited by discovery settings)'
             : overall === 'Partial' ? 'partial' : overall === 'Completed' ? 'successful'
-            : 'not all categories confirmed successful');
+            : 'not all categories confirmed successful', instance.refreshBusy);
         instance.view.querySelector('.refreshIndicator').hidden = !instance.refreshBusy;
         renderCleanup(instance, status.Cleanup);
         instance.maintenanceBusy = status.MaintenanceBusy === true;
@@ -2729,6 +2732,12 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 renderOptionalChecks(instance, null);
                 renderReadiness(instance);
                 setRefreshOutcome(instance, '', 'status unavailable');
+                instance.view.querySelector('.refreshIndicator').hidden = true;
+                instance.refreshCategoryRows.forEach(function (row) {
+                    row.row.setAttribute('data-refreshing', 'false');
+                    row.indicator.hidden = true;
+                    row.indicator.textContent = '';
+                });
                 feedbackMessage(instance.view.querySelector('.refreshStatus'), 'Could not read refresh status. Retrying automatically.', true);
                 if (instance.refreshAnnouncementKey !== 'status-unavailable') {
                     instance.refreshAnnouncementKey = 'status-unavailable';

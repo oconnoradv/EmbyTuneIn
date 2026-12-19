@@ -130,6 +130,8 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
     }
     elements['.refreshIndicator'].textContent = 'Refreshing';
     elements['.maintenanceIndicator'].textContent = 'Maintenance is active';
+    elements['.settingsSavedState'] = elements['.globalSummary'].appendChild(new Element('span'));
+    elements['.filteringConfiguredState'] = elements['.browsingSummary'].appendChild(new Element('span'));
     elements['.refreshSummaryState'] = elements['.refreshSummary'].appendChild(new Element('span'));
     elements['.refreshSummaryDetails'] = elements['.refreshSummary'].appendChild(new Element('span'));
     elements['.refreshOverall'] = elements['.refreshSummary'].appendChild(new Element('span'));
@@ -1591,7 +1593,7 @@ test('station maintenance finds entries by name and previews the chosen placemen
     assert.equal(app.elements['.cleanupPreview'].disabled, true);
 });
 
-test('limited discovery completes per design and shares the success color', async () => {
+test('limited discovery retains success styling and accurate overall text', async () => {
     const app = harness(true);
     const visit = app.instance.onResume();
     app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, EnableTalk: true });
@@ -1603,7 +1605,7 @@ test('limited discovery completes per design and shares the success color', asyn
     assert.match(app.elements['.refreshOverall'].textContent, /successful \(limited by discovery settings\)/);
 });
 
-test('limited category rows are green and explain which discovery limit was reached', async () => {
+test('limited category rows retain their outcome and explain which discovery limit was reached', async () => {
     const app = harness(true);
     const visit = app.instance.onResume();
     app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
@@ -1616,7 +1618,7 @@ test('limited category rows are green and explain which discovery limit was reac
     assert.equal(row.childNodes[0].textContent,
         'Music: Limited (imported) - TuneIn traversal depth limit 7 reached (including pagination)');
     const html = fs.readFileSync(path.join(__dirname, '..', 'MediaBrowser.Plugins.TuneIn', 'Configuration', 'configPage.html'), 'utf8');
-    assert.ok(html.includes('.tuneInRefreshCategories [data-outcome="Completed"], .tuneInRefreshCategories [data-outcome="Limited"] {'));
+    assert.match(html, /\.tuneInRefreshCategories \[data-outcome="Completed"\],\s*\.tuneInRefreshCategories \[data-outcome="Limited"\]\s*\{\s*border-color:\s*#168029/);
 });
 
 for (const setting of ['Import', 'Discovery']) {
@@ -2239,6 +2241,7 @@ test('enabled filtering collapses the filtering section', async () => {
     await visit;
     assert.equal(app.elements['.status'].attributes['data-configuration-required'], 'false');
     assert.equal(app.elements['.browsingSection'].attributes['data-filtering-configured'], 'true');
+    assert.equal(app.elements['.filteringConfiguredState'].textContent, ' - Configured');
     assert.equal(app.elements['.browsingSection'].open, false);
 });
 
@@ -2315,7 +2318,7 @@ test('opening Station Filtering expands both groups but still allows independent
 
 test('station filtering keeps its purpose visible and places guidance outside the disclosure', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /<summary class="browsingSummary tuneInGuideSummary"><span id="tuneInBrowsingTitle">Station Filtering<\/span><a href="#tuneInFilteringGuide" class="tuneInGuideLink tuneInFilteringGuideLink" aria-label="Station filtering guidance">Guidance<\/a><\/summary>\s*<fieldset class="configurationFields" aria-labelledby="tuneInBrowsingTitle" disabled>\s*<p>Choose categories and station selections for the TuneIn library\.<\/p>/);
+    assert.match(html, /<summary class="browsingSummary tuneInGuideSummary"><span><span id="tuneInBrowsingTitle">Station Filtering<\/span><span class="filteringConfiguredState"><\/span><\/span><a href="#tuneInFilteringGuide" class="tuneInGuideLink tuneInFilteringGuideLink" aria-label="Station filtering guidance">Guidance<\/a><\/summary>\s*<fieldset class="configurationFields" aria-labelledby="tuneInBrowsingTitle" disabled>\s*<p>Choose categories and station selections for the TuneIn library\.<\/p>/);
     assert.match(html, /<\/fieldset>\s*<\/details>\s*<dialog id="tuneInFilteringGuide"[\s\S]*?Choose All or Selected only for each browser category\.[\s\S]*?<\/dialog>/);
     assert.equal((html.match(/Choose All or Selected only for each browser category\./g) || []).length, 1);
 });
@@ -3500,6 +3503,7 @@ test('library refresh follows full-refresh order and marks only the current runn
     const local = rows.get('local');
     const music = rows.get('music');
     assert.equal(local.row.attributes['data-refreshing'], 'true');
+    assert.equal(app.elements['.tuneInRefresh'].attributes['data-refreshing'], 'true');
     assert.equal(local.indicator.hidden, false);
     assert.equal(local.indicator.textContent, 'Refreshing');
     assert.equal(local.indicator.attributes.role, undefined);
@@ -3526,6 +3530,7 @@ test('library refresh follows full-refresh order and marks only the current runn
     await poll({ State: 'Running', Busy: true, Category: null, Categories: categories });
     assert.equal(music.indicator.hidden, true);
     await poll({ State: 'Completed', Busy: false, Category: 'music', Categories: categories });
+    assert.equal(app.elements['.tuneInRefresh'].attributes['data-refreshing'], 'false');
     assert.equal(music.row.attributes['data-refreshing'], 'false');
     assert.equal(music.indicator.hidden, true);
     app.instance.onPause();
@@ -4440,6 +4445,7 @@ test('first save history is independent of the browsing checkbox and the setting
     assert.ok(categoryPickers().every(section => !section.open));
     assert.equal(global.open, true);
     assert.equal(global.attributes['data-saved'], 'false');
+    assert.equal(app.elements['.settingsSavedState'].textContent, '');
     assert.equal(app.elements['.configurationCompleted'].checked, false);
     assert.equal(app.elements['.configurationFields'].disabled, true);
     assert.equal(app.elements['.hideRegionalGenres'].disabled, true);
@@ -4469,6 +4475,8 @@ test('first save history is independent of the browsing checkbox and the setting
     assert.equal(app.elements['.status'].attributes['data-error'], 'false');
     assert.equal(global.open, false);
     assert.equal(global.attributes['data-saved'], 'true');
+    assert.equal(app.elements['.settingsSavedState'].textContent, ' - Saved');
+    assert.equal(app.elements['.filteringConfiguredState'].textContent, '');
     assert.equal(app.elements['.browsingSection'].open, true);
     assert.ok(categorySections.every(section => section.open));
     assert.ok(categoryPickers().every(section => !section.open));
@@ -4610,6 +4618,12 @@ test('Catalog Refresh aggregates category outcomes even while collapsed', async 
     const categories = states => states.map((state, index) => ({ Category: String(index), Name: String(index), State: state }));
     for (const [status, outcome, text] of [
         [{ State: 'Completed', Categories: categories(['Imported', 'Unchanged']) }, 'Completed', 'successful'],
+        [{ State: 'Limited', Categories: categories(['Limited (imported)', 'Imported']) }, 'Completed', 'successful (limited by discovery settings)'],
+        [{ State: 'Completed', Categories: categories(['Limited (unchanged)', 'Imported']) }, 'Completed', 'successful (limited by discovery settings)'],
+        [{ State: 'Limited', Categories: categories(['Limited (imported)', 'Partial (applied)']) }, 'Partial', 'partial'],
+        [{ State: 'Limited', Categories: categories(['Limited (imported)', 'Incomplete (left unchanged)']) }, 'Partial', 'partial'],
+        [{ State: 'Limited', Categories: categories(['Limited (imported)', 'Partial (applied)', 'Failed']) }, 'Error', 'error'],
+        [{ State: 'Error', Categories: categories(['Limited (imported)', 'Partial (applied)']) }, 'Error', 'error'],
         [{ State: 'Completed', Categories: categories(['Imported', 'Partial (applied)']) }, 'Partial', 'partial'],
         [{ State: 'Completed', Categories: categories(['Incomplete (left unchanged)', 'Failed']) }, 'Error', 'error'],
         [{ State: 'Error', Categories: categories(['Imported']) }, 'Error', 'error'],
@@ -4649,6 +4663,8 @@ test('Catalog Refresh clears stale overall success when status becomes unavailab
     app.refresh[1].reject(new Error('offline'));
     await settle();
     assert.equal(app.elements['.tuneInRefresh'].attributes['data-outcome'], '');
+    assert.equal(app.elements['.tuneInRefresh'].attributes['data-refreshing'], 'false');
+    assert.equal(app.elements['.refreshIndicator'].hidden, true);
     assert.equal(app.elements['.refreshOverall'].textContent, ' - Overall: status unavailable');
     assert.equal(app.elements['.artworkGenresName'].textContent, 'Status unavailable');
     assert.equal(app.elements['.artworkGenresImages'].textContent, 'Unavailable');
@@ -4657,6 +4673,37 @@ test('Catalog Refresh clears stale overall success when status becomes unavailab
         Categories: [{ Category: 'talk', Name: 'Talk', State: 'Partial (unchanged)' }] });
     await settle();
     assert.equal(app.elements['.tuneInRefresh'].attributes['data-outcome'], 'Partial');
+});
+
+test('unavailable status clears the active refresh border and label', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+    app.refresh[0].resolve({ State: 'Running', Busy: true, Category: 'music', SettingsLocked: false,
+        Categories: [{ Category: 'music', Name: 'Music', State: 'Failed' }] });
+    await visit;
+    await settle();
+    assert.equal(app.elements['.tuneInRefresh'].attributes['data-refreshing'], 'true');
+    const row = app.instance.refreshCategoryRows.get('music');
+    assert.equal(row.row.attributes['data-refreshing'], 'true');
+    [...app.timers.values()].find(timer => timer.delay === 1500).handler();
+    app.refresh[1].reject(new Error('offline'));
+    await settle();
+    assert.equal(app.elements['.tuneInRefresh'].attributes['data-refreshing'], 'false');
+    assert.equal(app.elements['.refreshIndicator'].hidden, true);
+    assert.equal(row.row.attributes['data-refreshing'], 'false');
+    assert.equal(row.indicator.hidden, true);
+    assert.equal(app.elements['.refreshOverall'].textContent, ' - Overall: status unavailable');
+    app.instance.onPause();
+});
+
+test('state borders retain labels, focus, and forced-colors support', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /\.tuneInRefresh\[data-refreshing="true"\], \.tuneInRefreshCategories \[data-refreshing="true"\]\s*\{\s*border-style:\s*dashed/);
+    assert.match(html, /@media \(forced-colors: active\)\s*\{[\s\S]*?border-color:\s*CanvasText !important/);
+    assert.match(html, /\.tuneInSection > summary:focus-visible\s*\{[^}]*outline:\s*2px solid currentColor/);
+    assert.match(html, /class="settingsSavedState"/);
+    assert.match(html, /class="filteringConfiguredState"/);
 });
 
 test('unlocking and the following status poll preserve manual disclosure choices', async () => {

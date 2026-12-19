@@ -451,7 +451,8 @@
             padding: .8em 1em;
         }
         .tuneInGlobalPanel, .tuneInNeutralPanel {
-            background: var(--tunein-neutral-surface);
+            background: transparent;
+            border: 2px solid var(--tunein-neutral-border);
             border-radius: .35em;
             padding: 0 1em;
         }
@@ -462,13 +463,30 @@
             display: none;
         }
         .tuneInGlobalPanel:has(> .tuneInGlobal[open]), .tuneInNeutralPanel[open] { padding-block-end: 1em; }
-        /* Expanded Settings, Station Filtering and Catalog Refresh panels use the theme surface; state colors show when collapsed. */
-        .tuneInGlobalPanel:has(> .tuneInGlobal[data-saved="true"]:not([open])), .tuneInRefresh[data-outcome="Completed"]:not([open]),
-        .tuneInRefreshCategories [data-outcome="Completed"], .tuneInRefreshCategories [data-outcome="Limited"] {
-            background: color-mix(in srgb, #38864c 17%, transparent);
+        .tuneInGlobalPanel:has(> .tuneInGlobal[data-saved="true"]),
+        .tuneInNeutralPanel[data-filtering-configured="true"],
+        .tuneInRefresh[data-outcome="Completed"],
+        .tuneInRefreshCategories [data-outcome="Completed"],
+        .tuneInRefreshCategories [data-outcome="Limited"] {
+            border-color: #168029;
         }
-        .tuneInNeutralPanel[data-filtering-configured="true"]:not([open]) {
-            background: color-mix(in srgb, #38864c 17%, transparent);
+        .tuneInRefresh[data-outcome="Partial"], .tuneInRefreshCategories [data-outcome="Partial"] {
+            border-color: #a85a00;
+        }
+        .tuneInRefresh[data-outcome="Error"], .tuneInRefreshCategories [data-outcome="Error"] {
+            border-color: #c52c39;
+        }
+        .tuneInRefresh[data-refreshing="true"], .tuneInRefreshCategories [data-refreshing="true"] {
+            border-style: dashed;
+        }
+        .tuneInRefresh[data-refreshing="true"][data-outcome=""],
+        .tuneInRefreshCategories [data-refreshing="true"][data-outcome=""] {
+            border-color: #a66300;
+        }
+        @media (forced-colors: active) {
+            .tuneInGlobalPanel, .tuneInNeutralPanel, .tuneInRefreshCategories li {
+                border-color: CanvasText !important;
+            }
         }
         .tuneInGlobalPanel {
             display: grid;
@@ -506,16 +524,6 @@
             .tuneInGlobal { display: contents; }
             .globalSummary { grid-area: 1 / 1; }
             .tuneInGlobal::details-content { grid-column: 1 / -1; }
-        }
-        .tuneInRefresh[data-outcome="Partial"]:not([open]), .tuneInRefreshCategories [data-outcome="Partial"] {
-            background: color-mix(in srgb, #bc6b19 17%, transparent);
-            outline: 2px solid #bc6b19;
-            outline-offset: -2px;
-        }
-        .tuneInRefresh[data-outcome="Error"]:not([open]), .tuneInRefreshCategories [data-outcome="Error"] {
-            background: color-mix(in srgb, #bf4141 17%, transparent);
-            outline: 2px solid #bf4141;
-            outline-offset: -2px;
         }
         .tuneInRefreshCategories li {
             padding: .35em .55em;
@@ -684,12 +692,8 @@
             flex-wrap: wrap;
             gap: .25em 1em;
             padding: .35em .45em;
-            border-inline-start: .25em solid transparent;
+            border: 2px solid var(--tunein-neutral-border);
             border-radius: .3em;
-        }
-        .tuneInRefreshCategories li[data-refreshing="true"] {
-            border-inline-start-color: #b97820;
-            background: color-mix(in srgb, #ffcb71 18%, transparent);
         }
         .tuneInRefreshCategoryCaption {
             display: inline-flex;
@@ -1151,7 +1155,7 @@
         <form id="tuneInSettingsForm">
             <div class="tuneInSection tuneInSectionBox tuneInGlobalPanel">
             <details class="tuneInSection tuneInGlobal" open>
-                <summary class="globalSummary">Settings</summary>
+                <summary class="globalSummary">Settings<span class="settingsSavedState"></span></summary>
                 <fieldset class="globalFields" disabled aria-label="Settings">
                     <fieldset class="loginFields" disabled>
                         <legend>TuneIn Favorites and Location</legend>
@@ -1543,7 +1547,7 @@
                 <p class="tuneInPluginVersion" hidden></p>
             </div>
             <details class="tuneInSection tuneInNeutralPanel" open>
-            <summary class="browsingSummary tuneInGuideSummary"><span id="tuneInBrowsingTitle">Station Filtering</span><a href="#tuneInFilteringGuide" class="tuneInGuideLink tuneInFilteringGuideLink" aria-label="Station filtering guidance">Guidance</a></summary>
+            <summary class="browsingSummary tuneInGuideSummary"><span><span id="tuneInBrowsingTitle">Station Filtering</span><span class="filteringConfiguredState"></span></span><a href="#tuneInFilteringGuide" class="tuneInGuideLink tuneInFilteringGuideLink" aria-label="Station filtering guidance">Guidance</a></summary>
             <fieldset class="configurationFields" aria-labelledby="tuneInBrowsingTitle" disabled>
             <p>Choose categories and station selections for the TuneIn library.</p>
             <details class="tuneInSection">

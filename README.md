@@ -587,12 +587,18 @@ or pack revision requires fresh review. This property does not change catalog ID
 
 | Color | Scenario |
 | --- | --- |
-| Green | Saved Global Settings, configured Station Filtering and successful or **Limited** refreshes, shown while collapsed; **Locked** label; imported, unchanged or limited category rows; selected station matches |
-| Orange | **Advanced Settings** (always); partial refreshes and partial or incomplete category rows |
-| Red | Refresh errors and failed or timed-out category rows; **Unlocked** label |
-| Amber | **Refreshing** and **Maintenance is active** badges (pulsing unless reduced motion is on); configuration-required, deletion and cleanup notices |
+| Green border | Saved Settings, configured Station Filtering, successful or limited refreshes and imported, unchanged or limited category rows |
+| Orange border | Partial refreshes and partial or incomplete category rows |
+| Red border | Refresh errors and failed or timed-out category rows |
+| Dashed border | Refresh in progress; amber when no outcome is known, otherwise the outcome color remains visible |
+| Other indicators | **Advanced Settings** retains its orange caution styling; **Locked** and **Unlocked** labels, selected station matches, **Refreshing** and **Maintenance is active** badges and configuration, deletion and cleanup notices retain their existing styling |
 | Yellow | First-run Catalog Refresh prompt, unsaved-settings reminders, validation and error notices |
-| Theme surface | Expanded sections and settings not yet saved |
+| Neutral border | Settings not yet saved, idle or unknown refresh outcomes and queued rows |
+
+Section borders show the same state when expanded or collapsed. Status text identifies
+the state without relying on color; a saved or configured label records the last saved
+configuration, not a health check. In forced-colors mode borders use the system text
+color, with a dashed border and text identifying active refreshes.
 
 ## Clean up the library
 
