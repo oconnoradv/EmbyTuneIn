@@ -976,7 +976,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             using var jsReader = new StreamReader(jsStream);
             var html = htmlReader.ReadToEnd();
             var script = jsReader.ReadToEnd();
-            Assert.Contains(">Settings</summary>", html);
+            Assert.Contains(">Settings<span class=\"settingsSavedState\"></span></summary>", html);
             Assert.Contains("Enable TuneIn Station Filtering", html);
             Assert.Contains("TuneIn Library Content Deletion", html);
             Assert.Contains("<div class=\"auto-center tuneInPanelLayout\">", html);
