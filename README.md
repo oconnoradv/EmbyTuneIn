@@ -1,8 +1,10 @@
+<p align="center">
+  <img src="docs/images/control-panel-header.gif" alt="Rally Quest Engine animated rally route with glowing checkpoints and a rotating compass" width="90%">
+  <br>
+ </p>
+
 # TuneIn
 
-![Animated TuneIn Control Panel artwork, Powered by TuneIn](docs/images/control-panel-header.gif)
-
-[View the static artwork instead](https://github.com/oconnoradv/EmbyTuneIn/blob/v1.2.10-music-refresh-resilience-rc.5.13/MediaBrowser.Plugins.TuneIn/Images/tunein-panel.png). The GIF plays automatically and may not honor reduced-motion settings.
 ## Fork prerelease and upstream review
 
 This branch tracks the upstream baseline. For the fork's current prerelease,
