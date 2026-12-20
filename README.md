@@ -8,6 +8,10 @@ and its [documentation](https://github.com/oconnoradv/EmbyTuneIn/blob/v1.2.10-mu
 The [upstream review roadmap](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-implementation-overview/docs/review/README.md)
 describes the proposed PR layers. The prerelease is not an upstream release.
 
+### Open issues and future enhancements
+
+- [Allow renaming the TuneIn library from the admin console](https://github.com/oconnoradv/EmbyTuneIn/issues/30).
+
 ## Development
 
 Build the plugin with `dotnet build MediaBrowser.Plugins.TuneIn.sln`.
