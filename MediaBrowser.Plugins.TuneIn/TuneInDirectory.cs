@@ -83,7 +83,8 @@ namespace MediaBrowser.Plugins.TuneIn
             get
             {
                 var discoveryScope = Key + ":stations:" + (Value.MaxStationCount?.ToString(CultureInfo.InvariantCulture) ?? "unset")
-                    + ":depth:" + Value.TraversalDepthLimit.ToString(CultureInfo.InvariantCulture);
+                    + ":depth:" + Value.TraversalDepthLimit.ToString(CultureInfo.InvariantCulture)
+                    + ":music-subgenres-v1:" + (Value.IncludeMusicSubgenres ? "on" : "off");
                 if (!Value.HideRegionalGenres) return discoveryScope;
                 using (var hash = SHA256.Create())
                     return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(discoveryScope + ":hide-regional-genres"))).Replace("-", "");
@@ -445,6 +446,7 @@ namespace MediaBrowser.Plugins.TuneIn
         public string MusicSelectionId { get; set; }
         public string TopicBranchKey { get; set; }
         public string LanguageArtworkId { get; set; }
+        public bool MusicSubgenre { get; set; }
     }
 
     public sealed class SelectorItem
@@ -515,6 +517,8 @@ namespace MediaBrowser.Plugins.TuneIn
                 document.Add(new XElement("topicBranch", entry.TopicBranchKey));
             if (entry.PodcastShow)
                 document.Add(new XElement("podcastShow", "true"));
+            if (entry.MusicSubgenre)
+                document.Add(new XElement("musicSubgenre", "true"));
             if (entry.LanguageArtworkId != null)
                 document.Add(new XElement("languageArtwork", entry.LanguageArtworkId));
             if (entry.Request != null)
@@ -557,7 +561,7 @@ namespace MediaBrowser.Plugins.TuneIn
             var entry = Resolve(snapshot, id);
             return string.Join("\0", entry.Category, entry.SelectionId ?? "", entry.StationId ?? "",
                 entry.ContentCategory ?? "", entry.MusicSelectionId ?? "", entry.TopicBranchKey ?? "",
-                entry.Request?.Url ?? "");
+                entry.Request?.Url ?? "", entry.MusicSubgenre ? "music-subgenre" : "");
         }
 
         internal string RebindOwned(ConfigurationSnapshot snapshot, string id)
@@ -602,7 +606,8 @@ namespace MediaBrowser.Plugins.TuneIn
                         || !string.IsNullOrEmpty(document.Element("station")?.Value)
                         || !string.IsNullOrEmpty(document.Element("contentCategory")?.Value)
                         || !string.IsNullOrEmpty(document.Element("musicSelection")?.Value)
-                        || !string.IsNullOrEmpty(document.Element("topicBranch")?.Value)))
+                        || !string.IsNullOrEmpty(document.Element("topicBranch")?.Value)
+                        || document.Element("musicSubgenre") != null))
                         return null;
                     return category;
                 }
@@ -673,7 +678,8 @@ namespace MediaBrowser.Plugins.TuneIn
                 ContentCategory = EmptyToNull(document.Element("contentCategory")?.Value),
                 MusicSelectionId = EmptyToNull(document.Element("musicSelection")?.Value),
                 TopicBranchKey = EmptyToNull(document.Element("topicBranch")?.Value),
-                LanguageArtworkId = EmptyToNull(document.Element("languageArtwork")?.Value)
+                LanguageArtworkId = EmptyToNull(document.Element("languageArtwork")?.Value),
+                MusicSubgenre = document.Element("musicSubgenre")?.Value == "true"
             };
             var request = document.Element("request");
             if (request != null)
@@ -706,6 +712,7 @@ namespace MediaBrowser.Plugins.TuneIn
             && (entry.LanguageArtworkId == null || entry.Category == "language" && entry.SelectionId == null
                 && entry.StationId == null && ConfigurationSnapshot.ValidId(entry.LanguageArtworkId, "language")
                 && entry.Request?.Parameters.GetValueOrDefault("filter") == entry.LanguageArtworkId)
+            && (!entry.MusicSubgenre || entry.Category == "music")
             && (entry.Category != "language" || LanguageContentAllowed(snapshot, entry))
             && (snapshot.UsesSelectedTopics(entry.Category)
                 ? (entry.SelectionId != null) == (entry.TopicBranchKey != null)

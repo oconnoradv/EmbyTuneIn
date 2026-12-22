@@ -821,7 +821,15 @@ namespace MediaBrowser.Plugins.TuneIn
                 statusConfiguration = current;
                 pendingImport = null;
                 store.ClearRecovery();
-                if (current.Key == previous.Key) return;
+                if (current.Key == previous.Key)
+                {
+                    if (current.Value.IncludeMusicSubgenres != previous.Value.IncludeMusicSubgenres)
+                    {
+                        categoryStateKey = null;
+                        LoadCategoryStates(current);
+                    }
+                    return;
+                }
                 if (checkpoint?.ConfigurationKey == previous.Key)
                 {
                     var retained = checkpoint.Categories.Where(category => current.Enabled(category.Category)
@@ -1071,6 +1079,8 @@ namespace MediaBrowser.Plugins.TuneIn
                 {
                     categoryStates[category.Category] = category.DiscoveryPartial ? "Partial (applied)"
                         : category.DiscoveryLimitReason != null ? "Limited (imported)" : "Imported";
+                    if (category.Category == "music" && MusicSubgenresNeedRefresh(snapshot, category))
+                        categoryStates[category.Category] = "Needs refresh (music subgenre setting changed)";
                     categoryLimitReasons[category.Category] = category.DiscoveryLimitReason;
                     if (category.StationCounts != null)
                         categoryCounts[category.Category] = category.StationCounts.Copy();
@@ -1091,6 +1101,9 @@ namespace MediaBrowser.Plugins.TuneIn
         private static bool HasCompleteBaseline(TuneInRefreshCheckpoint checkpoint) =>
             checkpoint != null && (checkpoint.CompleteBaseline
                 ?? (checkpoint.ChannelImportVersion == ChannelImportVersion && checkpoint.Categories.Count > 0));
+
+        private static bool MusicSubgenresNeedRefresh(ConfigurationSnapshot snapshot, TuneInCategorySnapshot category) =>
+            (category.MusicSubgenres ?? false) != snapshot.Value.IncludeMusicSubgenres;
 
         private TuneInStationCounts CountsForStatus(string category, TuneInStationCounts counts)
         {
@@ -1527,6 +1540,7 @@ namespace MediaBrowser.Plugins.TuneIn
                                 else saved = channel.ReadCategorySnapshot(snapshot, category, linked.Token, saved) ?? saved;
                                 var candidate = discovery.CreateDiscoveryPreview(category, saved,
                                     id => directory.MembershipKey(snapshot, id));
+                                if (category == "music") candidate.MusicSubgenres = saved?.MusicSubgenres;
                                 SaveDiscovery(linked.Token, force: true);
                                 listings[category] = candidate;
                                 pacing.Passes++;
@@ -1617,6 +1631,9 @@ namespace MediaBrowser.Plugins.TuneIn
                                 cannotApply = true;
                                 continue;
                             }
+                            if (category == "music")
+                                categorySnapshot.MusicSubgenres = staged.DiscoveryIncomplete || staged.DiscoveryLimitReason != null
+                                    ? previous?.MusicSubgenres : snapshot.Value.IncludeMusicSubgenres;
                             lock (gate) categorySnapshot.StationCounts = categoryCounts[category].Copy();
 
                             if (snapshot.Value.EnableCatalogIdentityDiagnostics && logger != null)

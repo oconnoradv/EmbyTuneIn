@@ -29,6 +29,19 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         private static PluginConfiguration Ready() => new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true };
 
         [Theory]
+        [InlineData("", 1000)]
+        [InlineData("<MaxStationCount>500</MaxStationCount>", 500)]
+        [InlineData("<MaxStationCount>2500</MaxStationCount>", 2500)]
+        [InlineData("<MaxStationCount xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' xsi:nil='true' />", null)]
+        public void StationLimitDefaultsWithoutOverwritingSavedValues(string setting, int? expected)
+        {
+            using var reader = new StringReader("<PluginConfiguration>" + setting + "</PluginConfiguration>");
+            var config = (PluginConfiguration)new XmlSerializer(typeof(PluginConfiguration)).Deserialize(reader);
+            Assert.Equal(expected, config.MaxStationCount);
+            Assert.Equal(expected, new ConfigurationSnapshot(config).Value.MaxStationCount);
+        }
+
+        [Theory]
         [InlineData("", true)]
         [InlineData("<EnableForbiddenRetries>false</EnableForbiddenRetries>", false)]
         [InlineData("<EnableForbiddenRetries>true</EnableForbiddenRetries>", true)]
@@ -154,7 +167,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             var before = directory.Snapshot();
             var legacyOverrides = new System.Xml.Serialization.XmlAttributeOverrides();
             foreach (var member in new[] { "RefreshSchedules", "ApiRequestIntervalSeconds", "MaximumSimultaneousCatalogRequests", "MaximumRateLimitWaitMinutes", "MaximumConsecutiveRateLimitRetries", "EnableForbiddenRetries", "MaximumForbiddenRetries", "DiscoveryDeadlineHours", "ImportDeadlineHours", "MaxStationCount", "TraversalDepthLimit", "EnableCatalogIdentityDiagnostics", "CaptureCatalogErrorResponse", "VerifyStoredLibraryAfterImport", "StoredLibraryObservationSeconds", "AllowDirectHlsPlayback", "HideRegionalGenres",
-                "AllowPartialCatalogImport", "EnableDiscoveryProgressiveImport", "DiscoveryImportRiskVersion",
+                "IncludeMusicSubgenres", "AllowPartialCatalogImport", "EnableDiscoveryProgressiveImport", "DiscoveryImportRiskVersion",
                 "DiscoveryImportRiskAcceptedUtc", "DiscoveryImportRiskToken", "ProgressiveFirstEntries",
                 "ProgressiveMinimumNewEntries", "ProgressiveMinimumGrowthPercent", "ProgressiveMinimumIntervalSeconds",
                 "ProgressiveMaximumPasses", "HasStartedCatalogRefresh", "SkipOptionalStartupChecks",
@@ -949,7 +962,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Fact]
-        public void SettingsAreRegisteredInAdvancedAndRemainTheMainPluginPage()
+        public void SettingsUseDefaultMenuSectionAndRemainTheMainPluginPage()
         {
             var plugin = new Plugin(Mock.Of<MediaBrowser.Common.Configuration.IApplicationPaths>(),
                 Mock.Of<MediaBrowser.Model.Serialization.IXmlSerializer>());
@@ -957,10 +970,18 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             var settings = Assert.Single(pages, page => page.EnableInMainMenu);
             Assert.Equal("tunein", settings.Name);
             Assert.Equal("TuneIn", settings.DisplayName);
-            Assert.Equal("advanced", settings.MenuSection);
+            Assert.Null(settings.MenuSection);
             Assert.True(settings.IsMainConfigPage);
             Assert.False(settings.EnableInUserMenu);
             Assert.EndsWith(".Configuration.configPage.html", settings.EmbeddedResourcePath);
+            var icon = XDocument.Parse(settings.MenuIcon);
+            Assert.Equal("svg", icon.Root.Name.LocalName);
+            Assert.Equal("1em", icon.Root.Attribute("width")?.Value);
+            Assert.Equal("1em", icon.Root.Attribute("height")?.Value);
+            Assert.Equal("true", icon.Root.Attribute("aria-hidden")?.Value);
+            using (var stream = typeof(Plugin).Assembly.GetManifestResourceStream("MediaBrowser.Plugins.TuneIn.Images.tunein-menu.svg"))
+            using (var reader = new StreamReader(stream))
+                Assert.Equal(reader.ReadToEnd(), settings.MenuIcon);
             Assert.False(pages.Single(page => page.Name == "tuneinjs").EnableInMainMenu);
         }
 
@@ -1284,6 +1305,172 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             var folder = directory.Register(snapshot, start);
             var result = await new TuneInChannel(directory).GetChannelItems(new InternalChannelItemQuery { FolderId = folder }, Token);
             Assert.Equal("Child", Assert.Single(result.Items).Name);
+        }
+
+        [Fact]
+        public async Task MusicAllListsRelatedSubgenresOnceAndKeepsSubgenrePagesLeafward()
+        {
+            var config = Ready();
+            config.EnableMusic = true;
+            config.MusicMode = "all";
+            var directory = new TuneInDirectory(() => config, (request, _) =>
+            {
+                if (request.Parameters.GetValueOrDefault("c") == "music")
+                    return Task.FromResult(Opml(Link("c57941", "Dance &amp; Electronic") + Link("g22", "World Music")));
+                if (request.Parameters.GetValueOrDefault("id") == "c57941")
+                    return Task.FromResult(Opml("<outline type='audio' text='Dance station' guide_id='s1'/>"
+                        + "<outline key='related' text='Explore Dance &amp; Electronic'>"
+                        + Link("g403", "Trance") + Link("g2757", "House") + Link("g403", "Trance again")
+                        + Link("c57941&amp;filter=s:popular", "Most Popular")
+                        + Link("c57941&amp;pivot=country&amp;filter=s", "By Location")
+                        + Link("c57941", "Self") + Link("r10", "Wrong id")
+                        + "<outline type='link' text='Other category' URL='https://opml.radiotime.com/Browse.ashx?c=talk'/>"
+                        + "<outline type='link' text='Playback' URL='https://opml.radiotime.com/Tune.ashx?id=s77'/>"
+                        + "<outline text='Nested'>" + Link("g9999", "Nested genre") + "</outline>"
+                        + "</outline>"));
+                if (request.Parameters.GetValueOrDefault("id") == "g403")
+                    return Task.FromResult(Opml("<outline type='audio' text='Trance station' guide_id='s2'/>"
+                        + "<outline key='related'>" + Link("c57941", "Back") + Link("g2757", "House") + "</outline>"));
+                if (request.Parameters.GetValueOrDefault("id") == "g2757")
+                    return Task.FromResult(Opml("<outline type='audio' text='House station' guide_id='s3'/>"));
+                if (request.Parameters.GetValueOrDefault("id") == "g22")
+                    return Task.FromResult(Opml("<outline type='audio' text='World station' guide_id='s4'/>"));
+                throw new InvalidOperationException("Unexpected request " + request.Url);
+            });
+            var snapshot = directory.Snapshot();
+            var browser = new TuneInBrowsing(directory, _ => null);
+            var root = browser.CategoryRoot(snapshot, "music");
+            var genres = (await browser.GetItemsAsync(root.Id, Token)).Items;
+            Assert.Equal(new[] { "Dance & Electronic", "World Music" }, genres.Select(i => i.Name).OrderBy(n => n));
+            var dance = genres.Single(i => i.Name == "Dance & Electronic");
+            Assert.False(directory.Resolve(snapshot, dance.Id).MusicSubgenre);
+            var danceItems = (await browser.GetItemsAsync(dance.Id, Token)).Items;
+            Assert.Single(danceItems, i => i.Type == ChannelItemType.Media && i.Name == "Dance station");
+            var subgenres = danceItems.Where(i => i.Type == ChannelItemType.Folder).ToList();
+            Assert.Equal(new[] { "House", "Trance" }, subgenres.Select(i => i.Name).OrderBy(n => n));
+            var trance = subgenres.Single(i => i.Name == "Trance");
+            var tranceEntry = directory.Resolve(snapshot, trance.Id);
+            Assert.True(tranceEntry.MusicSubgenre);
+            Assert.Equal(new[] { "id" }, tranceEntry.Request.Parameters.Keys.ToArray());
+            Assert.Equal("g403", tranceEntry.Request.Parameters["id"]);
+            // The subgenre page repeats its parent and sibling in related; the flagged entry stays a leaf.
+            var tranceItems = (await browser.GetItemsAsync(trance.Id, Token)).Items;
+            Assert.Equal("Trance station", Assert.Single(tranceItems).Name);
+        }
+
+        [Fact]
+        public async Task MusicRelatedSubgenresStayOffFilteredPagesAndAboveSelectedGenres()
+        {
+            var config = Ready();
+            config.EnableMusic = true;
+            config.MusicMode = "selected";
+            config.Music.Add(Selection("c57941", "music", "g2757"));
+            var directory = new TuneInDirectory(() => config, (request, _) =>
+            {
+                if (request.Parameters.GetValueOrDefault("id") == "c57941" && !request.Parameters.ContainsKey("filter"))
+                    return Task.FromResult(Opml("<outline type='audio' text='Dance station' guide_id='s1'/>"
+                        + "<outline key='related'>" + Link("g403", "Trance") + Link("g2757", "House")
+                        + Link("c57941", "Again") + "</outline>"));
+                if (request.Parameters.GetValueOrDefault("id") == "c57941")
+                    return Task.FromResult(Opml("<outline type='audio' text='Paged station' guide_id='s2'/>"
+                        + "<outline key='related'>" + Link("g4577", "Breakbeats") + "</outline>"));
+                throw new InvalidOperationException("Unexpected request " + request.Url);
+            });
+            var snapshot = directory.Snapshot();
+            var browser = new TuneInBrowsing(directory, _ => null);
+            var root = browser.CategoryRoot(snapshot, "music");
+            var selection = Assert.Single((await browser.GetItemsAsync(root.Id, Token)).Items);
+            var items = (await browser.GetItemsAsync(selection.Id, Token)).Items;
+            Assert.Single(items, i => i.Type == ChannelItemType.Media && i.Name == "Dance station");
+            Assert.Equal("Trance", Assert.Single(items, i => i.Type == ChannelItemType.Folder).Name);
+            var paged = directory.Register(snapshot, new NavigationEntry
+            {
+                Category = "music", SelectionId = "c57941",
+                Request = DirectoryRequest.ParseLink("https://opml.radiotime.com/Browse.ashx?id=c57941&filter=s"),
+                Name = "More Stations"
+            });
+            Assert.Equal("Paged station", Assert.Single((await browser.GetItemsAsync(paged, Token)).Items).Name);
+        }
+
+        [Fact]
+        public async Task DisablingSubgenresKeepsExplicitSelectionsAndOrdinaryContent()
+        {
+            var config = Ready();
+            config.EnableMusic = true;
+            config.IncludeMusicSubgenres = false;
+            config.MusicMode = "selected";
+            config.Music.Add(Selection("c57941", "music"));
+            config.Music.Add(Selection("g403", "music"));
+            var directory = new TuneInDirectory(() => config, (_, __) => Task.FromResult(Opml(
+                "<outline type='audio' text='Radio' guide_id='s1'/>"
+                + Link("g2757", "Ordinary folder")
+                + "<outline key='related'>" + Link("g2758", "Related folder") + "</outline>")));
+            var browser = new TuneInBrowsing(directory, _ => null);
+            var root = browser.CategoryRoot(directory.Snapshot(), "music");
+            var selected = (await browser.GetItemsAsync(root.Id, Token)).Items;
+            Assert.Equal(2, selected.Count());
+            var parent = selected.Single(item => directory.Resolve(directory.Snapshot(), item.Id).SelectionId == "c57941");
+            var items = (await browser.GetItemsAsync(parent.Id, Token)).Items;
+            Assert.Contains(items, item => item.Name == "Radio");
+            Assert.Contains(items, item => item.Name == "Ordinary folder");
+            Assert.DoesNotContain(items, item => item.Name == "Related folder");
+        }
+
+        [Fact]
+        public void MusicSubgenresDefaultOnAndPreserveExplicitOffAcrossXmlCloning()
+        {
+            var serializer = new XmlSerializer(typeof(PluginConfiguration));
+            PluginConfiguration Deserialize(string xml) =>
+                (PluginConfiguration)serializer.Deserialize(new StringReader(xml));
+            var legacy = Deserialize("<PluginConfiguration />");
+            Assert.True(legacy.IncludeMusicSubgenres);
+            legacy.IncludeMusicSubgenres = false;
+            var clone = new ConfigurationSnapshot(legacy);
+            Assert.False(clone.Value.IncludeMusicSubgenres);
+            var oldKey = clone.Key;
+            var oldDiscovery = clone.DiscoveryKey;
+            legacy.IncludeMusicSubgenres = true;
+            var enabled = new ConfigurationSnapshot(legacy);
+            Assert.Equal(oldKey, enabled.Key);
+            Assert.NotEqual(oldDiscovery, enabled.DiscoveryKey);
+        }
+
+        [Fact]
+        public async Task MusicDiscoveryStagesRelatedSubgenresWithoutCycles()
+        {
+            var config = Ready();
+            config.EnableMusic = true;
+            var directory = new TuneInDirectory(() => config, (request, _) =>
+            {
+                if (request.Parameters.GetValueOrDefault("c") == "music")
+                    return Task.FromResult(Opml(Link("c57941", "Dance &amp; Electronic")));
+                if (request.Parameters.GetValueOrDefault("id") == "c57941")
+                    return Task.FromResult(Opml("<outline type='audio' text='Dance station' guide_id='s1'/>"
+                        + "<outline key='related'>" + Link("g403", "Trance") + "</outline>"));
+                if (request.Parameters.GetValueOrDefault("id") == "g403")
+                    return Task.FromResult(Opml("<outline type='audio' text='Trance station' guide_id='s2'/>"
+                        + "<outline key='related'>" + Link("c57941", "Back") + Link("g2757", "House") + "</outline>"));
+                if (request.Parameters.GetValueOrDefault("id") == "g2757")
+                    return Task.FromResult(Opml("<outline type='audio' text='House station' guide_id='s3'/>"));
+                throw new InvalidOperationException("Unexpected request " + request.Url);
+            });
+            var browser = new TuneInBrowsing(directory, _ => null);
+            var channel = new TuneInChannel(directory);
+            var snapshot = directory.Snapshot();
+            var root = browser.CategoryRoot(snapshot, "music");
+            var session = new TuneInCatalogueSession(null, TimeSpan.FromMinutes(1), () => DateTime.UtcNow);
+            var staged = await TuneInStagedImport.DiscoverAsync(channel, root, session, Token,
+                (id, catalogue, _, token) => browser.GetItemsAsync(id, token, catalogue), null, null, (_, __) => false);
+            var discovered = staged.CreateSnapshot("music");
+            Assert.Equal(3, discovered.Folders.Count);
+            var genre = Assert.Single(discovered.Folders.Single(folder => folder.Id == root.Id).Items,
+                item => item.Type == "Folder");
+            Assert.Equal("Dance & Electronic", genre.Name);
+            var genreFolder = discovered.Folders.Single(folder => folder.Id == genre.Id);
+            Assert.Equal(new[] { "Dance station", "Trance" }, genreFolder.Items.Select(item => item.Name).ToArray());
+            var subgenre = Assert.Single(genreFolder.Items, item => item.Type == "Folder");
+            Assert.Equal("Trance station",
+                Assert.Single(discovered.Folders.Single(folder => folder.Id == subgenre.Id).Items).Name);
         }
 
         [Fact]
