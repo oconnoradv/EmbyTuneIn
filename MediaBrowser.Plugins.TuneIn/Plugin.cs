@@ -58,8 +58,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     IsMainConfigPage = true,
                     EnableInMainMenu = true,
                     EnableInUserMenu = false,
-                    MenuSection = "advanced",
-                    MenuIcon = "radio"
+                    MenuIcon = ReadMenuIcon()
                 },
                 new PluginPageInfo
                 {
@@ -67,6 +66,14 @@ namespace MediaBrowser.Plugins.TuneIn
                     EmbeddedResourcePath = GetType().Namespace + ".Configuration.configPage.js"
                 }
             };
+        }
+
+        private static string ReadMenuIcon()
+        {
+            using (var stream = typeof(Plugin).Assembly.GetManifestResourceStream("MediaBrowser.Plugins.TuneIn.Images.tunein-menu.svg")
+                ?? throw new InvalidOperationException("The TuneIn menu icon is missing."))
+            using (var reader = new StreamReader(stream))
+                return reader.ReadToEnd();
         }
 
         public override void UpdateConfiguration(BasePluginConfiguration configuration)

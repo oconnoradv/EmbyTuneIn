@@ -59,12 +59,15 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.progressiveFirstEntries': new Element('input'), '.progressiveMinimumNewEntries': new Element('input'),
         '.progressiveMinimumGrowthPercent': new Element('input'), '.progressiveMinimumIntervalSeconds': new Element('input'),
         '.progressiveMaximumPasses': new Element('input'), '.storedLibraryObservationSeconds': new Element('input') };
-    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.allowPartialCatalogImport', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
+    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.includeMusicSubgenres', '.allowPartialCatalogImport', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
         '.loginFields', '.globalFields', '.advancedFields', '.configurationFields', '.button-submit', '.status', '.refreshStatus', '.refreshAnnouncement', '.refreshError',
         '.catalogRefreshPrompt', '.settingsChangeNotice', '.stationDeletionNotice', '.playbackSecurityWarning', '.channelScheduleDialog', '.channelScheduleText',
         '.scheduleChanges', '.scheduleCheckStatus', '.scheduleSaveStatus', '.scheduleSaveControls', '.scheduleSettingsSave',
         '.discoveryRiskDialog', '.discoveryRiskAccepted', '.discoveryRiskConfirm', '.discoveryRiskCancel', '.discoveryRiskUpgradeNotice', '.discoveryRiskPartialRequirement',
         '.tuneInAdvancedGuideLink', '.tuneInAdvancedGuide', '.tuneInAdvancedGuideClose',
+        '.tuneInHero', '.tuneInHeroMotion', '.tuneInHeroMotionStatus', '.tuneInHeroMotionControls',
+        '.tuneInLibraryName', '.tuneInLibraryNameSave', '.tuneInLibraryNameReset',
+        '.tuneInLibraryNameReload', '.tuneInLibraryNameStatus',
         ...['Artwork', 'Filtering', 'Refresh', 'Deletion'].flatMap(name => [
             `.tuneIn${name}GuideLink`, `#tuneIn${name}Guide`, `.tuneIn${name}GuideClose`
         ]),
@@ -118,6 +121,15 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         elements[section].open = open;
         elements[summary] = elements[section].appendChild(new Element('summary'));
     }
+    elements['.tuneInHero'].querySelector = () => null;
+    const motionStorage = { value: null, blocked: false };
+    const motionMedia = {
+        matches: false,
+        listeners: new Set(),
+        addEventListener(event, listener) { if (event === 'change') this.listeners.add(listener); },
+        removeEventListener(event, listener) { if (event === 'change') this.listeners.delete(listener); },
+        setReduced(value) { this.matches = value; this.listeners.forEach(listener => listener()); }
+    };
     elements['.tuneInSettingsSave'] = elements['.button-submit'];
     for (const [summary, text, indicator] of [
         ['.refreshSummary', 'Catalog Refresh', '.refreshIndicator'],
@@ -181,6 +193,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
     const artwork = [];
     const artworkStorage = { responses: [], calls: 0 };
     const optionalChecks = [];
+    const libraryNames = { requests: [], current: 'TuneIn', manual: false };
     const diagnostics = [];
     const downloads = [];
     const popups = [];
@@ -241,6 +254,16 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
                 if (!manualAcknowledgement) request.resolve({ Token: 'test-risk-token' });
             }
             else if (options.url.route === 'TuneIn/OptionalChecks/Preference') optionalChecks.push({ options, ...request });
+            else if (options.url.route === 'TuneIn/Library/Name') {
+                libraryNames.requests.push({ options, ...request });
+                if (!libraryNames.manual) {
+                    if (options.type === 'POST') {
+                        const data = JSON.parse(options.data);
+                        libraryNames.current = data.Reset ? 'TuneIn' : data.Name;
+                    }
+                    request.resolve({ Name: libraryNames.current });
+                }
+            }
             else if (options.url.route === 'TuneIn/Artwork/CheckStorage') {
                 artworkStorage.calls++;
                 request.resolve(artworkStorage.responses.shift() || { Writable: true, Message: 'Artwork storage is writable.' });
@@ -301,6 +324,11 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
             revokeObjectURL(url) { downloads.push({ revoked: url }); }
         }),
         window: {
+            localStorage: {
+                getItem() { if (motionStorage.blocked) throw new Error('Storage unavailable'); return motionStorage.value; },
+                setItem(key, value) { if (motionStorage.blocked) throw new Error('Storage unavailable'); motionStorage.value = value; }
+            },
+            matchMedia() { return motionMedia; },
             addEventListener(event, handler) { windowHandlers.set(event, handler); },
             removeEventListener(event, handler) {
                 if (windowHandlers.get(event) === handler) windowHandlers.delete(event);
@@ -319,8 +347,58 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
 
     return { instance: new PluginView(view), username, latLon, requestInterval, formHandlers, reads, writes, notices, errors, loader,
         elements, selectors, enhanced, calls, handlers, help, helpSummary, refresh, locks, opens, cleanup, backup, artwork, artworkStorage, optionalChecks, diagnostics, downloads, popups, popupControl, timers, scheduledTasks,
-        viewport, resizeObservers, windowHandlers, header };
+        viewport, resizeObservers, windowHandlers, header, motionStorage, motionMedia, libraryNames, apiClient: ApiClient };
 }
+
+test('banner animation preference persists locally and reduced motion takes precedence', () => {
+    const app = harness();
+    app.instance.onResume();
+    const button = app.elements['.tuneInHeroMotion'];
+    const hero = app.elements['.tuneInHero'];
+    assert.equal(button.textContent, 'Pause animation');
+    button.click();
+    assert.equal(app.motionStorage.value, 'true');
+    assert.equal(hero.attributes['data-motion-paused'], 'true');
+    assert.equal(button.textContent, 'Resume animation');
+    app.motionMedia.setReduced(true);
+    assert.equal(button.disabled, true);
+    assert.match(app.elements['.tuneInHeroMotionStatus'].textContent, /reduced-motion/);
+    app.motionMedia.setReduced(false);
+    assert.equal(button.disabled, false);
+    assert.equal(hero.attributes['data-motion-paused'], 'true');
+    app.instance.onPause();
+    assert.equal(app.motionMedia.listeners.size, 0);
+    app.instance.onResume();
+    assert.equal(app.motionMedia.listeners.size, 1);
+    assert.equal(button.textContent, 'Resume animation');
+    button.click();
+    assert.equal(app.motionStorage.value, 'false');
+    assert.equal(hero.attributes['data-motion-paused'], 'false');
+    app.instance.onPause();
+});
+
+test('banner animation remains usable when browser storage is blocked', () => {
+    const app = harness();
+    app.motionStorage.blocked = true;
+    app.instance.onResume();
+    const button = app.elements['.tuneInHeroMotion'];
+    button.click();
+    assert.equal(app.elements['.tuneInHero'].attributes['data-motion-paused'], 'true');
+    assert.match(app.elements['.tuneInHeroMotionStatus'].textContent, /will not be saved/);
+    app.instance.onPause();
+    app.instance.onResume();
+    assert.equal(button.textContent, 'Resume animation');
+    app.instance.onPause();
+});
+
+test('banner animation restores a saved preference in a new view', () => {
+    const app = harness();
+    app.motionStorage.value = 'true';
+    app.instance.onResume();
+    assert.equal(app.elements['.tuneInHeroMotion'].textContent, 'Resume animation');
+    assert.equal(app.elements['.tuneInHero'].attributes['data-motion-paused'], 'true');
+    app.instance.onPause();
+});
 
 function open(details) {
     details.open = true;
@@ -371,6 +449,39 @@ async function diagnosticSelect(app, pack) {
     app.diagnostics.at(-1).resolve(pack);
     await request;
 }
+
+test('diagnostic scope offers only the supported catalog capture', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /<label for="diagnosticsScope">Diagnostic pack scope<\/label><details class="tuneInHelp"><summary aria-label="Help: diagnostic pack scope">/);
+    const scope = html.match(/<select is="emby-select" id="diagnosticsScope" aria-describedby="diagnosticsScopeHint">([\s\S]*?)<\/select>/);
+    assert.ok(scope);
+    assert.deepEqual([...scope[1].matchAll(/<option\b[^>]*>[^<]*<\/option>/g)].map(match => match[0]),
+        ['<option value="catalog" selected>Discovery, refresh and imports</option>']);
+});
+
+test('Max Station Count shares the theme-aware numeric field styling', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    const rule = html.match(/\.tuneInValueRow input\.maxStationCount,\s*\.tuneInAdvancedSettings input\[type="number"\]\s*\{([^}]+)\}/);
+    assert.ok(rule);
+    assert.match(rule[1], /color:\s*inherit/);
+    assert.match(rule[1], /background:\s*transparent/);
+});
+
+test('locked refresh schedules inherit theme colors without an opaque background', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    const rule = html.match(/\.tuneInRefreshCategoryActions select:disabled\s*\{([^}]+)\}/);
+    assert.ok(rule);
+    assert.match(rule[1], /color:\s*inherit !important/);
+    assert.match(rule[1], /-webkit-text-fill-color:\s*currentColor/);
+    assert.match(rule[1], /background:\s*transparent !important/);
+});
+
+test('public navigation privacy notice stays visible and highlighted', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /class="diagnosticsPublic" aria-describedby="diagnosticsPublicHint"/);
+    assert.match(html, /<p id="diagnosticsPublicHint" class="fieldDescription tuneInPrivacyWarning">Off by default\. These details may reveal regions or interests\./);
+    assert.match(html, /\.tuneInPrivacyWarning,[^{]*\{[^}]*border-inline-start:\s*\.25em solid #d9822b/);
+});
 
 test('diagnostics load only lists packs, capture is opt-in and ignores settings lock', async () => {
     const app = await diagnosticsVisit();
@@ -738,9 +849,16 @@ test('Catalog Refresh uses the native submit theme for its actions and inherits 
 
 test('main settings, refresh, and maintenance share one width container', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /<div class="tuneInWorkspace">\s*<section class="tuneInReadiness"[\s\S]*?<\/section>\s*<div class="auto-center tuneInPanelLayout">\s*<div class="tuneInPinned"[^>]*>[\s\S]*?<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<form id="tuneInSettingsForm">[\s\S]*?<\/form>\s*<details class="tuneInSection tuneInNeutralPanel tuneInRefresh"/);
+    assert.match(html, /<div class="tuneInWorkspace">\s*<section class="tuneInReadiness"[\s\S]*?<\/section>\s*<div class="auto-center tuneInPanelLayout">\s*<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<div class="tuneInPinned"[^>]*>[\s\S]*?<\/div>\s*<form id="tuneInSettingsForm">[\s\S]*?<\/form>\s*<details class="tuneInSection tuneInNeutralPanel tuneInRefresh"/);
     assert.match(html, /<\/details>\s*<dialog id="tuneInRefreshGuide"[\s\S]*?<\/dialog>\s*<details class="tuneInSection tuneInNeutralPanel">\s*<summary class="maintenanceSummary tuneInGuideSummary">/);
     assert.match(html, /\.tuneInWorkspace\s*\{[^}]*max-width:\s*80ch/);
+    assert.match(html, /@media \(min-width:\s*900px\)\s*\{\s*\.tuneInWorkspace\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*80ch\)\s*minmax\(280px,\s*340px\)/s);
+    const checklist = html.match(/\.tuneInWorkspace > \.tuneInReadiness:not\(\[hidden\]\)\s*\{([^}]+)\}/)[1];
+    assert.match(checklist, /position:\s*sticky;[^}]*top:\s*1em;[^}]*margin-block-start:\s*calc\(72px\s*\+\s*\.35em\)/s);
+    assert.doesNotMatch(checklist, /(?:max-(?:block-size|height)|overflow(?:-y)?)\s*:/);
+    assert.match(html, /\.tuneInReadiness\s*\{[^}]*background:\s*transparent/);
+    assert.match(html, /\.tuneInReadiness input:checked \+ span\s*\{[^}]*border-color:\s*#52a65b/);
+    assert.match(html, /\.tuneInWorkspace > \.tuneInReadiness\[hidden\] \+ \.tuneInPanelLayout\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;[^}]*max-inline-size:\s*80ch/s);
     assert.match(html, /\[data-controller="__plugin\/tuneinjs"\]\s*>\s*\.scrollSlider\s*\{[^}]*position:\s*relative/);
     assert.match(html, /\.tuneInActivity\s*\{[^}]*animation:\s*tuneInActivityPulse/);
     assert.match(html, /\.tuneInActivity\s*\{[^}]*background-color:\s*#fff0c2/);
@@ -1002,11 +1120,28 @@ test('native view lifecycle loads labeled upstream settings on each visit', asyn
 test('Local Radio retains the Emby select and an aligned, focusable field outline', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
     assert.match(html, /<label for="tuneInLocalSource">Local Radio source:<\/label>/);
-    assert.match(html, /<select is="emby-select" id="tuneInLocalSource" class="localSource"/);
+    assert.match(html, /<div class="tuneInLocalSelect">\s*<select is="emby-select" id="tuneInLocalSource" class="localSource"/);
+    assert.match(html, /\.tuneInLoginRow \.selectLabel,\s*\.tuneInInlineSelect \.selectLabel\s*\{[^}]*display:\s*block;[^}]*inline-size:\s*100%;[^}]*margin:\s*0/s);
+    assert.match(html, /grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(100%,\s*14rem\),\s*1fr\)\)/);
     assert.match(html, /\.tuneInLoginRow input\[type="text"\],\s*\.tuneInLoginRow \.emby-select-wrapper,\s*\.tuneInLoginRow \.localSource:not\(\.emby-select\)\s*\{[^}]*block-size:\s*2\.75rem/s);
-    assert.match(html, /\.tuneInLoginRow input\[type="text"\],\s*\.tuneInLoginRow \.emby-select-wrapper,[\s\S]*?border:\s*1px solid currentColor/);
+    assert.match(html, /\.tuneInLoginRow select\.localSource\s*\{[^}]*inline-size:\s*100%;[^}]*block-size:\s*2\.75rem/s);
+    assert.match(html, /\.tuneInLoginRow input\[type="text"\],\s*\.tuneInLoginRow \.emby-select-wrapper,[\s\S]*?border:\s*1px solid currentColor;[\s\S]*?background:\s*transparent/);
+    assert.doesNotMatch(html, /--input-background-lightness/);
     assert.match(html, /\.tuneInLoginRow \.emby-select-wrapper:focus-within\s*\{[^}]*outline:\s*2px solid currentColor/s);
-    assert.match(html, /\.tuneInLoginRow \.selectLabelText:empty\s*\{[^}]*display:\s*none/s);
+    assert.match(html, /\.tuneInLocalSelect \.selectLabelText\s*\{[^}]*display:\s*none/s);
+    assert.match(html, /\.tuneInLoginRow \.emby-select-wrapper\s*\{[^}]*max-inline-size:\s*none;[^}]*flex:\s*none;[^}]*margin:\s*0/s);
+});
+
+test('podcast label shares its row and compact spacing is limited to discovery and request settings', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /<div class="selectContainer tuneInInlineSelectRow">\s*<div class="tuneInFieldHeading">\s*<label for="tuneInPodcastEpisodeOrder">Podcast episode order:<\/label>/);
+    assert.match(html, /<div class="selectContainer tuneInInlineSelectRow">\s*<label for="diagnosticsDestination">GitHub issue repository<\/label>\s*<div class="tuneInInlineSelect">/);
+    assert.match(html, /<div class="selectContainer tuneInInlineSelectRow">\s*<label for="diagnosticsPacks">Saved diagnostic pack<\/label>\s*<div class="tuneInInlineSelect diagnosticsPackSelect">/);
+    assert.match(html, /<div class="selectContainer tuneInInlineSelectRow">\s*<label for="tuneInCleanupScope">Folders to remove<\/label>\s*<div class="tuneInInlineSelect">/);
+    assert.match(html, /\.tuneInCompactSettings > \.inputContainer\s*\{[^}]*margin:\s*0;[^}]*min-block-size:\s*44px/s);
+    assert.match(html, /<details class="tuneInCompactSettings">\s*<summary>Discovery limits<\/summary>/);
+    assert.match(html, /<details class="tuneInCompactSettings">\s*<summary>Request pacing &amp; retry<\/summary>/);
+    assert.match(html, /<details>\s*<summary>Playback &amp; diagnostics<\/summary>/);
 });
 
 test('deletion safety warnings stay visible while detailed guidance is separate', () => {
@@ -1421,9 +1556,10 @@ test('403 retries retain an explicitly saved disabled setting', async () => {
 
 test('403 retry controls share a responsive row and accessible help', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /<div class="tuneInFieldHeading tuneInInlineSettingRow"><label class="emby-checkbox-label">\s*<input[^>]*class="enableForbiddenRetries" aria-describedby="tuneInForbiddenRetriesHint"[^>]*>\s*<span>Retry HTTP 403 responses during refresh<\/span>\s*<\/label>\s*<label for="tuneInForbiddenRetries">Max retries<\/label>\s*<input id="tuneInForbiddenRetries"[^>]*aria-label="Maximum HTTP 403 retries per refresh" aria-describedby="tuneInForbiddenRetriesHint"[^>]*>\s*<details class="tuneInHelp"><summary aria-label="Help: HTTP 403 retries">\?<\/summary>\s*<div class="fieldDescription" id="tuneInForbiddenRetriesHint">On by default;[^<]*The shared per-refresh budget is 1 to 20 retries \(default 10\), in addition to initial attempts\.[^<]*Cancellation stops waiting\.[^<]*checkpointed when possible[^<]*<\/div>\s*<\/details>\s*<\/div>/);
+    assert.match(html, /<div class="tuneInFieldHeading tuneInInlineSettingRow"><div class="tuneInFieldHeading"><label class="emby-checkbox-label">\s*<input[^>]*class="enableForbiddenRetries" aria-describedby="tuneInForbiddenRetriesHint"[^>]*>\s*<span>Retry HTTP 403 responses during refresh<\/span>\s*<\/label>\s*<details class="tuneInHelp"><summary aria-label="Help: HTTP 403 retries">\?<\/summary>\s*<div class="fieldDescription" id="tuneInForbiddenRetriesHint">On by default;[^<]*The shared per-refresh budget is 1 to 20 retries \(default 10\), in addition to initial attempts\.[^<]*Cancellation stops waiting\.[^<]*checkpointed when possible[^<]*<\/div>\s*<\/details>\s*<\/div>\s*<label for="tuneInForbiddenRetries">Max retries<\/label>\s*<input id="tuneInForbiddenRetries"[^>]*aria-label="Maximum HTTP 403 retries per refresh" aria-describedby="tuneInForbiddenRetriesHint"[^>]*>/);
     assert.match(html, /\.tuneInInlineSettingRow\s*\{[^}]*flex-wrap:\s*wrap/);
-    assert.match(html, /<div class="tuneInFieldHeading tuneInInlineSettingRow"><label class="emby-checkbox-label">\s*<input[^>]*class="verifyStoredLibraryAfterImport"/);
+    assert.match(html, /<div class="tuneInFieldHeading tuneInInlineSettingRow"><div class="tuneInFieldHeading"><label class="emby-checkbox-label">\s*<input[^>]*class="verifyStoredLibraryAfterImport"/);
+    assert.match(html, /<span>Observe stored library after import<\/span>\s*<\/label>\s*<details class="tuneInHelp"><summary aria-label="Help: stored library observation">[\s\S]*?<\/details>\s*<\/div>\s*<label for="tuneInStoredLibraryObservationSeconds">Wait \(seconds\)<\/label>\s*<input/);
 });
 
 test('API request interval validates and saves the shared catalog pacing setting', async () => {
@@ -1465,8 +1601,9 @@ test('API request interval validates and saves the shared catalog pacing setting
     assert.equal(app.writes.length, 2);
 });
 
-test('discovery controls keep missing and null station limits Not set and preserve saved limits', async () => {
-    for (const [config, maximum, depth] of [[{}, 500, 10], [{ MaxStationCount: null }, '', 10],
+test('discovery controls default missing station limits and preserve saved limits', async () => {
+    for (const [config, maximum, depth] of [[{}, 1000, 10], [{ MaxStationCount: null }, '', 10],
+        [{ MaxStationCount: 500 }, 500, 10],
         [{ MaxStationCount: 4000, TraversalDepthLimit: 50 }, 4000, 50]]) {
         const app = harness();
         const visit = app.instance.onResume();
@@ -1757,12 +1894,33 @@ test('advanced settings start collapsed and group the controls in order', () => 
     assert.ok(groups.every((group, i) => advanced.indexOf(`<summary>${group}</summary>`) >= 0
         && (i === 0 || advanced.indexOf(`<summary>${groups[i - 1]}</summary>`) < advanced.indexOf(`<summary>${group}</summary>`))));
     for (const group of groups)
-        assert.ok(advanced.includes(`<details>\n                            <summary>${group}</summary>`) ||
-            advanced.includes(`<details>\r\n                            <summary>${group}</summary>`), `${group} should start collapsed`);
+        assert.match(advanced, new RegExp(`<details(?: class="tuneInCompactSettings")?>\\s*<summary>${group}</summary>`), `${group} should start collapsed`);
     assert.ok(advanced.indexOf('id="tuneInDiscoveryDeadline"') < advanced.indexOf('id="tuneInApiInterval"'));
     assert.ok(advanced.indexOf('id="tuneInApiInterval"') < advanced.indexOf('id="tuneInImportDeadline"'));
     assert.ok(advanced.indexOf('id="tuneInImportDeadline"') < advanced.indexOf('class="enableCatalogIdentityDiagnostics"'));
     assert.match(advanced, /Off by default/);
+});
+
+test('banner animation control remains hidden when artwork loads', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /<\/fieldset>\s*<div class="inputContainer tuneInHeroMotionControls" hidden>[\s\S]*?class="raised button-submit tuneInHeroMotion"[\s\S]*?<\/div>\s*<\/details>\s*<dialog class="tuneInRecoveryDialog discoveryRiskDialog"/);
+    assert.doesNotMatch(html.slice(html.indexOf('<div class="tuneInPinned"'), html.indexOf('<form id="tuneInSettingsForm">')), /tuneInHeroMotionControls/);
+    assert.match(html, /\.tuneInHeroMotionControls\[hidden\]\s*\{[^}]*display:\s*none\s*!important/);
+    const app = harness();
+    const hero = app.elements['.tuneInHero'];
+    const controls = app.elements['.tuneInHeroMotionControls'];
+    const art = { getAttribute() { return null; } };
+    hero.querySelector = () => art;
+    controls.hidden = true;
+    app.apiClient.accessToken = () => 'test-session';
+    app.instance.onResume();
+    art.onload();
+    assert.equal(hero.hidden, false);
+    assert.equal(controls.hidden, true);
+    art.onerror();
+    assert.equal(hero.hidden, true);
+    assert.equal(controls.hidden, true);
+    app.instance.onPause();
 });
 
 test('advanced settings guide opens without toggling settings and returns focus', async () => {
@@ -1771,16 +1929,19 @@ test('advanced settings guide opens without toggling settings and returns focus'
     app.reads[0].resolve({});
     await visit;
     let prevented = false, stopped = false;
+    app.elements['.tuneInAdvancedGuide'].scrollTop = 500;
     app.elements['.tuneInAdvancedGuideLink'].handlers.click({
         preventDefault() { prevented = true; }, stopPropagation() { stopped = true; }
     });
     assert.equal(prevented && stopped, true);
     assert.equal(app.elements['.tuneInAdvancedGuide'].open, true);
+    assert.equal(app.elements['.tuneInAdvancedGuide'].scrollTop, 0);
     app.elements['.tuneInAdvancedGuideClose'].click();
     assert.equal(app.elements['.tuneInAdvancedGuide'].open, false);
     assert.equal(app.elements['.tuneInAdvancedGuideLink'].focused, true);
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
     const guide = html.match(/<dialog id="tuneInAdvancedGuide"[\s\S]*?<\/dialog>/)[0];
+    assert.match(guide, /<h2 id="tuneInAdvancedGuideTitle" tabindex="-1" autofocus>/);
     assert.match(guide, /<dt>Import deadline<\/dt>\s*<dd>[\s\S]*?<strong class="tuneInImportDeadlineWarning">If it expires, the refresh stops; a manual retry starts the transfer from the beginning\.<\/strong><\/dd>/);
     assert.match(guide, /<dt>Import during category discovery<\/dt>\s*<dd>[^]*?<p class="tuneInDiscoveryBackupWarning"><strong>Back up Emby, including library metadata and TuneIn configuration, before testing\.<\/strong><\/p>\s*<\/dd>/);
     assert.match(html, /\.tuneInAdvancedGuide dd \.tuneInDiscoveryBackupWarning\s*\{\s*margin-inline-start:\s*1\.25em/);
@@ -1823,7 +1984,9 @@ test('section guidance opens without toggling disclosures, returns focus, and cl
 test('genre control and guidance dialogs remain in their accessible sections', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
     const settings = html.slice(html.indexOf('<fieldset class="globalFields"'), html.indexOf('<details class="tuneInArtworkPacks">'));
-    assert.match(settings, /class="hideRegionalGenres"[\s\S]*?id="tuneInRegionalGenresHint"/);
+    const discovery = html.slice(html.indexOf('<summary>Discovery limits</summary>'), html.indexOf('<summary>Request pacing &amp; retry</summary>'));
+    assert.doesNotMatch(settings, /class="hideRegionalGenres"/);
+    assert.match(discovery, /class="hideRegionalGenres"[\s\S]*?id="tuneInRegionalGenresHint"/);
     const filtering = html.slice(html.indexOf('id="tuneInBrowsingTitle">Station Filtering</span>'), html.indexOf('</form>'));
     assert.doesNotMatch(filtering, /class="hideRegionalGenres"/);
     assert.match(html, /<\/details>\s*<dialog id="tuneInArtworkGuide"/);
@@ -1970,6 +2133,8 @@ test('artwork scan actions and preference are grouped beside artwork pack contro
     assert.match(preference[0], /aria-describedby="tuneInOptionalChecksHint"/);
     assert.match(preference[0], /id="tuneInOptionalChecksHint" role="tooltip"/);
     assert.match(html, /\.tuneInArtworkHelp\[open\] \.tuneInArtworkTooltip/);
+    assert.match(html, /\.tuneInArtworkCheckPreference > \.emby-checkbox-label\s*\{[^}]*flex:\s*0 1 auto;[^}]*inline-size:\s*fit-content;[^}]*max-inline-size:\s*calc\(100% - 44px - \.4em\)/);
+    assert.match(html, /\.tuneInArtworkPacks \.tuneInArtworkCheckPreference > \.tuneInArtworkHelp\s*\{[^}]*flex:\s*none;[^}]*margin:\s*0/);
     assert.match(artwork, /class="optionalChecksStatus"/);
     assert.doesNotMatch(html.slice(advancedStart), /skipOptionalChecks|optionalChecksMessage|optionalChecksStatus|optionalChecksRun/);
     for (const selector of ['optionalChecksRun', 'optionalChecksStatus', 'artworkUpload'])
@@ -2030,6 +2195,15 @@ test('help falls back below when there is not enough space to its right', () => 
     assert.equal(help.style['--tunein-help-top'], '44px');
 });
 
+test('settings lock help aligns its right edge with the icon', () => {
+    const { help } = harness();
+    help.querySelector(':scope > :not(summary)').id = 'tuneInLockHelpText';
+    help.getBoundingClientRect = () => ({ left: 500, right: 544, top: 100, bottom: 144, width: 44, height: 44 });
+    help.handlers.pointerenter({ pointerType: 'mouse' });
+    assert.equal(help.style['--tunein-help-left'], '-256px');
+    assert.equal(help.style['--tunein-help-top'], '44px');
+});
+
 test('help offsets account for page zoom', () => {
     const { help } = harness();
     help.offsetWidth = 44;
@@ -2071,7 +2245,7 @@ test('static admin controls have unique IDs and valid accessible description ref
     assert.match(html, /Privacy warning: Diagnostic folder labels may be private/);
     assert.match(html, /Warning: Emby fetches direct HLS streams without/);
     assert.match(html, /class="enableDiscoveryProgressiveImport" aria-describedby="tuneInDiscoveryImportWarning tuneInDiscoveryImportHint"/);
-    assert.match(html, /<p id="tuneInDiscoveryImportWarning"[^>]*>Experimental:[^<]*does not establish request identity/);
+    assert.match(html, /<p id="tuneInDiscoveryImportWarning" class="fieldDescription tuneInAdvancedWarning">Experimental:[^<]*does not establish request identity/);
 });
 
 test('help icons share one visual design and sit alongside field labels', () => {
@@ -2081,10 +2255,12 @@ test('help icons share one visual design and sit alongside field labels', () => 
         assert.match(html, new RegExp(`<div class="tuneInFieldHeading">\\s*<label for="${label}">[^<]+<\\/label>\\s*<details class="tuneInHelp"><summary aria-label="Help: ${help}">`));
     }
     for (const [label, help] of [
-        ['tuneInMaxStationCount', 'Max Station Count'], ['tuneInDiscoveryDeadline', 'discovery deadline'],
-        ['tuneInImportDeadline', 'import deadline'], ['tuneInApiInterval', 'API request interval']
+        ['tuneInMaxStationCount', 'Max Station Count'], ['tuneInTraversalDepthLimit', 'traversal depth'],
+        ['tuneInDiscoveryDeadline', 'discovery deadline'], ['tuneInImportDeadline', 'import deadline'],
+        ['tuneInApiInterval', 'API request interval'], ['tuneInMaximumSimultaneousCatalogRequests', 'simultaneous catalog requests'],
+        ['tuneInMaximumRateLimitWait', 'rate-limit wait'], ['tuneInRateLimitRetries', 'HTTP 429 retries']
     ]) {
-        assert.match(html, new RegExp(`<label for="${label}">[^<]+<\\/label>\\s*<input id="${label}"[^>]+>\\s*<details class="tuneInHelp"><summary aria-label="Help: ${help}">`));
+        assert.match(html, new RegExp(`<label for="${label}">[^<]+<\\/label>\\s*<details class="tuneInHelp"><summary aria-label="Help: ${help}">[\\s\\S]*?<\\/details>\\s*<\\/div>\\s*<input id="${label}"`));
     }
     assert.match(html, /tuneInApiIntervalRow input\s*\{[^}]*inline-size:\s*6ch/);
     for (const text of ['Choose All or Selected only for each browser category.',
@@ -2094,29 +2270,42 @@ test('help icons share one visual design and sit alongside field labels', () => 
     }
     assert.match(html, /<dialog id="tuneInRefreshGuide"[\s\S]*?Choose a refresh interval next to a category,[\s\S]*?first complete manual baseline\.[\s\S]*?Distinct stations at the last category refresh\.[\s\S]*?failed inventory checks\.[\s\S]*?<\/dialog>/);
     const advanced = html.match(/\.tuneInAdvancedSettings\s*\{([^}]+)\}/)[1];
-    assert.match(advanced, /background:\s*color-mix\(in srgb, #d9822b 14%, hsl\(var\(--background-hue/);
+    assert.doesNotMatch(advanced, /background(?:-color)?\s*:/);
     assert.doesNotMatch(advanced, /\[open\]/);
 });
 
 test('podcast ordering keeps its select and help in a compact responsive row', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /<div class="tuneInPodcastOrderRow">\s*<div class="tuneInPodcastSelect">\s*<select[^>]*id="tuneInPodcastEpisodeOrder"[\s\S]*?<\/select>\s*<\/div>\s*<details class="tuneInHelp"><summary aria-label="Help: podcast episode order">/);
-    assert.match(html, /\.tuneInPodcastOrderRow\s*\{[^}]*display:\s*flex/);
-    assert.match(html, /\.tuneInPodcastSelect\s*\{[^}]*position:\s*relative;[^}]*flex:\s*0 1 16rem/);
-    assert.match(html, /\.tuneInPodcastSelect select:disabled\s*\{[^}]*border-color:\s*currentColor !important/);
-    assert.match(html, /\.tuneInPodcastSelect select:focus-visible\s*\{[^}]*outline:/);
-    assert.match(html, /\.tuneInPodcastOrderRow > \.tuneInHelp\s*\{[^}]*flex:\s*none/);
+    assert.match(html, /<label for="tuneInPodcastEpisodeOrder">Podcast episode order:<\/label>\s*<details class="tuneInHelp"><summary aria-label="Help: podcast episode order">[\s\S]*?<\/details>\s*<\/div>\s*<div class="tuneInInlineSelect">\s*<select[^>]*id="tuneInPodcastEpisodeOrder"/);
+    assert.match(html, /\.selectContainer\.tuneInInlineSelectRow\s*\{[^}]*display:\s*flex;[^}]*justify-content:\s*flex-start/);
+    assert.match(html, /\.tuneInInlineSelect\s*\{[^}]*position:\s*relative;[^}]*flex:\s*0 1 16rem/);
+    assert.match(html, /\.tuneInInlineSelect \.emby-select-wrapper\s*\{[^}]*display:\s*block;[^}]*max-inline-size:\s*none;[^}]*margin:\s*0/s);
+    assert.match(html, /\.tuneInInlineSelect\s*\{[^}]*max-inline-size:\s*100%/);
+    assert.match(html, /\.tuneInDiagnostics \.tuneInInlineSelect\s*\{[^}]*flex-basis:\s*21rem/);
+    assert.match(html, /\.tuneInDiagnostics \.diagnosticsPackSelect\s*\{[^}]*flex-basis:\s*28rem/);
+    assert.match(html, /\.tuneInInlineSelect \.selectLabel:empty,\s*\.tuneInInlineSelect \.selectLabelText\s*\{[^}]*display:\s*none/s);
+    assert.match(html, /\.tuneInInlineSelect select:disabled\s*\{[^}]*border-color:\s*currentColor !important/);
+    assert.match(html, /\.tuneInInlineSelect select:focus-visible\s*\{[^}]*outline:/);
+    assert.match(html, /\.tuneInInlineSelectRow > \.tuneInHelp\s*\{[^}]*flex:\s*none/);
 });
 
 test('filtering options are ordered and the partial import warning is highlighted and associated', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
     const settings = html.slice(html.indexOf('<fieldset class="globalFields"'), html.indexOf('<details class="tuneInArtworkPacks">'));
-    const controls = ['configurationCompleted', 'hideRegionalGenres', 'maxStationCount',
-        'traversalDepthLimit', 'podcastEpisodeOrder', 'allowPartialCatalogImport'];
+    const discovery = html.slice(html.indexOf('<summary>Discovery limits</summary>'), html.indexOf('<summary>Request pacing &amp; retry</summary>'));
+    const imports = html.slice(html.indexOf('<summary>Import behavior</summary>'), html.indexOf('<summary>Playback &amp; diagnostics</summary>'));
+    const controls = ['configurationCompleted', 'maxStationCount', 'podcastEpisodeOrder'];
     const indices = controls.map(name => settings.indexOf(`class="${name}"`));
     assert.ok(indices.every((index, i) => index >= 0 && (i === 0 || indices[i - 1] < index)));
-    assert.match(settings, /<div class="tuneInPartialImport">[\s\S]*?class="allowPartialCatalogImport" aria-describedby="tuneInPartialImportHint"[\s\S]*?<details class="tuneInHelp"><summary aria-label="Help: partial imports">[\s\S]*?id="tuneInPartialImportHint">[\s\S]*?<p class="tuneInPartialImportWarning">Warning:[\s\S]*?<\/details>\s*<\/div>\s*<\/div>\s*<\/fieldset>\s*$/);
-    assert.match(html, /\.tuneInPartialImportWarning\s*\{[^}]*margin:\s*\.7em 0 \.7em 1\.25em;[^}]*border-inline-start:\s*\.25em solid #d9822b;[^}]*background:/);
+    for (const name of ['hideRegionalGenres', 'traversalDepthLimit', 'allowPartialCatalogImport'])
+        assert.doesNotMatch(settings, new RegExp(`class="${name}"`));
+    assert.match(discovery, /class="traversalDepthLimit"/);
+    assert.match(imports, /<div class="inputContainer tuneInImportDeadlineRow">\s*<div class="tuneInFieldHeading">\s*<label for="tuneInImportDeadline">/);
+    assert.match(html, /\.tuneInAdvancedSettings \.tuneInImportDeadlineRow\s*\{[^}]*margin-bottom:\s*0/);
+    assert.match(imports, /<div class="tuneInPartialImport">[\s\S]*?class="allowPartialCatalogImport" aria-describedby="tuneInPartialImportHint"[\s\S]*?<details class="tuneInHelp"><summary aria-label="Help: partial imports">[\s\S]*?id="tuneInPartialImportHint">[\s\S]*?<p class="tuneInPartialImportWarning">Warning:[\s\S]*?<\/details>/);
+    assert.match(html, /\.tuneInPartialImportWarning,\s*\.tuneInAdvancedWarning\s*\{[^}]*margin:\s*\.7em 0 \.7em 1\.25em;[^}]*border-inline-start:\s*\.25em solid #d9822b;[^}]*background:/);
+    assert.match(html, /class="fieldDescription tuneInAdvancedWarning">Privacy warning:/);
+    assert.match(html, /class="fieldDescription tuneInAdvancedWarning">Warning: Emby fetches direct HLS/);
     assert.doesNotMatch(html, /\.tuneInPartialImport\s*\{/);
 });
 
@@ -2537,6 +2726,14 @@ test(`unrecognized Local Radio source ${JSON.stringify(source)} blocks saving in
     assert.equal(app.writes[0].config.UseCoordinates, false);
 });
 
+test('checklist status cards retain their read-only state controls', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    const section = html.match(/<section class="tuneInReadiness"[\s\S]*?<\/section>/)[0];
+    for (const name of ['Filtering', 'Category', 'Requirements', 'Saved', 'Channel', 'Baseline'])
+        assert.match(section, new RegExp(`<input class="readiness${name}Check" type="checkbox" disabled><span class="readiness${name}">`));
+    assert.doesNotMatch(section, /<button\b/);
+});
+
 test('first-run checklist follows setup and saving without starting a refresh', async () => {
     const app = harness();
     const visit = app.instance.onResume();
@@ -2794,6 +2991,8 @@ test('reopening waits for an earlier unlock request before locking', async () =>
 test('settings lock and accessible help stay in the pinned header, with version beside Global Settings', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
     const header = html.match(/<div class="tuneInPinned"[\s\S]*?(?=<form id="tuneInSettingsForm">)/)[0];
+    assert.match(html, /<div class="auto-center tuneInPanelLayout">\s*<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<div class="tuneInPinned"/);
+    assert.doesNotMatch(header, /class="tuneInHero"/);
     const controls = header.match(/<div class="tuneInLockControls">([\s\S]*?)<p id="tuneInLockStatus"/)[1];
     assert.match(controls, /<p class="status settingsChangeNotice" role="status" aria-live="polite" hidden>[\s\S]*?<\/p>\s*<div class="tuneInLockActions">\s*<label class="tuneInLockToggle">/);
     assert.equal((header.match(/class="status settingsChangeNotice"/g) || []).length, 1);
@@ -3162,20 +3361,111 @@ test('browsing options default checked and preserve saved choices without starti
     for (const enabled of [undefined, false, true]) {
         const app = harness();
         const visit = app.instance.onResume();
-        app.reads[0].resolve({ AllowPartialCatalogImport: enabled, HideRegionalGenres: enabled });
+        app.reads[0].resolve({ AllowPartialCatalogImport: enabled, HideRegionalGenres: enabled, IncludeMusicSubgenres: enabled });
         await visit;
         const control = app.elements['.allowPartialCatalogImport'];
         assert.equal(control.checked, enabled !== false);
         const genres = app.elements['.hideRegionalGenres'];
         assert.equal(genres.checked, enabled !== false);
+        const subgenres = app.elements['.includeMusicSubgenres'];
+        assert.equal(subgenres.checked, enabled !== false);
         control.checked = !(enabled !== false);
         genres.checked = !(enabled !== false);
+        subgenres.checked = !(enabled !== false);
         app.formHandlers.submit({ preventDefault() {} });
         await settle();
         assert.equal(app.writes[0].config.AllowPartialCatalogImport, enabled === false);
         assert.equal(app.writes[0].config.HideRegionalGenres, enabled === false);
+        assert.equal(app.writes[0].config.IncludeMusicSubgenres, enabled === false);
         assert.ok(app.refresh.every(request => request.options.type === 'GET'));
     }
+});
+
+test('library naming preserves the existing title and saves or resets without saving settings', async () => {
+    const app = harness();
+    app.libraryNames.current = 'Radio';
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ ConfigurationCompleted: true });
+    await visit;
+    await settle();
+    const input = app.elements['.tuneInLibraryName'];
+    assert.equal(input.value, 'Radio');
+    input.value = 'My Radio';
+    await app.elements['.tuneInLibraryNameSave'].click();
+    const saved = JSON.parse(app.libraryNames.requests.at(-1).options.data);
+    assert.deepEqual(saved, { ExpectedName: 'Radio', Name: 'My Radio', Reset: false });
+    assert.equal(input.value, 'My Radio');
+    await app.elements['.tuneInLibraryNameReset'].click();
+    const reset = JSON.parse(app.libraryNames.requests.at(-1).options.data);
+    assert.equal(reset.ExpectedName, 'My Radio');
+    assert.equal(reset.Reset, true);
+    assert.equal(input.value, 'TuneIn');
+    assert.equal(app.writes.length, 0);
+    app.instance.onPause();
+});
+
+test('library name follows the favorites fields and uses compact accessible help', () => {
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /<\/fieldset>\s*<div class="inputContainer tuneInLibraryNameContainer">\s*<div class="tuneInLibraryNameRow">\s*<div class="tuneInFieldHeading">\s*<label for="tuneInLibraryName">TuneIn library name:<\/label>\s*<details class="tuneInHelp"><summary aria-label="Help: TuneIn library name">\?<\/summary>[\s\S]*?id="tuneInLibraryNameHint"[\s\S]*?<\/details>\s*<\/div>\s*<input[^>]*id="tuneInLibraryName"[^>]*aria-describedby="tuneInLibraryNameHint tuneInLibraryNameStatus"/);
+    assert.match(html, /\.tuneInLibraryNameRow\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap/);
+    assert.match(html, /\.tuneInLibraryNameRow input\.tuneInLibraryName\s*\{[^}]*inline-size:\s*16rem;[^}]*max-inline-size:\s*100%;[^}]*block-size:\s*2\.75rem/);
+    assert.match(html, /\.tuneInLibraryNameActions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap/);
+});
+
+test('changing only music subgenres opens the catalog refresh section', async () => {
+    const app = harness();
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ ConfigurationCompleted: true, IncludeMusicSubgenres: true });
+    await visit;
+    app.instance.refreshSection.open = false;
+    app.elements['.includeMusicSubgenres'].checked = false;
+    app.formHandlers.submit({ preventDefault() {} });
+    await settle();
+    assert.equal(app.writes[0].config.IncludeMusicSubgenres, false);
+    assert.equal(app.instance.refreshSection.open, true);
+    app.instance.onPause();
+});
+
+test('an uncertain library rename requires reloading before another change', async () => {
+    const app = harness();
+    app.libraryNames.manual = true;
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ ConfigurationCompleted: true });
+    app.libraryNames.requests[0].resolve({ Name: 'Radio' });
+    await visit;
+    await settle();
+    app.elements['.tuneInLibraryName'].value = 'New';
+    const save = app.elements['.tuneInLibraryNameSave'].click();
+    app.libraryNames.requests.at(-1).reject(new Error('Connection lost'));
+    await save;
+    assert.equal(app.elements['.tuneInLibraryNameSave'].disabled, true);
+    assert.match(app.elements['.tuneInLibraryNameStatus'].textContent, /Reload/);
+    assert.match(app.elements['.tuneInLibraryNameStatus'].textContent, /Connection lost/);
+    const reload = app.elements['.tuneInLibraryNameReload'].click();
+    app.libraryNames.requests.at(-1).resolve({ Name: 'New' });
+    await reload;
+    assert.equal(app.elements['.tuneInLibraryName'].value, 'New');
+    app.instance.onPause();
+});
+
+test('library name load reports errors and ignores responses from an earlier visit', async () => {
+    const app = harness();
+    app.libraryNames.manual = true;
+    const first = app.instance.onResume();
+    app.reads[0].resolve({ ConfigurationCompleted: true });
+    await first;
+    app.instance.onPause();
+    const second = app.instance.onResume();
+    app.reads[1].resolve({ ConfigurationCompleted: true });
+    await second;
+    app.libraryNames.requests[1].reject(new Error('Network unavailable'));
+    await settle();
+    assert.match(app.elements['.tuneInLibraryNameStatus'].textContent, /Network unavailable/);
+    app.libraryNames.requests[0].resolve({ Name: 'Stale title' });
+    await settle();
+    assert.notEqual(app.elements['.tuneInLibraryName'].value, 'Stale title');
+    assert.match(app.elements['.tuneInLibraryNameStatus'].textContent, /Network unavailable/);
+    app.instance.onPause();
 });
 
 test('invalid optional coordinates block save only when enabled', async () => {
@@ -3570,6 +3860,8 @@ test('unscoped interrupted imports mark all categories and explain blocked sched
     await settle();
     assert.match(app.instance.refreshCategoryRows.get('talk').caption.textContent, /reconciliation needed/);
     assert.match(app.instance.refreshCategoryRows.get('sports').caption.textContent, /reconciliation needed/);
+    assert.equal(app.instance.refreshCategoryRows.get('talk').row.attributes['data-outcome'], 'NeedsRefresh');
+    assert.equal(app.instance.refreshCategoryRows.get('sports').row.attributes['data-outcome'], 'NeedsRefresh');
     assert.match(app.elements['.refreshCategoryNote'].textContent, /channel-wide import/i);
     assert.match(app.elements['.refreshCategoryNote'].textContent, /scheduled refreshes are waiting/i);
     app.instance.onPause();
@@ -4614,6 +4906,95 @@ test('category outcomes keep their status text as well as color, and queued rows
         ['Music: Queued', 'Talk: Imported', 'Sports: Partial (applied)', 'Podcasts: Failed']);
 });
 
+test('a category needing refresh is highlighted with its reason', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+    app.refresh[0].resolve({ State: 'NeverRun', SettingsLocked: true, Categories: [
+        { Category: 'music', Name: 'Music', State: 'Needs refresh (music subgenre setting changed)' }
+    ] });
+    await visit;
+    const row = app.elements['.tuneInRefreshCategories'].childNodes[0];
+    assert.equal(row.attributes['data-outcome'], 'NeedsRefresh');
+    assert.equal(row.childNodes[0].textContent, 'Music: Needs refresh (music subgenre setting changed)');
+    assert.equal(app.elements['.tuneInRefresh'].attributes['data-outcome'], 'NeedsRefresh');
+    assert.equal(app.elements['.refreshOverall'].textContent, ' - Overall: refresh needed');
+});
+
+test('refresh-needed highlighting survives unlocking and locking settings', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, SettingsSaved: true });
+    const status = { State: 'NeverRun', SettingsLocked: true, Categories: [
+        { Category: 'music', Name: 'Music', State: 'Needs refresh (music subgenre setting changed)' }
+    ] };
+    app.refresh[0].resolve(status);
+    await visit;
+    await settle();
+    const check = () => {
+        assert.equal(app.instance.refreshCategoryRows.get('music').row.attributes['data-outcome'], 'NeedsRefresh');
+        assert.equal(app.elements['.tuneInRefresh'].attributes['data-outcome'], 'NeedsRefresh');
+        assert.equal(app.elements['.refreshOverall'].textContent, ' - Overall: refresh needed');
+    };
+    check();
+    const lock = app.elements['.settingsLocked'];
+    lock.checked = false;
+    const unlock = lock.handlers.change();
+    app.locks[0].resolve({ Locked: false });
+    await unlock;
+    app.refresh[1].resolve({ ...status, SettingsLocked: false });
+    await settle();
+    check();
+    lock.checked = true;
+    const relock = lock.handlers.change();
+    app.locks[1].resolve({ Locked: true });
+    await relock;
+    app.refresh[2].resolve(status);
+    await settle();
+    check();
+    app.instance.onPause();
+});
+
+test('refresh-needed and cleanup states are highlighted for every category', async () => {
+    const categories = ['presets', 'local', 'music', 'language', 'location', 'talk', 'sports', 'podcast'];
+    for (const [state, outcome] of [
+        ['Needs refresh (music subgenre setting changed)', 'NeedsRefresh'],
+        ['Incomplete (cleanup needs refresh)', 'Partial']
+    ]) {
+        const app = harness(true);
+        const visit = app.instance.onResume();
+        app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+        app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+        app.refresh[0].resolve({ State: 'NeverRun', SettingsLocked: true,
+            Categories: categories.map(category => ({ Category: category, Name: category, State: state })) });
+        await visit;
+        const rows = app.elements['.tuneInRefreshCategories'].childNodes;
+        assert.equal(rows.length, categories.length);
+        assert.deepEqual(rows.map(row => row.attributes['data-outcome']), categories.map(() => outcome));
+        assert.equal(app.elements['.tuneInRefresh'].attributes['data-outcome'], outcome);
+        app.instance.onPause();
+    }
+});
+
+test('scoped reconciliation highlights only the affected category and overall refresh', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+    app.refresh[0].resolve({ State: 'Completed', SettingsLocked: true, DirtyCategory: 'talk',
+        DirtyImportWasScoped: true, Categories: [
+            { Category: 'talk', Name: 'Talk', State: 'Imported' },
+            { Category: 'sports', Name: 'Sports', State: 'Imported' }
+        ] });
+    await visit;
+    assert.equal(app.instance.refreshCategoryRows.get('talk').row.attributes['data-outcome'], 'NeedsRefresh');
+    assert.equal(app.instance.refreshCategoryRows.get('sports').row.attributes['data-outcome'], 'Completed');
+    assert.equal(app.elements['.tuneInRefresh'].attributes['data-outcome'], 'NeedsRefresh');
+    assert.equal(app.elements['.refreshOverall'].textContent, ' - Overall: refresh needed');
+});
+
 test('Catalog Refresh aggregates category outcomes even while collapsed', async () => {
     const categories = states => states.map((state, index) => ({ Category: String(index), Name: String(index), State: state }));
     for (const [status, outcome, text] of [
@@ -4629,6 +5010,9 @@ test('Catalog Refresh aggregates category outcomes even while collapsed', async 
         [{ State: 'Error', Categories: categories(['Imported']) }, 'Error', 'error'],
         [{ State: 'TimedOut', Categories: [] }, 'Error', 'error'],
         [{ State: 'Partial', Categories: categories(['Imported']) }, 'Partial', 'partial'],
+        [{ State: 'Completed', Categories: categories(['Needs refresh (music subgenre setting changed)', 'Limited (imported)']) }, 'NeedsRefresh', 'refresh needed'],
+        [{ State: 'Completed', Categories: categories(['Needs refresh (music subgenre setting changed)', 'Partial (applied)']) }, 'Partial', 'partial'],
+        [{ State: 'Completed', Categories: categories(['Needs refresh (music subgenre setting changed)', 'Failed']) }, 'Error', 'error'],
         [{ State: 'Completed', Categories: categories(['Imported', 'No recorded refresh']) }, '', 'not all categories confirmed successful'],
         [{ State: 'Completed', Categories: [] }, '', 'not all categories confirmed successful'],
         [{ State: 'Cancelled', Categories: categories(['Imported']) }, '', 'not all categories confirmed successful'],
@@ -4646,7 +5030,7 @@ test('Catalog Refresh aggregates category outcomes even while collapsed', async 
         app.instance.onPause();
     }
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    for (const outcome of ['Completed', 'Partial', 'Error'])
+    for (const outcome of ['Completed', 'Partial', 'NeedsRefresh', 'Error'])
         assert.ok(html.includes(`.tuneInRefresh[data-outcome="${outcome}"]`));
 });
 

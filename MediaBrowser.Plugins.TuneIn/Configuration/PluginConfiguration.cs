@@ -36,7 +36,7 @@ namespace MediaBrowser.Plugins.TuneIn.Configuration
         public int MaximumForbiddenRetries { get; set; } = 10;
         public int DiscoveryDeadlineHours { get; set; } = 12;
         public int ImportDeadlineHours { get; set; } = 24;
-        public int? MaxStationCount { get; set; } = 500;
+        public int? MaxStationCount { get; set; } = 1000;
         public int TraversalDepthLimit { get; set; } = DefaultTraversalDepthLimit;
         public bool EnableCatalogIdentityDiagnostics { get; set; }
         public bool CaptureCatalogErrorResponse { get; set; }
@@ -44,6 +44,7 @@ namespace MediaBrowser.Plugins.TuneIn.Configuration
         public int StoredLibraryObservationSeconds { get; set; } = 90;
         public string DiagnosticsIssueRepository { get; set; }
         public bool HideRegionalGenres { get; set; } = true;
+        public bool IncludeMusicSubgenres { get; set; } = true;
         public bool AllowPartialCatalogImport { get; set; } = true;
         public bool EnableDiscoveryProgressiveImport { get; set; }
         public int DiscoveryImportRiskVersion { get; set; }

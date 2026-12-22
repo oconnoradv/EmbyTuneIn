@@ -12,9 +12,10 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> This revision has not been validated against a live Emby server. Back up Emby,
-> including library metadata and TuneIn configuration, before installing.
-> Reload the dashboard without its browser cache after updating.
+> Manual testing was reported for the local candidate, including the
+> refresh-needed highlighting; a complete test matrix has not been established.
+> Back up Emby, including library metadata and TuneIn configuration, before
+> installing. Reload the dashboard without its browser cache after updating.
 >
 > Discovery-time imports remain experimental and off by default. Their optional
 > changed-token bridge still cannot reliably identify import requests, despite
@@ -73,11 +74,11 @@ core playback/refresh blocker takes precedence regardless of rank.
 
 | Rank | Follow-up | Priority and reason |
 | --- | --- | --- |
-| 1 | [Music topic pagination (#13)](https://github.com/oconnoradv/EmbyTuneIn/issues/13) | High: reproduced catalog omission with verified provider continuation pairs. |
-| 2 | [Optional music subgenre folders (#31)](https://github.com/oconnoradv/EmbyTuneIn/issues/31) | Medium-high: reproduced nested-folder omission; proposed setting defaults On. |
-| 3 | [Stable library identity and admin rename (#30)](https://github.com/oconnoradv/EmbyTuneIn/issues/30) | Medium-high: reported rename-related lookup failures; identity correctness comes before the naming convenience. |
+| 1 | [Music topic pagination (#13)](https://github.com/oconnoradv/EmbyTuneIn/issues/13) | Implemented for verified provider continuation pairs; host integration coverage remains to be confirmed. |
+| 2 | [Optional music subgenre folders (#31)](https://github.com/oconnoradv/EmbyTuneIn/issues/31) | Implemented with a default-on setting; migration and toggle coverage on a disposable host remains to be confirmed. |
+| 3 | [Stable library identity and admin rename (#30)](https://github.com/oconnoradv/EmbyTuneIn/issues/30) | Implemented using provider-derived identity; compatibility across supported Emby versions remains to be confirmed. |
 | 4 | [Missing iOS administration menu (#27)](https://github.com/oconnoradv/EmbyTuneIn/issues/27) | Medium: restore native-app administration access; browser settings remain a workaround. |
-| 5 | [Browser-local animation pause (#28)](https://github.com/oconnoradv/EmbyTuneIn/issues/28) | Medium: accessible control of recurring motion, not only visual polish. |
+| 5 | [Banner motion preferences (#28)](https://github.com/oconnoradv/EmbyTuneIn/issues/28) | Medium: reduced-motion support for recurring motion. |
 | 6 | [Emby transport failure recovery (#25)](https://github.com/oconnoradv/EmbyTuneIn/issues/25) | Medium, evidence-gated: verify transient exception handling; elevate if a normal refresh is blocked. |
 | 7 | [Rejected By Location filters (#16)](https://github.com/oconnoradv/EmbyTuneIn/issues/16) | Medium, evidence-gated: obtain failing provider values before widening validation. |
 | 8 | [Verifiable changed-token import identity (#11)](https://github.com/oconnoradv/EmbyTuneIn/issues/11) | Medium, research: preserve safety gates on experimental imports until identity is verifiable. |
@@ -90,13 +91,11 @@ core playback/refresh blocker takes precedence regardless of rank.
 | 15 | [Enriched live now-playing metadata (#23)](https://github.com/oconnoradv/EmbyTuneIn/issues/23) | Optional enrichment: lower priority than reliable playback and catalog correctness. |
 | 16 | [Playback transfer stops the stream (#29)](https://github.com/oconnoradv/EmbyTuneIn/issues/29) | Not yet reproducible: preserve the report and reprioritize if repeatable evidence emerges. |
 
-These are tracked follow-ups, not features shipped in RC5.13 build `1.2.10.19`.
-Pagination is an unconditional correctness fix; the separate subgenre setting
-is proposed to default On, preserve explicit Off values and trigger safe Music
-catalog rediscovery when changed. Off must not hide explicitly selected genres
-or disable normal pagination. Neither change is implemented yet.
-See the [music catalog follow-up scope](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-implementation-overview/docs/review/README.md#music-catalog-follow-ups-not-implemented)
-for evidence, limits and planned Layer E integration.
+The pagination and default-on subgenre changes are not in RC5.13 build
+`1.2.10.19`. Off does not hide explicitly selected genres or disable normal
+pagination.
+See the historical [music catalog follow-up scope](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-implementation-overview/docs/review/README.md#music-catalog-follow-ups-not-implemented)
+for the original evidence and Layer E plan.
 
 ## Install
 
@@ -136,12 +135,13 @@ For a first installation:
 
 1. Open **Advanced → TuneIn** (or **Plugins → TuneIn → Settings**) as an
    administrator. Wait for refresh status to load and unlock settings if
-   they are locked.
+   they are locked. The Advanced menu uses a colorful radio icon when supported
+   by the Emby interface.
 2. Leave **Enable TuneIn Station Filtering** checked and enable at least one
    category. Configure its required source or selections as described below.
 3. Select **Save**. Saving locks the settings again but does not start a
    catalog crawl.
-4. Follow the Control Panel's catalog setup checklist. Its read-only checkboxes
+4. Follow the Control Panel's catalog setup checklist. Its read-only status cards
    update automatically, and the checklist remains visible until every step,
    including a complete initial baseline, is done. It reappears for setup or
    host requirements, such as a configuration requiring an upgrade or a missing
@@ -224,14 +224,12 @@ not required.
 
 ### Settings and station filtering
 
-- **Hide the individual genre folders** in Settings hides genre shortcuts
-  in Local Radio, By Location, Talk, Sports and Podcasts. Music and By Language are unaffected.
-- **Import valid results when catalog entries are skipped** allows
-  [partial results](#partial-results). On by default.
-
-**Max Station Count** (blank or 5–10,000; default 500) and **Traversal depth
-limit** (3–50; default 10) are in Settings. Their help controls
-describe how limits affect discovery and retained stations.
+- **TuneIn library name** changes the existing Emby library title independently
+  of Save Settings. Unlock first; use **Restore TuneIn name** to reset it.
+  Existing custom titles are read without being overwritten. If the channel
+  identity is unavailable, no library is changed; refresh channels and retry.
+**Max Station Count** (blank or 5–10,000; default 1,000) is in Settings.
+Its help control describes how the limit affects discovery and retained stations.
 
 ### Advanced settings
 
@@ -242,6 +240,15 @@ playback and diagnostics. Select **Guidance** beside the section heading
 for an included plain-language explanation. Hover over an information icon or select it for
 details; press Escape to close it and return focus. Critical warnings remain visible.
 Defaults apply to new configurations; existing saved values are not replaced.
+Configurations without a saved station limit use the new default; explicitly
+saved limits, including unlimited, are preserved.
+
+- **Hide the individual genre folders** under Discovery limits hides genre shortcuts
+  in Local Radio, By Location, Talk, Sports and Podcasts. Music and By Language are unaffected.
+- **Traversal depth limit** under Discovery limits controls folder discovery
+  depth (3–50; default 10).
+- **Import valid results when catalog entries are skipped** under Import behavior
+  allows [partial results](#partial-results). On by default.
 
 | Setting | Range | Default |
 | --- | --- | --- |
@@ -250,6 +257,7 @@ Defaults apply to new configurations; existing saved values are not replaced.
 | Maximum rate-limit wait per refresh | 5–60 minutes | 15 |
 | Consecutive HTTP 429 retries | 0–10 | 6 |
 | Discovery deadline | 2–48 hours | 12 |
+| Include music subgenre folders | on/off | on |
 | Import deadline | 1–100 hours | 24 |
 | Import during category discovery | on/off | off |
 | First pass after entries | 1–10,000 | 50 |
@@ -269,6 +277,17 @@ are enabled; rate limiting may further reduce concurrency or slow requests. Exis
 configurations without this setting also default to 2.
 
 #### Discovery limits
+
+**Include music subgenre folders** adds one level of TuneIn related genres
+under Music in All and Selected only modes, not under By Language. It defaults
+On for existing configurations unless explicitly saved Off. The additional
+folders can increase discovery time and consume the Music station limit.
+Existing Music catalogs are marked for refresh on upgrade or a setting change;
+start a Music refresh to discover with the current setting. Saved catalogs and
+other categories remain intact. Discovery is additive: switching Off does not
+delete previously imported folders. Cleanup can remove the entire Music category,
+not individual subgenre folders; review the backup warning before using it, then
+refresh Music with the setting Off to rebuild the category.
 
 Existing discovery deadlines or station limits outside these ranges must be
 corrected before refreshing or saving. They are not silently changed.
@@ -1035,9 +1054,10 @@ single-category refreshes, schedules, interrupted imports, cleanup and stop,
 and playback (including introductions and changing settings during playback).
 
 Accessibility review is not a WCAG 2.2 AA conformance claim. The periodic banner
-honors reduced-motion preferences but has no separate pause control; an accessible
-pause or hide option remains recommended. Record any remaining keyboard,
-screen-reader, touch and theme checks and the environments used.
+honors reduced-motion preferences and previously saved browser-local pause
+preferences; the pause control is currently hidden. Record
+any remaining keyboard, screen-reader, touch and theme checks and the environments
+used.
 
 ## License
 

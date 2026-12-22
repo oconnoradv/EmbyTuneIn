@@ -152,6 +152,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             var directory = new TuneInDirectory(() => config, (_, _) => throw new InvalidOperationException());
             var snapshot = directory.Snapshot();
             var library = new Mock<ILibraryManager>();
+            ConfigureLibraryIdentity(library);
             var channel = new TuneInChannel(directory, library: library.Object);
             var root = channel.GetCategoryRoot(snapshot, "talk");
             var stationId = directory.Register(snapshot, new NavigationEntry { Category = "talk", StationId = "s1", Name = "Uncached" });
@@ -191,6 +192,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             var directory = new TuneInDirectory(() => config, (_, __) => throw new InvalidOperationException());
             var snapshot = directory.Snapshot();
             var library = new Mock<ILibraryManager>();
+            ConfigureLibraryIdentity(library);
             var channel = new TuneInChannel(directory, library: library.Object);
             var root = channel.GetCategoryRoot(snapshot, "talk");
             library.Setup(api => api.GetItemList(It.IsAny<InternalItemsQuery>(), It.IsAny<CancellationToken>()))
@@ -240,6 +242,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             var directory = new TuneInDirectory(() => config, (_, __) =>
                 Task.FromResult(XDocument.Parse("<opml><body><outline type='audio' guide_id='s1' text='Radio'/></body></opml>")));
             var library = new Mock<ILibraryManager>();
+            ConfigureLibraryIdentity(library);
             BaseItem root = null;
             BaseItem station = null;
             var inventoryReads = 0;
@@ -373,6 +376,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             var directory = new TuneInDirectory(() => config, (_, _) => throw new InvalidOperationException());
             var snapshot = directory.Snapshot();
             var library = new Mock<ILibraryManager>();
+            ConfigureLibraryIdentity(library);
             var channel = new TuneInChannel(directory, library: library.Object);
             var root = channel.GetCategoryRoot(snapshot, category);
             var stationId = directory.Register(snapshot, new NavigationEntry
@@ -389,6 +393,13 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                     : new BaseItem[] { rootFolder });
             var retained = channel.ReadCategorySnapshot(snapshot, category, CancellationToken.None);
             Assert.Equal(stationId, Assert.Single(Assert.Single(retained.Folders).Items).Id);
+        }
+
+        private static void ConfigureLibraryIdentity(Mock<ILibraryManager> library)
+        {
+            var id = Guid.NewGuid();
+            library.Setup(api => api.GetNewItemId("Channel TuneIn", typeof(Channel))).Returns(id);
+            library.Setup(api => api.GetItemById(id)).Returns(new Channel { InternalId = 1, Name = "Renamed TuneIn" });
         }
 
         [Theory]
@@ -1229,6 +1240,90 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             Assert.DoesNotContain(refresh.Status().Categories, category => category.Category == "talk");
         }
 
+        [Fact]
+        public async Task MusicSubgenreChangesAndLegacySnapshotsRequireOnlyMusicRediscovery()
+        {
+            using var fixture = new ExperimentalImportFixture(includeMusic: true);
+            using (var initial = fixture.Create(allowScoped: true))
+            {
+                initial.Start();
+                await WaitUntilIdle(initial);
+                Assert.True(fixture.Category("music").MusicSubgenres);
+            }
+            var checkpoint = fixture.Store.Read();
+            checkpoint.Categories.Single(category => category.Category == "music").MusicSubgenres = null;
+            fixture.Store.Write(checkpoint);
+            var sports = fixture.Category("sports").Fingerprint;
+            using var refresh = fixture.Create(allowScoped: true);
+            Assert.StartsWith("Needs refresh", refresh.Status().Categories.Single(category => category.Category == "music").State);
+            refresh.Start("sports");
+            await WaitUntilIdle(refresh);
+            Assert.Null(fixture.Category("music").MusicSubgenres);
+            Assert.Equal(sports, fixture.Category("sports").Fingerprint);
+            refresh.Start("music");
+            await WaitUntilIdle(refresh);
+            Assert.True(fixture.Category("music").MusicSubgenres);
+            Assert.Equal(sports, fixture.Category("sports").Fingerprint);
+            refresh.UpdateConfiguration(() => fixture.Config.IncludeMusicSubgenres = false);
+            Assert.StartsWith("Needs refresh", refresh.Status().Categories.Single(category => category.Category == "music").State);
+            refresh.Start("music");
+            await WaitUntilIdle(refresh);
+            Assert.False(fixture.Category("music").MusicSubgenres);
+            refresh.UpdateConfiguration(() => fixture.Config.IncludeMusicSubgenres = true);
+            Assert.StartsWith("Needs refresh", refresh.Status().Categories.Single(category => category.Category == "music").State);
+            refresh.Start("music");
+            await WaitUntilIdle(refresh);
+            Assert.True(fixture.Category("music").MusicSubgenres);
+            Assert.Equal(sports, fixture.Category("sports").Fingerprint);
+        }
+
+        [Fact]
+        public async Task ChangingMusicSubgenresPreservesInterruptedImportAndSavedSiblings()
+        {
+            using var fixture = new ExperimentalImportFixture(includeMusic: true);
+            using var refresh = fixture.Create(allowScoped: true);
+            refresh.Start();
+            await WaitUntilIdle(refresh);
+            var checkpoint = fixture.Store.Read();
+            var sports = checkpoint.Categories.Single(category => category.Category == "sports").Fingerprint;
+            checkpoint.DirtyCategory = "music";
+            checkpoint.DirtyImportWasScoped = true;
+            fixture.Store.Write(checkpoint);
+            refresh.UpdateConfiguration(() => fixture.Config.IncludeMusicSubgenres = false);
+            checkpoint = fixture.Store.Read();
+            Assert.Equal("music", checkpoint.DirtyCategory);
+            Assert.True(checkpoint.DirtyImportWasScoped);
+            Assert.Equal(sports, checkpoint.Categories.Single(category => category.Category == "sports").Fingerprint);
+            Assert.True(checkpoint.Categories.Single(category => category.Category == "music").MusicSubgenres);
+            refresh.Start("music");
+            await WaitUntilIdle(refresh);
+            Assert.Equal("Completed", refresh.Status().State);
+            Assert.Null(fixture.Store.Read().DirtyCategory);
+            Assert.False(fixture.Category("music").MusicSubgenres);
+            Assert.Equal(sports, fixture.Category("sports").Fingerprint);
+        }
+
+        [Fact]
+        public async Task PartialMusicDiscoveryDoesNotClearSubgenreRefreshRequirement()
+        {
+            using var fixture = new ExperimentalImportFixture(includeMusic: true);
+            fixture.Config.IncludeMusicSubgenres = false;
+            using (var refresh = fixture.Create(allowScoped: true))
+            {
+                refresh.Start();
+                await WaitUntilIdle(refresh);
+                Assert.False(fixture.Category("music").MusicSubgenres);
+                refresh.UpdateConfiguration(() => fixture.Config.IncludeMusicSubgenres = true);
+                fixture.BrokenMusic = true;
+                refresh.Start("music");
+                await WaitUntilIdle(refresh);
+                Assert.Equal("Partial", refresh.Status().State);
+                Assert.False(fixture.Category("music").MusicSubgenres);
+            }
+            using var restarted = fixture.Create(allowScoped: true);
+            Assert.StartsWith("Needs refresh", restarted.Status().Categories.Single(category => category.Category == "music").State);
+        }
+
         private static async Task WaitUntilCleanupIdle(TuneInRefresh refresh)
         {
             Assert.True(await Task.Run(() => SpinWait.SpinUntil(
@@ -1966,6 +2061,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             internal readonly ConcurrentQueue<string> Requests = new ConcurrentQueue<string>();
             internal Func<CancellationToken, Task> BeforeSports;
             internal bool BrokenTalk;
+            internal bool BrokenMusic;
             internal LibraryCleanupTests.LibraryProxy CleanupLibrary;
             internal readonly PluginConfiguration Config;
             internal TuneInChannel Channel => channel;
@@ -1988,6 +2084,9 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                     if (BrokenTalk && request.Parameters.GetValueOrDefault("c") == "talk")
                         return XDocument.Parse("<opml><body><outline type='link' text='Bad' "
                             + "URL='https://opml.radiotime.com/Browse.ashx?id=c1&amp;filter=bad%20value'/></body></opml>");
+                    if (BrokenMusic && request.Parameters.GetValueOrDefault("id") == "g1")
+                        return XDocument.Parse("<opml><body><outline key='related'><outline type='link' text='Bad' "
+                            + "URL='https://opml.radiotime.com/Browse.ashx?id=g2&amp;filter=bad%20value'/></outline></body></opml>");
                     if (!request.Parameters.ContainsKey("id"))
                         return XDocument.Parse("<opml><body><outline type='link' text='Subfolder' "
                             + "URL='https://opml.radiotime.com/Browse.ashx?id=c1'/></body></opml>");

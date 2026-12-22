@@ -353,9 +353,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 {
                     var source = manager.GetChannel<TuneInChannel>();
                     if (source == null) throw new InvalidOperationException("The TuneIn channel is not registered.");
-                    return library.GetItemList(new InternalItemsQuery { IncludeItemTypes = new[] { nameof(Channel) } },
-                        CancellationToken.None).OfType<Channel>()
-                        .SingleOrDefault(channel => string.Equals(channel.Name, source.Name, StringComparison.Ordinal));
+                    return TuneInLibraryIdentity.Find(library);
                 }, logger);
                 shared = new TuneInRefresh(directory, new TuneInRefreshStore(statePath),
                     () => manager.GetChannel<TuneInChannel>(),
