@@ -65,7 +65,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.scheduleChanges', '.scheduleCheckStatus', '.scheduleSaveStatus', '.scheduleSaveControls', '.scheduleSettingsSave',
         '.discoveryRiskDialog', '.discoveryRiskAccepted', '.discoveryRiskConfirm', '.discoveryRiskCancel', '.discoveryRiskUpgradeNotice', '.discoveryRiskPartialRequirement',
         '.tuneInAdvancedGuideLink', '.tuneInAdvancedGuide', '.tuneInAdvancedGuideClose',
-        '.tuneInHero', '.tuneInHeroMotion', '.tuneInHeroMotionStatus', '.tuneInHeroMotionControls',
+        '.tuneInHero', '.tuneInHeroMotion', '.tuneInHeroMotionStatus',
         '.tuneInLibraryName', '.tuneInLibraryNameSave', '.tuneInLibraryNameReset',
         '.tuneInLibraryNameReload', '.tuneInLibraryNameStatus',
         ...['Artwork', 'Filtering', 'Refresh', 'Deletion'].flatMap(name => [
@@ -350,52 +350,63 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         viewport, resizeObservers, windowHandlers, header, motionStorage, motionMedia, libraryNames, apiClient: ApiClient };
 }
 
-test('banner animation preference persists locally and reduced motion takes precedence', () => {
+test('logo animation toggle persists locally and reduced motion takes precedence', () => {
     const app = harness();
     app.instance.onResume();
-    const button = app.elements['.tuneInHeroMotion'];
+    const toggle = app.elements['.tuneInHeroMotion'];
     const hero = app.elements['.tuneInHero'];
-    assert.equal(button.textContent, 'Pause animation');
-    button.click();
-    assert.equal(app.motionStorage.value, 'true');
-    assert.equal(hero.attributes['data-motion-paused'], 'true');
-    assert.equal(button.textContent, 'Resume animation');
+    assert.equal(toggle.checked, true);
     app.motionMedia.setReduced(true);
-    assert.equal(button.disabled, true);
+    assert.equal(toggle.disabled, true);
+    assert.equal(toggle.checked, false);
     assert.match(app.elements['.tuneInHeroMotionStatus'].textContent, /reduced-motion/);
     app.motionMedia.setReduced(false);
-    assert.equal(button.disabled, false);
+    assert.equal(toggle.disabled, false);
+    assert.equal(toggle.checked, true);
+    toggle.checked = false;
+    toggle.handlers.change.call(toggle);
+    assert.equal(app.motionStorage.value, 'true');
+    assert.equal(hero.attributes['data-motion-paused'], 'true');
+    app.motionMedia.setReduced(true);
+    assert.equal(toggle.disabled, true);
+    assert.equal(toggle.checked, false);
+    assert.match(app.elements['.tuneInHeroMotionStatus'].textContent, /reduced-motion/);
+    app.motionMedia.setReduced(false);
+    assert.equal(toggle.disabled, false);
+    assert.equal(toggle.checked, false);
     assert.equal(hero.attributes['data-motion-paused'], 'true');
     app.instance.onPause();
     assert.equal(app.motionMedia.listeners.size, 0);
     app.instance.onResume();
     assert.equal(app.motionMedia.listeners.size, 1);
-    assert.equal(button.textContent, 'Resume animation');
-    button.click();
+    assert.equal(toggle.checked, false);
+    toggle.checked = true;
+    toggle.handlers.change.call(toggle);
     assert.equal(app.motionStorage.value, 'false');
     assert.equal(hero.attributes['data-motion-paused'], 'false');
     app.instance.onPause();
 });
 
-test('banner animation remains usable when browser storage is blocked', () => {
+test('logo animation toggle remains usable when browser storage is blocked', () => {
     const app = harness();
     app.motionStorage.blocked = true;
     app.instance.onResume();
-    const button = app.elements['.tuneInHeroMotion'];
-    button.click();
+    const toggle = app.elements['.tuneInHeroMotion'];
+    toggle.checked = false;
+    toggle.handlers.change.call(toggle);
     assert.equal(app.elements['.tuneInHero'].attributes['data-motion-paused'], 'true');
     assert.match(app.elements['.tuneInHeroMotionStatus'].textContent, /will not be saved/);
     app.instance.onPause();
     app.instance.onResume();
-    assert.equal(button.textContent, 'Resume animation');
+    assert.equal(toggle.checked, false);
     app.instance.onPause();
 });
 
-test('banner animation restores a saved preference in a new view', () => {
+test('logo animation toggle restores a saved preference in a new view', () => {
     const app = harness();
     app.motionStorage.value = 'true';
     app.instance.onResume();
-    assert.equal(app.elements['.tuneInHeroMotion'].textContent, 'Resume animation');
+    assert.equal(app.elements['.tuneInHeroMotion'].checked, false);
     assert.equal(app.elements['.tuneInHero'].attributes['data-motion-paused'], 'true');
     app.instance.onPause();
 });
@@ -1752,7 +1763,7 @@ test('limited category rows retain their outcome and explain which discovery lim
     await visit;
     const row = app.elements['.tuneInRefreshCategories'].childNodes[0];
     assert.equal(row.attributes['data-outcome'], 'Limited');
-    assert.equal(row.childNodes[0].textContent,
+    assert.equal(app.instance.refreshCategoryRows.get('music').caption.textContent,
         'Music: Limited (imported) - TuneIn traversal depth limit 7 reached (including pagination)');
     const html = fs.readFileSync(path.join(__dirname, '..', 'MediaBrowser.Plugins.TuneIn', 'Configuration', 'configPage.html'), 'utf8');
     assert.match(html, /\.tuneInRefreshCategories \[data-outcome="Completed"\],\s*\.tuneInRefreshCategories \[data-outcome="Limited"\]\s*\{\s*border-color:\s*#168029/);
@@ -1899,27 +1910,27 @@ test('advanced settings start collapsed and group the controls in order', () => 
     assert.ok(advanced.indexOf('id="tuneInApiInterval"') < advanced.indexOf('id="tuneInImportDeadline"'));
     assert.ok(advanced.indexOf('id="tuneInImportDeadline"') < advanced.indexOf('class="enableCatalogIdentityDiagnostics"'));
     assert.match(advanced, /Off by default/);
+    assert.match(advanced, /<label class="emby-checkbox-label">\s*<input type="checkbox" is="emby-checkbox" class="tuneInHeroMotion"/);
+    assert.match(advanced, /Animate the TuneIn logo/);
+    const motionHelp = advanced.match(/<details class="tuneInHelp"><summary aria-label="Help: Animate the TuneIn logo">[\s\S]*?<div class="fieldDescription" id="tuneInHeroMotionHint">([^<]+)<\/div>\s*<\/details>/);
+    assert.ok(motionHelp, 'animation preference explanation should be inside an information bubble');
+    assert.equal(motionHelp[1], 'This browser-only preference controls the animated control-panel logo. It does not change saved TuneIn settings.');
+    assert.doesNotMatch(advanced, /<p class="fieldDescription" id="tuneInHeroMotionHint"/);
 });
 
-test('banner animation control remains hidden when artwork loads', () => {
+test('logo animation toggle stays in Advanced Settings when artwork loads', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /<\/fieldset>\s*<div class="inputContainer tuneInHeroMotionControls" hidden>[\s\S]*?class="raised button-submit tuneInHeroMotion"[\s\S]*?<\/div>\s*<\/details>\s*<dialog class="tuneInRecoveryDialog discoveryRiskDialog"/);
-    assert.doesNotMatch(html.slice(html.indexOf('<div class="tuneInPinned"'), html.indexOf('<form id="tuneInSettingsForm">')), /tuneInHeroMotionControls/);
-    assert.match(html, /\.tuneInHeroMotionControls\[hidden\]\s*\{[^}]*display:\s*none\s*!important/);
+    assert.doesNotMatch(html, /<button[^>]*class="[^"]*tuneInHeroMotion/);
     const app = harness();
     const hero = app.elements['.tuneInHero'];
-    const controls = app.elements['.tuneInHeroMotionControls'];
     const art = { getAttribute() { return null; } };
     hero.querySelector = () => art;
-    controls.hidden = true;
     app.apiClient.accessToken = () => 'test-session';
     app.instance.onResume();
     art.onload();
     assert.equal(hero.hidden, false);
-    assert.equal(controls.hidden, true);
     art.onerror();
     assert.equal(hero.hidden, true);
-    assert.equal(controls.hidden, true);
     app.instance.onPause();
 });
 
@@ -3754,8 +3765,9 @@ test('category counts show availability, inventory and missing discovery left of
     await visit;
     await settle();
     const rows = app.elements['.tuneInRefreshCategories'].childNodes;
-    assert.equal(rows[2].childNodes[0].textContent, 'By Language: Imported (TuneIn lists no stations for the selected languages)');
-    assert.equal(rows[4].childNodes[0].textContent, 'Sports: Imported');
+    assert.equal(app.instance.refreshCategoryRows.get('language').caption.textContent,
+        'By Language: Imported (TuneIn lists no stations for the selected languages)');
+    assert.equal(app.instance.refreshCategoryRows.get('sports').caption.textContent, 'Sports: Imported');
     const values = row => row.childNodes[1].childNodes[0].childNodes.map(group => group.childNodes[1]);
     assert.deepEqual(rows[3].childNodes[1].childNodes[0].childNodes.map(group => group.childNodes[0].textContent),
         ['Latest discovery (filtered)', 'In Emby', 'Not in latest discovery']);
@@ -4902,8 +4914,35 @@ test('category outcomes keep their status text as well as color, and queued rows
     await visit;
     const rows = app.elements['.tuneInRefreshCategories'].childNodes;
     assert.deepEqual(rows.map(row => row.attributes['data-outcome']), ['', 'Completed', 'Partial', 'Error']);
-    assert.deepEqual(rows.map(row => row.childNodes[0].textContent),
+    assert.deepEqual(['music', 'talk', 'sports', 'podcast'].map(category =>
+        app.instance.refreshCategoryRows.get(category).caption.textContent),
         ['Music: Queued', 'Talk: Imported', 'Sports: Partial (applied)', 'Podcasts: Failed']);
+});
+
+test('category last refresh dates appear right-aligned in the header above schedule controls', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+    const lastRefreshUtc = '2026-12-22T21:34:16Z';
+    app.refresh[0].resolve({ State: 'Completed', SettingsLocked: false, Categories: [
+        { Category: 'music', Name: 'Music', State: 'Imported', LastRefreshUtc: lastRefreshUtc },
+        { Category: 'talk', Name: 'Talk', State: 'No recorded refresh' }
+    ] });
+    await visit;
+
+    const music = app.instance.refreshCategoryRows.get('music');
+    const row = music.row;
+    assert.equal(row.childNodes[0].className, 'tuneInRefreshCategoryHeader');
+    assert.equal(row.childNodes[1].className, 'tuneInRefreshCategoryActions');
+    assert.equal(row.childNodes[1].childNodes[2].tagName, 'select');
+    assert.equal(music.lastRefresh.textContent, 'Last Refresh Date: ' + new Date(lastRefreshUtc).toLocaleString());
+    assert.equal(app.instance.refreshCategoryRows.get('talk').lastRefresh.textContent, 'Last Refresh Date: Not recorded');
+
+    const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
+    assert.match(html, /\.tuneInRefreshCategoryLastRefresh\s*\{[^}]*text-align:\s*end/);
+    assert.match(html, /\.tuneInRefreshCategoryHeader\s*\{[^}]*grid-template-columns/);
+    app.instance.onPause();
 });
 
 test('a category needing refresh is highlighted with its reason', async () => {
@@ -4917,7 +4956,8 @@ test('a category needing refresh is highlighted with its reason', async () => {
     await visit;
     const row = app.elements['.tuneInRefreshCategories'].childNodes[0];
     assert.equal(row.attributes['data-outcome'], 'NeedsRefresh');
-    assert.equal(row.childNodes[0].textContent, 'Music: Needs refresh (music subgenre setting changed)');
+    assert.equal(app.instance.refreshCategoryRows.get('music').caption.textContent,
+        'Music: Needs refresh (music subgenre setting changed)');
     assert.equal(app.elements['.tuneInRefresh'].attributes['data-outcome'], 'NeedsRefresh');
     assert.equal(app.elements['.refreshOverall'].textContent, ' - Overall: refresh needed');
 });

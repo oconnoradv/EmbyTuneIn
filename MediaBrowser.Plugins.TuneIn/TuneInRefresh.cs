@@ -125,6 +125,7 @@ namespace MediaBrowser.Plugins.TuneIn
         public string Category { get; set; }
         public string Name { get; set; }
         public string State { get; set; }
+        public DateTime? LastRefreshUtc { get; set; }
         public string LimitReason { get; set; }
         public TuneInStationCounts StationCounts { get; set; }
         public string StoredLibraryVerification { get; set; }
@@ -185,6 +186,7 @@ namespace MediaBrowser.Plugins.TuneIn
         private bool scheduleWaitingForRecovery;
         private readonly Dictionary<string, string> categoryStates = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<string, TuneInStationCounts> categoryCounts = new Dictionary<string, TuneInStationCounts>(StringComparer.Ordinal);
+        private readonly Dictionary<string, DateTime?> categoryLastRefreshDates = new Dictionary<string, DateTime?>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> storedLibraryVerification = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> categoryLimitReasons = new Dictionary<string, string>(StringComparer.Ordinal);
         private string categoryStateKey;
@@ -332,6 +334,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     Name = TuneInBrowsing.CategoryName(category),
                     State = copy.Busy && copy.State == "Running" && copy.Category == category ? copy.Phase :
                         categoryStates.TryGetValue(category, out var state) ? state : "No recorded refresh",
+                    LastRefreshUtc = categoryLastRefreshDates.TryGetValue(category, out var lastRefreshUtc) ? lastRefreshUtc : null,
                     LimitReason = categoryStates.TryGetValue(category, out var limitedState) && limitedState.StartsWith("Limited", StringComparison.Ordinal)
                         && categoryLimitReasons.TryGetValue(category, out var reason) ? reason : null,
                     StationCounts = categoryCounts.TryGetValue(category, out var counts) ? CountsForStatus(category, counts) : null,
@@ -1061,6 +1064,7 @@ namespace MediaBrowser.Plugins.TuneIn
             if (categoryStateKey == snapshot.Key) return;
             categoryStates.Clear();
             categoryCounts.Clear();
+            categoryLastRefreshDates.Clear();
             categoryLimitReasons.Clear();
             hasCompleteBaseline = false;
             hasSuccessfulCategoryRefresh = false;
@@ -1084,6 +1088,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     categoryLimitReasons[category.Category] = category.DiscoveryLimitReason;
                     if (category.StationCounts != null)
                         categoryCounts[category.Category] = category.StationCounts.Copy();
+                    categoryLastRefreshDates[category.Category] = category.LastRefreshUtc;
                 }
                 foreach (var category in checkpoint.CleanedCategories.Where(snapshot.Enabled))
                 {
@@ -1632,7 +1637,8 @@ namespace MediaBrowser.Plugins.TuneIn
                                 continue;
                             }
                             if (category == "music")
-                                categorySnapshot.MusicSubgenres = staged.DiscoveryIncomplete || staged.DiscoveryLimitReason != null
+                                // Limited discovery still ran with the current setting; only skipped links make it incomplete.
+                                categorySnapshot.MusicSubgenres = staged.DiscoveryIncomplete
                                     ? previous?.MusicSubgenres : snapshot.Value.IncludeMusicSubgenres;
                             lock (gate) categorySnapshot.StationCounts = categoryCounts[category].Copy();
 
@@ -1869,6 +1875,9 @@ namespace MediaBrowser.Plugins.TuneIn
                             checkpoint.Categories.AddRange(appliedCategories.Select(category => listings[category]));
                         }
                         else checkpoint.Categories = importedCategories.Select(category => listings[category]).ToList();
+                        var importedAt = clock();
+                        foreach (var category in appliedCategories)
+                            listings[category].LastRefreshUtc = importedAt;
                         foreach (var category in appliedCategories)
                             foreach (var item in listings[category].Folders.SelectMany(folder => folder.Items))
                                 item.ForceUpdate = false;
@@ -1895,6 +1904,7 @@ namespace MediaBrowser.Plugins.TuneIn
                         lock (gate)
                             foreach (var category in appliedCategories)
                             {
+                                categoryLastRefreshDates[category] = listings[category].LastRefreshUtc;
                                 categoryStates[category] = listings[category].DiscoveryPartial ? "Partial (applied)"
                                     : listings[category].DiscoveryLimitReason != null ? "Limited (imported)" : "Imported";
                                 categoryLimitReasons[category] = listings[category].DiscoveryLimitReason;
@@ -1925,11 +1935,20 @@ namespace MediaBrowser.Plugins.TuneIn
                             updateArtwork?.Invoke(channel, roots[Array.IndexOf(enabled, category)].Id, linked.Token);
                             lock (gate) listings[category].StationCounts = categoryCounts[category].Copy();
                         }
+                        var refreshedCategories = categories.Where(category => !progressive
+                            || completed.Contains(category) && !progressivelyApplied.Contains(category))
+                            .Where(listings.ContainsKey).ToArray();
+                        var refreshedAt = clock();
+                        foreach (var category in refreshedCategories)
+                            listings[category].LastRefreshUtc = refreshedAt;
                         checkpoint.Categories = enabled.Where(listings.ContainsKey).Select(category => listings[category]).ToList();
                         if ((requestedCategory == null || enabled.Length == 1) && partial.Count == 0
                             && completed.Count == enabled.Length)
                             checkpoint.CompleteBaseline = true;
                         Persist(snapshot, checkpoint, started);
+                        lock (gate)
+                            foreach (var category in refreshedCategories)
+                                categoryLastRefreshDates[category] = refreshedAt;
                     }
                     lock (gate)
                     {

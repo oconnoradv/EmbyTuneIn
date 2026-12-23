@@ -97,6 +97,7 @@ namespace MediaBrowser.Plugins.TuneIn
         public string RootId { get; set; }
         public string Fingerprint { get; set; }
         public bool? MusicSubgenres { get; set; }
+        public DateTime? LastRefreshUtc { get; set; }
         public bool DiscoveryPartial { get; set; }
         public string DiscoveryLimitReason { get; set; }
         public TuneInStationCounts StationCounts { get; set; }

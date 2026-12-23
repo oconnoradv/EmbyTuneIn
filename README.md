@@ -12,10 +12,10 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> Manual testing was reported for the local candidate, including the
-> refresh-needed highlighting; a complete test matrix has not been established.
-> Back up Emby, including library metadata and TuneIn configuration, before
-> installing. Reload the dashboard without its browser cache after updating.
+> The RC5.15 candidate (build `1.2.10.22`) has completed user-reported manual
+> testing. A complete test matrix has not been established. Back up Emby,
+> including library metadata and TuneIn configuration, before installing.
+> Reload the dashboard without its browser cache after updating.
 >
 > Discovery-time imports remain experimental and off by default. Their optional
 > changed-token bridge still cannot reliably identify import requests, despite
@@ -45,9 +45,10 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 - **Configured browsing:** choose categories, genres, languages, locations,
   topics and favorites; browsing and playback respect saved selections.
 - **Control Panel:** lockable settings, setup guidance, grouped advanced
-  options and an included settings guide.
+  options, an included settings guide and a browser-local logo animation toggle.
 - **Catalog refreshes:** refresh a category or all enabled categories, manually
-  or on individual schedules. Favorites are processed first after interrupted work.
+  or on individual schedules; each category shows its last refresh date.
+  Favorites are processed first after interrupted work.
 - **Refresh resilience:** request pacing, rate-limit handling, checkpoints,
   bounded retries, retained stations, partial results and import recovery.
 - **Experimental early imports:** optionally publish during discovery with
@@ -75,7 +76,7 @@ core playback/refresh blocker takes precedence regardless of rank.
 | Rank | Follow-up | Priority and reason |
 | --- | --- | --- |
 | 1 | [Missing iOS administration menu (#27)](https://github.com/oconnoradv/EmbyTuneIn/issues/27) | Medium: restore native-app administration access; browser settings remain a workaround. |
-| 2 | [Banner motion preferences (#28)](https://github.com/oconnoradv/EmbyTuneIn/issues/28) | Medium: reduced-motion support for recurring motion. |
+| 2 | [Banner motion preferences (#28)](https://github.com/oconnoradv/EmbyTuneIn/issues/28) | Delivered in RC5.15 (build `1.2.10.22`); user-reported manual testing is complete. |
 | 3 | [Emby transport failure recovery (#25)](https://github.com/oconnoradv/EmbyTuneIn/issues/25) | Medium, evidence-gated: verify transient exception handling; elevate if a normal refresh is blocked. |
 | 4 | [Rejected By Location filters (#16)](https://github.com/oconnoradv/EmbyTuneIn/issues/16) | Medium, evidence-gated: obtain failing provider values before widening validation. |
 | 5 | [Verifiable changed-token import identity (#11)](https://github.com/oconnoradv/EmbyTuneIn/issues/11) | Medium, research: preserve safety gates on experimental imports until identity is verifiable. |
@@ -418,6 +419,8 @@ Removing a schedule removes its saved due date. While an interrupted import
 or recovery marker remains unresolved, other due schedules wait without losing
 their due dates. Retry the interrupted category or refresh all to reconcile it;
 a scheduled refresh for that same category can also reconcile it when eligible.
+Each category row also shows its last refresh date. Older checkpoints without a
+recorded category timestamp display "Not recorded" until that category refreshes.
 
 ### Partial results
 
@@ -960,6 +963,66 @@ graphs at the time. This is not a guarantee of security, a comprehensive
 NIST or CISA assessment, or a scan of Emby Server, FFmpeg or the host system.
 Keep those components updated and review their advisories separately.
 
+### Pre-release checks
+
+The automated checks and checklist below are a reviewed consumer copy of the
+shared release-checks baseline at `26964554e8953ce5f6d16a61820839c60d10c196`.
+Because that source repository is private, this public repository contains
+adapted copies; its workflow does not reference the private repository. Record
+each result and evidence in the
+[release evidence template](docs/release-checks/evidence-template.md). Do not
+commit real release evidence, secrets, private logs, or customer data.
+
+- [ ] Run the pinned [Release checks workflow](.github/workflows/release-checks.yml)
+  for the intended revision. It checks SDK/runtime support against Microsoft's
+  current release metadata, scans fetched Git history and working-tree files
+  with Gitleaks, and audits the NuGet dependency graph before building and
+  testing. Review the workflow's limits in
+  [Release-check automation](docs/release-checks/README.md); a clean scan does
+  not establish security or compliance.
+- [ ] Run the Release build, full backend tests and dashboard tests listed in
+  [Build and test](#build-and-test). Record skipped tests and unavailable
+  runners rather than treating them as passing.
+- [ ] Review dependency audit findings and scope, and separately assess Emby
+  Server, FFmpeg, operating-system and other host dependencies; the NuGet scan
+  does not cover them.
+- [ ] Verify actual deployed Emby Server, runtime, operating-system and
+  platform versions and their support status separately. The automated .NET
+  release-index check evaluates build/test project target frameworks, not
+  deployed host versions or Emby's own support policy.
+- [ ] Inspect the final release diff and actual archive for secrets, private
+  configuration, sensitive logs or unintended files. Gitleaks does not scan
+  external release artifacts; revoke and rotate any exposed secret rather than
+  only deleting it from the latest revision.
+- [ ] For changed services or state-changing actions, verify Emby's
+  authentication and authorization boundaries, including denied access.
+- [ ] For changes to the Emby UI or service/API boundary, review the applicable
+  requirements in [OWASP ASVS v5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0)
+  and record versioned requirement IDs, evidence and N/A reasons. Use the
+  [OWASP Secure Coding Practices Quick Reference Guide](https://owasp.github.io/www-project-secure-coding-practices-quick-reference-guide/stable-en/)
+  for coding guidance; the OWASP Top 10 alone is not a verification claim.
+- [ ] For UI changes, apply the relevant WCAG 2.2 Level A/AA review; test
+  keyboard operation, visible focus, labels, contrast, screen-reader feedback
+  and responsive/reflow behavior manually. Automated checks alone do not
+  establish conformance.
+- [ ] For changes to network or parsing paths, check that public-address and
+  redirect restrictions, response limits, timeouts and safe XML parsing remain
+  enforced, with relevant regression tests.
+- [ ] For AI-assisted changes, require human review of the final diff and
+  independently verify security-sensitive behavior and tests; AI output or
+  agent review alone is not approval. For authentication, network/parsing,
+  cryptography or release-workflow changes, obtain a second reviewer where
+  available or document the exception. Follow the relevant controls in
+  [OWASP AISVS 1.0 Appendix C: AI-Assisted Secure Coding](https://github.com/OWASP/AISVS/blob/main/1.0/en/0x92-Appendix-C_AI_for_Code_Generation.md).
+  Do not include secrets, private logs or personal data in AI prompts. AISVS
+  controls for AI models or agents embedded in the product are N/A unless the
+  plugin adds such features.
+- [ ] Review diagnostic exports for allowlisted content and private server
+  details. Treat raw logs and reports as sensitive.
+- [ ] Install the candidate on a backed-up Emby server and run the applicable
+  scenarios in [Live-server and accessibility checks](#live-server-and-accessibility-checks).
+  Record the Emby version, environments and results.
+
 ## Limits and recovery
 
 Optional stored-library observation is additive to strict staged-folder
@@ -1003,8 +1066,12 @@ dotnet test MediaBrowser.Plugins.TuneIn.sln -c Release
 node --test MediaBrowser.Plugins.TuneIn.Tests\configPage.test.cjs
 ```
 
-Tests need the .NET 8 SDK and Node.js. Set `TUNEIN_TEST_FFMPEG` to an FFmpeg
-executable to include the real decoder tests; they are skipped otherwise.
+The plugin still targets `netstandard2.0` for Emby compatibility; the separate
+test project targets supported .NET 10. The previous `net8.0` test runtime
+reached end of support on November 10, 2026, so test execution no longer relies
+on it. This test-framework target does not change the plugin's target framework
+or declare that Emby Server requires .NET 10. Set `TUNEIN_TEST_FFMPEG` to an
+FFmpeg executable to include the real decoder tests; they are skipped otherwise.
 Assembly and file versions come from the project or explicit build properties;
 a locally versioned DLL does not imply a corresponding published release.
 
@@ -1055,10 +1122,9 @@ single-category refreshes, schedules, interrupted imports, cleanup and stop,
 and playback (including introductions and changing settings during playback).
 
 Accessibility review is not a WCAG 2.2 AA conformance claim. The periodic banner
-honors reduced-motion preferences and previously saved browser-local pause
-preferences; the pause control is currently hidden. Record
-any remaining keyboard, screen-reader, touch and theme checks and the environments
-used.
+honors reduced-motion preferences and a browser-local animation toggle in
+Advanced Settings. Record any remaining keyboard, screen-reader, touch and theme
+checks and the environments used.
 
 ## License
 

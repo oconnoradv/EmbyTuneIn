@@ -765,25 +765,43 @@
         }
         .tuneInRefreshCategories li {
             display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
+            flex-direction: column;
+            align-items: stretch;
             gap: .25em 1em;
             padding: .35em .45em;
             border: 2px solid var(--tunein-neutral-border);
             border-radius: .3em;
         }
+        .tuneInRefreshCategoryHeader {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 22ch);
+            align-items: center;
+            gap: .25em 1em;
+        }
         .tuneInRefreshCategoryCaption {
             display: inline-flex;
             align-items: center;
             flex-wrap: wrap;
+            min-inline-size: 0;
+        }
+        .tuneInRefreshCategoryLastRefresh {
+            grid-column: 2;
+            text-align: end;
+            overflow-wrap: anywhere;
+            font-size: .85em;
         }
         .tuneInRefreshCategoryActions {
             display: flex;
             align-items: center;
             flex-wrap: wrap;
             gap: .5em;
-            margin-inline-start: auto;
+            margin-inline-start: 0;
+            min-inline-size: 0;
+            justify-content: flex-end;
+        }
+        @container tunein-page (max-width: 38em) {
+            .tuneInRefreshCategoryHeader { grid-template-columns: minmax(0, 1fr); }
+            .tuneInRefreshCategoryLastRefresh { grid-column: 1; }
         }
         .tuneInRefreshCategoryActions select:disabled {
             color: inherit !important;
@@ -1151,9 +1169,6 @@
         .tuneInHero[hidden] {
             display: none;
         }
-        .tuneInHeroMotionControls[hidden] {
-            display: none !important;
-        }
         .tuneInHeroArt {
             display: block;
             width: 100%;
@@ -1429,6 +1444,18 @@
                     <details class="tuneInAdvancedSettings">
                         <summary><span>Advanced Settings</span> <a href="#tuneInAdvancedGuide" class="tuneInAdvancedGuideLink" aria-label="Advanced settings guidance">Guidance</a></summary>
                         <p class="fieldDescription">Advanced options affect discovery, imports, playback and diagnostics. Change them only when needed.</p>
+                        <div class="inputContainer tuneInHeroMotionSetting">
+                            <div class="tuneInFieldHeading">
+                                <label class="emby-checkbox-label">
+                                    <input type="checkbox" is="emby-checkbox" class="tuneInHeroMotion" aria-describedby="tuneInHeroMotionHint tuneInHeroMotionStatus" />
+                                    <span>Animate the TuneIn logo</span>
+                                </label>
+                                <details class="tuneInHelp"><summary aria-label="Help: Animate the TuneIn logo">?</summary>
+                                    <div class="fieldDescription" id="tuneInHeroMotionHint">This browser-only preference controls the animated control-panel logo. It does not change saved TuneIn settings.</div>
+                                </details>
+                            </div>
+                            <p id="tuneInHeroMotionStatus" class="fieldDescription tuneInHeroMotionStatus" role="status" aria-live="polite"></p>
+                        </div>
                         <details class="tuneInCompactSettings">
                             <summary>Discovery limits</summary>
                         <div class="tuneInFieldHeading"><label class="emby-checkbox-label">
@@ -1622,11 +1649,6 @@
                         </details>
                     </details>
                 </fieldset>
-                <div class="inputContainer tuneInHeroMotionControls" hidden>
-                    <button is="emby-button" type="button" class="raised button-submit tuneInHeroMotion" aria-describedby="tuneInHeroMotionHint tuneInHeroMotionStatus">Pause animation</button>
-                    <p id="tuneInHeroMotionHint" class="fieldDescription">Applies immediately in this browser; saving settings is not required.</p>
-                    <p id="tuneInHeroMotionStatus" class="tuneInHeroMotionStatus" role="status"></p>
-                </div>
             </details>
                 <dialog class="tuneInRecoveryDialog discoveryRiskDialog" aria-labelledby="discoveryRiskTitle" aria-describedby="discoveryRiskDescription">
                     <h3 id="discoveryRiskTitle">Experimental discovery imports</h3>

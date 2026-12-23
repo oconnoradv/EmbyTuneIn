@@ -1,0 +1,68 @@
+name: Release checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan tracked history and working tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse --is-shallow-repository)" = false
+          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
+            --output "$RUNNER_TEMP/gitleaks.tar.gz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  '"$RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --status
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git . --redact=100 --no-banner --exit-code 1
+          "$RUNNER_TEMP/gitleaks" dir . --redact=100 --no-banner --exit-code 1
+
+  dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Test audit helper guards
+        shell: pwsh
+        run: ./automation/tests/dotnet-audit.tests.ps1
+      - name: Test .NET support helper guards
+        shell: pwsh
+        run: ./automation/tests/dotnet-support.tests.ps1
+      - name: Check .NET support status
+        shell: pwsh
+        run: ./automation/dotnet-support.ps1 -Project 'MediaBrowser.Plugins.TuneIn.sln' -Configuration Release
+      - name: Restore and audit direct and transitive dependencies
+        shell: pwsh
+        run: ./automation/dotnet-audit.ps1 -Project 'MediaBrowser.Plugins.TuneIn.sln' -NuGetConfig 'NuGet.Config'
+      - name: Build release
+        run: dotnet build 'MediaBrowser.Plugins.TuneIn.sln' --configuration Release --no-restore
+      - name: Run tests
+        run: dotnet test 'MediaBrowser.Plugins.TuneIn.Tests/MediaBrowser.Plugins.TuneIn.Tests.csproj' --configuration Release --no-restore
+
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.x
+      - name: Run dashboard tests
+        run: node --test MediaBrowser.Plugins.TuneIn.Tests/configPage.test.cjs

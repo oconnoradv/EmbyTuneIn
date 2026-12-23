@@ -1324,6 +1324,82 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             Assert.StartsWith("Needs refresh", restarted.Status().Categories.Single(category => category.Category == "music").State);
         }
 
+        [Fact]
+        public async Task CategoryLastRefreshDatesPersistPerCategoryAndSurviveRestart()
+        {
+            using var fixture = new ExperimentalImportFixture(includeMusic: true);
+            using var refresh = fixture.Create(allowScoped: true);
+            refresh.Start();
+            await WaitUntilIdle(refresh);
+            var initialMusic = fixture.Category("music").LastRefreshUtc;
+            var initialTalk = fixture.Category("talk").LastRefreshUtc;
+            Assert.NotNull(initialMusic);
+            Assert.NotNull(initialTalk);
+            Assert.Equal(initialMusic, refresh.Status().Categories.Single(category => category.Category == "music").LastRefreshUtc);
+
+            refresh.Start("music");
+            await WaitUntilIdle(refresh);
+            var refreshedMusic = fixture.Category("music").LastRefreshUtc;
+            Assert.NotNull(refreshedMusic);
+            Assert.True(refreshedMusic.Value >= initialMusic.Value);
+            Assert.Equal(initialTalk, fixture.Category("talk").LastRefreshUtc);
+
+            using var restarted = fixture.Create(allowScoped: true);
+            Assert.Equal(refreshedMusic, restarted.Status().Categories.Single(category => category.Category == "music").LastRefreshUtc);
+            Assert.Equal(initialTalk, restarted.Status().Categories.Single(category => category.Category == "talk").LastRefreshUtc);
+        }
+
+        [Fact]
+        public async Task LimitedMusicDiscoveryRecordsSubgenreSettingAndClearsRefreshRequirement()
+        {
+            var config = new PluginConfiguration
+            {
+                SchemaVersion = 1, ConfigurationCompleted = true, EnableMusic = true,
+                TraversalDepthLimit = 5, IncludeMusicSubgenres = true
+            };
+            const string genre = "g71";
+            config.Music.Add(new CatalogSelection { Id = genre, Enabled = true });
+            var fetches = 0;
+            var directory = new TuneInDirectory(() => config, (request, _) =>
+            {
+                var index = ++fetches;
+                var id = request.Parameters.GetValueOrDefault("id");
+                var nextId = id == genre ? "c100002515" : id;
+                var row = index < 12
+                    ? $"<outline type='link' key='nextStations' text='More' URL='https://opml.radiotime.com/Browse.ashx?id={nextId}&amp;offset={index}&amp;filter=s'/>"
+                    : "<outline type='audio' guide_id='s1' text='Radio'/>";
+                return Task.FromResult(XDocument.Parse($"<opml><body>{row}</body></opml>"));
+            });
+            var channel = new TuneInChannel(directory);
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-subgenre-limited-{Guid.NewGuid():N}.xml");
+            try
+            {
+                var store = new TuneInRefreshStore(path);
+                TuneInRefresh Create() => new TuneInRefresh(directory, store, () => channel,
+                    (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                    (_, staged, __, token) =>
+                    {
+                        var stations = ReadStagedTree(staged, token, staged.ImportRefreshLevel)[TuneInBrowsing.CategoryName("music")];
+                        Assert.Empty(stations);
+                        staged.Verify();
+                        return Task.CompletedTask;
+                    }, null);
+                using (var refresh = Create())
+                {
+                    refresh.Start("music");
+                    await WaitUntilIdle(refresh);
+                    Assert.Equal("Limited", refresh.Status().State);
+                    Assert.Contains("depth limit 5", refresh.Status().Categories.Single().LimitReason);
+                    Assert.True(store.Read().Categories.Single(category => category.Category == "music").MusicSubgenres);
+                }
+                using var restarted = Create();
+                var music = restarted.Status().Categories.Single(category => category.Category == "music");
+                Assert.Equal("Limited (imported)", music.State);
+                Assert.StartsWith("TuneIn traversal depth limit 5", music.LimitReason);
+            }
+            finally { File.Delete(path); }
+        }
+
         private static async Task WaitUntilCleanupIdle(TuneInRefresh refresh)
         {
             Assert.True(await Task.Run(() => SpinWait.SpinUntil(

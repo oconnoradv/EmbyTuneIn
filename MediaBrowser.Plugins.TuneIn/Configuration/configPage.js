@@ -2186,9 +2186,13 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             list.textContent = '';
             categories.forEach(function (item) {
                 var row = document.createElement('li');
+                var header = document.createElement('div');
+                header.className = 'tuneInRefreshCategoryHeader';
                 var caption = document.createElement('span');
                 caption.className = 'tuneInRefreshCategoryCaption';
                 var captionText = document.createElement('span');
+                var lastRefresh = document.createElement('span');
+                lastRefresh.className = 'tuneInRefreshCategoryLastRefresh';
                 var indicator = document.createElement('span');
                 indicator.className = 'tuneInActivity';
                 indicator.hidden = true;
@@ -2237,13 +2241,16 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                         return confirmChannelSchedule(instance, categoryLabel(item.Name), item.Category, schedule, previous);
                     renderScheduleCheck(instance);
                 });
-                row.appendChild(caption);
+                header.appendChild(caption);
+                header.appendChild(lastRefresh);
+                row.appendChild(header);
                 actions.appendChild(counts);
                 actions.appendChild(control);
                 actions.appendChild(schedule);
                 row.appendChild(actions);
                 list.appendChild(row);
-                rows.set(item.Category, { row: row, caption: captionText, indicator: indicator, control: control, schedule: schedule, counts: countValues });
+                rows.set(item.Category, { row: row, caption: captionText, indicator: indicator,
+                    lastRefresh: lastRefresh, control: control, schedule: schedule, counts: countValues });
             });
             $(list).trigger('create');
         }
@@ -2267,6 +2274,9 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 text = formatMessage('categoryNoLanguageStations', { status: text });
             var caption = rows.get(item.Category).caption;
             if (caption.textContent !== text) caption.textContent = text;
+            var lastRefreshText = 'Last Refresh Date: ' + (item.LastRefreshUtc ? localDate(item.LastRefreshUtc) : 'Not recorded');
+            var lastRefresh = rows.get(item.Category).lastRefresh;
+            if (lastRefresh.textContent !== lastRefreshText) lastRefresh.textContent = lastRefreshText;
             var values = rows.get(item.Category).counts;
             function count(value) {
                 return typeof value === 'number' && Number.isInteger(value) && value >= 0
@@ -3130,8 +3140,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         view.querySelector('.tuneInLibraryNameSave').addEventListener('click', function () { return saveLibraryName(instance, false); });
         view.querySelector('.tuneInLibraryNameReset').addEventListener('click', function () { return saveLibraryName(instance, true); });
         view.querySelector('.tuneInLibraryNameReload').addEventListener('click', function () { return loadLibraryName(instance); });
-        view.querySelector('.tuneInHeroMotion').addEventListener('click', function () {
-            instance.heroMotionPaused = !instance.heroMotionPaused;
+        view.querySelector('.tuneInHeroMotion').addEventListener('change', function () {
+            instance.heroMotionPaused = !this.checked;
             try {
                 window.localStorage.setItem('tunein.hero.motion.paused', String(instance.heroMotionPaused));
                 instance.heroMotionStorageError = false;
@@ -3527,12 +3537,12 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
 
     function renderHeroMotion(instance) {
         var reduced = instance.heroMotionMedia && instance.heroMotionMedia.matches;
-        var button = instance.view.querySelector('.tuneInHeroMotion');
+        var toggle = instance.view.querySelector('.tuneInHeroMotion');
         var status = instance.view.querySelector('.tuneInHeroMotionStatus');
         instance.view.querySelector('.tuneInHero').setAttribute('data-motion-paused',
             String(!!reduced || !!instance.heroMotionPaused));
-        button.textContent = instance.heroMotionPaused ? 'Resume animation' : 'Pause animation';
-        button.disabled = !!reduced;
+        toggle.checked = !reduced && !instance.heroMotionPaused;
+        toggle.disabled = !!reduced;
         status.textContent = reduced ? 'Animation paused by your device\'s reduced-motion setting.'
             : instance.heroMotionStorageError ? 'Browser storage unavailable; this choice will not be saved.' : '';
     }
