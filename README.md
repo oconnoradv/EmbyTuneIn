@@ -8,44 +8,41 @@
 ## Fork prerelease and upstream review
 
 This branch tracks the upstream baseline. For the fork's current prerelease,
-see the [RC5.13 release](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.13)
-and its [documentation](https://github.com/oconnoradv/EmbyTuneIn/blob/v1.2.10-music-refresh-resilience-rc.5.13/README.md).
+see the [RC5.15 release](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.15)
+and its [documentation](https://github.com/oconnoradv/EmbyTuneIn/blob/v1.2.10-music-refresh-resilience-rc.5.15/README.md).
+The tagged documentation is a release-time snapshot; see the issue list
+below for the current tracking status.
 The [upstream review roadmap](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-implementation-overview/docs/review/README.md)
 describes the proposed PR layers. The prerelease is not an upstream release.
 
 ## Open issues and future enhancements
 
-Recommended triage order as of **2026-12-22**, not a committed delivery schedule
+Recommended triage order as of **2026-12-23**, not a committed delivery schedule
 or an implementation dependency order. Reported defects still need diagnosis;
 research items remain evidence-gated. A demonstrated data-integrity problem or
 core playback/refresh blocker takes precedence regardless of rank.
 
 | Rank | Follow-up | Priority and reason |
 | --- | --- | --- |
-| 1 | [Music topic pagination (#13)](https://github.com/oconnoradv/EmbyTuneIn/issues/13) | High: reproduced catalog omission with verified provider continuation pairs. |
-| 2 | [Optional music subgenre folders (#31)](https://github.com/oconnoradv/EmbyTuneIn/issues/31) | Medium-high: reproduced nested-folder omission; proposed setting defaults On. |
-| 3 | [Stable library identity and admin rename (#30)](https://github.com/oconnoradv/EmbyTuneIn/issues/30) | Medium-high: reported rename-related lookup failures; identity correctness comes before the naming convenience. |
-| 4 | [Missing iOS administration menu (#27)](https://github.com/oconnoradv/EmbyTuneIn/issues/27) | Medium: restore native-app administration access; browser settings remain a workaround. |
-| 5 | [Browser-local animation pause (#28)](https://github.com/oconnoradv/EmbyTuneIn/issues/28) | Medium: accessible control of recurring motion, not only visual polish. |
-| 6 | [Emby transport failure recovery (#25)](https://github.com/oconnoradv/EmbyTuneIn/issues/25) | Medium, evidence-gated: verify transient exception handling; elevate if a normal refresh is blocked. |
-| 7 | [Rejected By Location filters (#16)](https://github.com/oconnoradv/EmbyTuneIn/issues/16) | Medium, evidence-gated: obtain failing provider values before widening validation. |
-| 8 | [Verifiable changed-token import identity (#11)](https://github.com/oconnoradv/EmbyTuneIn/issues/11) | Medium, research: preserve safety gates on experimental imports until identity is verifiable. |
-| 9 | [Diagnostics for other modules (#20)](https://github.com/oconnoradv/EmbyTuneIn/issues/20) | Medium: improve investigation of playback, artwork and dashboard failures without weakening privacy. |
-| 10 | [Additive import inventory verification (#21)](https://github.com/oconnoradv/EmbyTuneIn/issues/21) | Deferred design: supplement, never replace, strict traversal and folder-placement verification. |
-| 11 | [Multiple refresh recovery debts (#22)](https://github.com/oconnoradv/EmbyTuneIn/issues/22) | Deferred design: substantial durable-state redesign; retain current reconciliation-first safeguards. |
-| 12 | [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | Enhancement: improve language access after the correctness and access fixes above. |
-| 13 | [Per-streak rate-limit wait budget (#17)](https://github.com/oconnoradv/EmbyTuneIn/issues/17) | Optional tuning: evaluate without changing current defaults speculatively. |
-| 14 | [Overlap next-category discovery and import (#15)](https://github.com/oconnoradv/EmbyTuneIn/issues/15) | Deferred optimization: preserve import isolation and recovery before pursuing throughput. |
-| 15 | [Enriched live now-playing metadata (#23)](https://github.com/oconnoradv/EmbyTuneIn/issues/23) | Optional enrichment: lower priority than reliable playback and catalog correctness. |
-| 16 | [Playback transfer stops the stream (#29)](https://github.com/oconnoradv/EmbyTuneIn/issues/29) | Not yet reproducible: preserve the report and reprioritize if repeatable evidence emerges. |
+| 1 | [Missing iOS administration menu (#27)](https://github.com/oconnoradv/EmbyTuneIn/issues/27) | Medium: restore native-app administration access; browser settings remain a workaround. |
+| 2 | [Banner motion preferences (#28)](https://github.com/oconnoradv/EmbyTuneIn/issues/28) | Open: the browser-local toggle was delivered in RC5.15; the issue description still reflects the earlier plan. |
+| 3 | [Emby transport failure recovery (#25)](https://github.com/oconnoradv/EmbyTuneIn/issues/25) | Medium, evidence-gated: verify transient exception handling; elevate if a normal refresh is blocked. |
+| 4 | [Verifiable changed-token import identity (#11)](https://github.com/oconnoradv/EmbyTuneIn/issues/11) | Medium, research: preserve safety gates on experimental imports until identity is verifiable. |
+| 5 | [Diagnostics for other modules (#20)](https://github.com/oconnoradv/EmbyTuneIn/issues/20) | Medium: improve investigation of playback, artwork and dashboard failures without weakening privacy. |
+| 6 | [Additive import inventory verification (#21)](https://github.com/oconnoradv/EmbyTuneIn/issues/21) | Deferred design: supplement, never replace, strict traversal and folder-placement verification. |
+| 7 | [Multiple refresh recovery debts (#22)](https://github.com/oconnoradv/EmbyTuneIn/issues/22) | Deferred design: substantial durable-state redesign; retain current reconciliation-first safeguards. |
+| 8 | [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | Enhancement: improve language access after the correctness and access fixes above. |
+| 9 | [Overlap next-category discovery and import (#15)](https://github.com/oconnoradv/EmbyTuneIn/issues/15) | Deferred optimization: preserve import isolation and recovery before pursuing throughput. |
 
-These are tracked follow-ups, not features shipped in RC5.13 build `1.2.10.19`.
-Pagination is an unconditional correctness fix; the separate subgenre setting
-is proposed to default On, preserve explicit Off values and trigger safe Music
-catalog rediscovery when changed. Off must not hide explicitly selected genres
-or disable normal pagination. Neither change is implemented yet.
-See the [music catalog follow-up scope](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-implementation-overview/docs/review/README.md#music-catalog-follow-ups-not-implemented)
-for evidence, limits and planned Layer E integration.
+Enriched live now-playing metadata is tracked separately in
+[oconnoradv/EmbyMusicVisualizer#1](https://github.com/oconnoradv/EmbyMusicVisualizer/issues/1).
+Music pagination ([#13](https://github.com/oconnoradv/EmbyTuneIn/issues/13)),
+subgenre folders ([#31](https://github.com/oconnoradv/EmbyTuneIn/issues/31))
+and library naming ([#30](https://github.com/oconnoradv/EmbyTuneIn/issues/30))
+were implemented in fork prereleases and those issues are closed. These changes
+have not yet been submitted upstream as Layer E. See the historical
+[music catalog follow-up scope](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-implementation-overview/docs/review/README.md#music-catalog-follow-ups-not-implemented)
+for earlier evidence and limitations.
 
 ## Development
 
