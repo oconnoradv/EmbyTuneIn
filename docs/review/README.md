@@ -157,7 +157,7 @@ when the destination is missing or changed.
 
 See the fork's [open issues](https://github.com/oconnoradv/EmbyTuneIn/issues)
 and [recommended priority order](https://github.com/oconnoradv/EmbyTuneIn#open-issues-and-future-enhancements)
-(updated 2026-12-22). Preparation branches may contain older backlog snapshots.
+(updated 2026-12-23). Preparation branches may contain older backlog snapshots.
 The order is triage guidance, not a delivery commitment or dependency order;
 not every item belongs in the upstream layers. Demonstrated data-integrity or
 core playback/refresh blockers take precedence, without relaxing safety gates.
