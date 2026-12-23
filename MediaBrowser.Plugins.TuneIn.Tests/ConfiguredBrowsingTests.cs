@@ -1000,7 +1000,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             Assert.Contains(">Settings<span class=\"settingsSavedState\"></span></summary>", html);
             Assert.Contains("Enable TuneIn Station Filtering", html);
             Assert.Contains("TuneIn Library Content Deletion", html);
-            Assert.Contains("<div class=\"auto-center tuneInPanelLayout\">", html);
+            Assert.Contains("<div class=\"tuneInPanelLayout\">", html);
             Assert.Contains("class=\"tuneInSection tuneInNeutralPanel tuneInRefresh\"", html);
             Assert.Contains("class=\"tuneInActivity maintenanceIndicator\"", html);
             Assert.Contains("class=\"tuneInActivity refreshIndicator\"", html);
