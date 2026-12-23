@@ -12,9 +12,10 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> The RC5.15 candidate (build `1.2.10.22`) has completed user-reported manual
-> testing. A complete test matrix has not been established. Back up Emby,
-> including library metadata and TuneIn configuration, before installing.
+> [RC5.15 (build `1.2.10.22`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.15)
+> is published as a prerelease and has completed user-reported manual testing.
+> A complete test matrix has not been established. Back up Emby, including
+> library metadata and TuneIn configuration, before installing.
 > Reload the dashboard without its browser cache after updating.
 >
 > Discovery-time imports remain experimental and off by default. Their optional
@@ -76,7 +77,7 @@ core playback/refresh blocker takes precedence regardless of rank.
 | Rank | Follow-up | Priority and reason |
 | --- | --- | --- |
 | 1 | [Missing iOS administration menu (#27)](https://github.com/oconnoradv/EmbyTuneIn/issues/27) | Medium: restore native-app administration access; browser settings remain a workaround. |
-| 2 | [Banner motion preferences (#28)](https://github.com/oconnoradv/EmbyTuneIn/issues/28) | Delivered in RC5.15 (build `1.2.10.22`); user-reported manual testing is complete. |
+| 2 | [Banner motion preferences (#28)](https://github.com/oconnoradv/EmbyTuneIn/issues/28) | Delivered in [RC5.15 (build `1.2.10.22`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.15); user-reported manual testing is complete. |
 | 3 | [Emby transport failure recovery (#25)](https://github.com/oconnoradv/EmbyTuneIn/issues/25) | Medium, evidence-gated: verify transient exception handling; elevate if a normal refresh is blocked. |
 | 4 | [Rejected By Location filters (#16)](https://github.com/oconnoradv/EmbyTuneIn/issues/16) | Medium, evidence-gated: obtain failing provider values before widening validation. |
 | 5 | [Verifiable changed-token import identity (#11)](https://github.com/oconnoradv/EmbyTuneIn/issues/11) | Medium, research: preserve safety gates on experimental imports until identity is verifiable. |
