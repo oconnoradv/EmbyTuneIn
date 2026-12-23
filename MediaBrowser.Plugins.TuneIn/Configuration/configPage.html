@@ -383,11 +383,12 @@
         .tuneInWorkspace {
             display: grid;
             max-width: 80ch;
-            margin-inline: auto;
+            margin-inline: 0;
         }
         .tuneInPanelLayout {
             min-width: 0;
             width: 100%;
+            margin-inline: 0;
         }
         .tuneInReadiness {
             min-width: 0;
@@ -445,11 +446,12 @@
             .tuneInReadiness label > span { border-inline-start-color: CanvasText; }
             .tuneInReadiness input:checked + span { border-inline-start-style: double; }
         }
-        @media (min-width: 900px) {
+        @container tunein-page (min-width: 850px) {
+          @media (min-width: 900px) {
             .tuneInWorkspace {
                 max-width: calc(80ch + 340px + 1em);
                 grid-template-columns: minmax(0, 80ch) minmax(280px, 340px);
-                justify-content: center;
+                justify-content: start;
                 align-items: start;
                 gap: 1em;
             }
@@ -468,8 +470,9 @@
             .tuneInWorkspace > .tuneInReadiness[hidden] + .tuneInPanelLayout {
                 grid-column: 1 / -1;
                 max-inline-size: 80ch;
-                margin-inline: auto;
+                margin-inline: 0;
             }
+          }
         }
         [data-controller="__plugin/tuneinjs"] {
             scroll-padding-block-start: calc(var(--tunein-header-height, 0px) + .25rem);
@@ -477,6 +480,7 @@
         [data-controller="__plugin/tuneinjs"] > .scrollSlider {
             /* Keep positioned Emby controls in the slider's scrolling coordinate space. */
             position: relative;
+            container: tunein-page / inline-size;
         }
         .tuneInPinned {
             position: relative;
@@ -1253,7 +1257,7 @@
             </ul>
             <p class="fieldDescription">Start the first refresh manually. Emby's Refresh Internet Channels task does not need to run first.</p>
         </section>
-        <div class="auto-center tuneInPanelLayout">
+        <div class="tuneInPanelLayout">
         <div class="tuneInHero" hidden>
             <img class="tuneInHeroArt" alt="TuneIn Control Panel artwork, Powered by TuneIn" width="1280" height="360" decoding="async">
             <span class="tuneInHeroWave" aria-hidden="true"></span>

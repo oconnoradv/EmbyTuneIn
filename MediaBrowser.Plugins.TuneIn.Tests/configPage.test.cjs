@@ -849,17 +849,17 @@ test('Catalog Refresh uses the native submit theme for its actions and inherits 
 
 test('main settings, refresh, and maintenance share one width container', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
-    assert.match(html, /<div class="tuneInWorkspace">\s*<section class="tuneInReadiness"[\s\S]*?<\/section>\s*<div class="auto-center tuneInPanelLayout">\s*<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<div class="tuneInPinned"[^>]*>[\s\S]*?<\/div>\s*<form id="tuneInSettingsForm">[\s\S]*?<\/form>\s*<details class="tuneInSection tuneInNeutralPanel tuneInRefresh"/);
+    assert.match(html, /<div class="tuneInWorkspace">\s*<section class="tuneInReadiness"[\s\S]*?<\/section>\s*<div class="tuneInPanelLayout">\s*<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<div class="tuneInPinned"[^>]*>[\s\S]*?<\/div>\s*<form id="tuneInSettingsForm">[\s\S]*?<\/form>\s*<details class="tuneInSection tuneInNeutralPanel tuneInRefresh"/);
     assert.match(html, /<\/details>\s*<dialog id="tuneInRefreshGuide"[\s\S]*?<\/dialog>\s*<details class="tuneInSection tuneInNeutralPanel">\s*<summary class="maintenanceSummary tuneInGuideSummary">/);
-    assert.match(html, /\.tuneInWorkspace\s*\{[^}]*max-width:\s*80ch/);
-    assert.match(html, /@media \(min-width:\s*900px\)\s*\{\s*\.tuneInWorkspace\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*80ch\)\s*minmax\(280px,\s*340px\)/s);
+    assert.match(html, /\.tuneInWorkspace\s*\{[^}]*max-width:\s*80ch;[^}]*margin-inline:\s*0/s);
+    assert.match(html, /@container tunein-page \(min-width:\s*850px\)\s*\{\s*@media \(min-width:\s*900px\)\s*\{\s*\.tuneInWorkspace\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*80ch\)\s*minmax\(280px,\s*340px\);[^}]*justify-content:\s*start/s);
     const checklist = html.match(/\.tuneInWorkspace > \.tuneInReadiness:not\(\[hidden\]\)\s*\{([^}]+)\}/)[1];
     assert.match(checklist, /position:\s*sticky;[^}]*top:\s*1em;[^}]*margin-block-start:\s*calc\(72px\s*\+\s*\.35em\)/s);
     assert.doesNotMatch(checklist, /(?:max-(?:block-size|height)|overflow(?:-y)?)\s*:/);
     assert.match(html, /\.tuneInReadiness\s*\{[^}]*background:\s*transparent/);
     assert.match(html, /\.tuneInReadiness input:checked \+ span\s*\{[^}]*border-color:\s*#52a65b/);
-    assert.match(html, /\.tuneInWorkspace > \.tuneInReadiness\[hidden\] \+ \.tuneInPanelLayout\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;[^}]*max-inline-size:\s*80ch/s);
-    assert.match(html, /\[data-controller="__plugin\/tuneinjs"\]\s*>\s*\.scrollSlider\s*\{[^}]*position:\s*relative/);
+    assert.match(html, /\.tuneInWorkspace > \.tuneInReadiness\[hidden\] \+ \.tuneInPanelLayout\s*\{[^}]*grid-column:\s*1\s*\/\s*-1;[^}]*max-inline-size:\s*80ch;[^}]*margin-inline:\s*0/s);
+    assert.match(html, /\[data-controller="__plugin\/tuneinjs"\]\s*>\s*\.scrollSlider\s*\{[^}]*position:\s*relative;[^}]*container:\s*tunein-page\s*\/\s*inline-size/s);
     assert.match(html, /\.tuneInActivity\s*\{[^}]*animation:\s*tuneInActivityPulse/);
     assert.match(html, /\.tuneInActivity\s*\{[^}]*background-color:\s*#fff0c2/);
     assert.match(html, /@keyframes tuneInActivityPulse\s*\{\s*50%\s*\{\s*background-color:\s*#ffcb71/);
@@ -2991,7 +2991,7 @@ test('reopening waits for an earlier unlock request before locking', async () =>
 test('settings lock and accessible help stay in the pinned header, with version beside Global Settings', () => {
     const html = fs.readFileSync(path.join(configDir, 'configPage.html'), 'utf8');
     const header = html.match(/<div class="tuneInPinned"[\s\S]*?(?=<form id="tuneInSettingsForm">)/)[0];
-    assert.match(html, /<div class="auto-center tuneInPanelLayout">\s*<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<div class="tuneInPinned"/);
+    assert.match(html, /<div class="tuneInPanelLayout">\s*<div class="tuneInHero" hidden>[\s\S]*?<\/div>\s*<div class="tuneInPinned"/);
     assert.doesNotMatch(header, /class="tuneInHero"/);
     const controls = header.match(/<div class="tuneInLockControls">([\s\S]*?)<p id="tuneInLockStatus"/)[1];
     assert.match(controls, /<p class="status settingsChangeNotice" role="status" aria-live="polite" hidden>[\s\S]*?<\/p>\s*<div class="tuneInLockActions">\s*<label class="tuneInLockToggle">/);
