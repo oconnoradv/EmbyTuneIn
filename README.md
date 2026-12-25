@@ -8,8 +8,8 @@
 ## Fork prerelease and upstream review
 
 This branch tracks the upstream baseline. For the fork's current prerelease,
-see the [RC5.15 release](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.15)
-and its [documentation](https://github.com/oconnoradv/EmbyTuneIn/blob/v1.2.10-music-refresh-resilience-rc.5.15/README.md).
+see the [RC5.16 release](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.16)
+and its [documentation](https://github.com/oconnoradv/EmbyTuneIn/blob/v1.2.10-music-refresh-resilience-rc.5.16/README.md).
 The tagged documentation is a release-time snapshot; see the issue list
 below for the current tracking status.
 The [upstream review roadmap](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-implementation-overview/docs/review/README.md)
@@ -30,7 +30,7 @@ core playback/refresh blocker takes precedence regardless of rank.
 | 4 | [Diagnostics for other modules (#20)](https://github.com/oconnoradv/EmbyTuneIn/issues/20) | Medium: improve investigation of playback, artwork and dashboard failures without weakening privacy. |
 | 5 | [Additive import inventory verification (#21)](https://github.com/oconnoradv/EmbyTuneIn/issues/21) | Deferred design: supplement, never replace, strict traversal and folder-placement verification. |
 | 6 | [Multiple refresh recovery debts (#22)](https://github.com/oconnoradv/EmbyTuneIn/issues/22) | Deferred design: substantial durable-state redesign; retain current reconciliation-first safeguards. |
-| 7 | [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | Enhancement: improve language access after the correctness and access fixes above. |
+| 7 | [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | In progress: English, German and Japanese catalogs are implemented; review and additional language coverage remain open. |
 | 8 | [Overlap next-category discovery and import (#15)](https://github.com/oconnoradv/EmbyTuneIn/issues/15) | Deferred optimization: preserve import isolation and recovery before pursuing throughput. |
 
 Enriched live now-playing metadata is tracked separately in
