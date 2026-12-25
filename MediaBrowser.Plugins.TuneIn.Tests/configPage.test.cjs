@@ -4266,6 +4266,28 @@ test('shared library language is saved without starting a refresh', async () => 
     assert.equal(app.refresh.filter(request => request.options?.url?.route === 'TuneIn/Refresh/Start').length, starts);
 });
 
+test('shared library menu offers all advertised TuneIn locales and preserves legacy selections', async () => {
+    const html = readDashboardHtml();
+    const menu = html.match(/<select[^>]*id="tuneInLibraryLanguage"[\s\S]*?<\/select>/)[0];
+    for (const locale of ['nl-NL', 'fr-FR', 'de-DE', 'hi-IN', 'it-IT', 'ja-JP',
+        'ko-KR', 'pt-PT', 'ru-RU', 'zh-CN', 'es-ES', 'sv-SV', 'zh-TW',
+        'tr-TR', 'en-GB', 'en-US']) {
+        assert.match(menu, new RegExp(`<option value="${locale}"`));
+    }
+    for (const locale of ['de', 'ja', 'zh-TW', 'en-GB']) {
+        const app = harness();
+        const visit = app.instance.onResume();
+        app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, EnableTalk: true, LibraryLanguage: locale });
+        await visit;
+        assert.equal(app.elements['.libraryLanguage'].value, locale);
+        app.formHandlers.submit({ preventDefault() {} });
+        await settle();
+        assert.equal(app.writes[0].config.LibraryLanguage, locale);
+        assert.equal(app.elements['.libraryLanguageRefreshNotice'].hidden, true);
+        app.instance.onPause();
+    }
+});
+
 for (const locale of ['de', 'ja']) {
     test(`language-change reminder uses the ${locale} control-panel translation`, async () => {
         const app = harness(false, false, false, false, false, false, undefined, { locale });

@@ -305,7 +305,7 @@ namespace MediaBrowser.Plugins.TuneIn
             ValidateStoredLibraryObservation(value);
             if (value.PodcastEpisodeOrder != null && !new[] { "Latest", "Oldest", "Provider" }.Contains(value.PodcastEpisodeOrder))
                 throw new ArgumentException("Invalid podcast episode order.");
-            if (value.LibraryLanguage != null && !new[] { "en", "de", "ja" }.Contains(value.LibraryLanguage))
+            if (value.LibraryLanguage != null && !TuneInLocalizationService.IsSupportedLibraryLanguage(value.LibraryLanguage))
                 throw new ArgumentException("Invalid TuneIn library language.");
             ValidateProgressiveSettings(value);
             if (value.ImportDeadlineHours < PluginConfiguration.MinImportDeadlineHours

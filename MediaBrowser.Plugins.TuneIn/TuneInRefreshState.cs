@@ -319,7 +319,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     || category.StationCounts?.NotInLatestDiscovery > TuneInStagedImport.MaxItems
                     || (category.StationCounts?.EmbyCountError?.Length ?? 0) > 100
                     || (category.RootName?.Length ?? 0) > 256 || (category.RootManagedName?.Length ?? 0) > 256
-                    || category.LibraryLanguage != null && !new[] { "en", "de", "ja" }.Contains(category.LibraryLanguage)
+                    || category.LibraryLanguage != null && !TuneInLocalizationService.IsSupportedLibraryLanguage(category.LibraryLanguage)
                     || !ValidLockedFields(category.RootLockedFields)
                     || category.Fingerprint?.Length != 64)
                 || checkpoint.Categories.Select(category => category.Category).Distinct().Count() != checkpoint.Categories.Count

@@ -311,11 +311,16 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 requireExactInventory: true));
         }
 
-        [Fact]
-        public void LocalizedCommittedTreeRemainsAvailableUntilThatCategoryIsRefreshed()
+        [Theory]
+        [InlineData("de")]
+        [InlineData("fr-FR")]
+        [InlineData("zh-CN")]
+        [InlineData("zh-TW")]
+        [InlineData("en-GB")]
+        public void LocalizedCommittedTreeRemainsAvailableUntilThatCategoryIsRefreshed(string locale)
         {
             var config = new PluginConfiguration
-            { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true, LibraryLanguage = "de" };
+            { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true, LibraryLanguage = locale };
             var directory = new TuneInDirectory(() => config, (_, _) => throw new InvalidOperationException());
             var snapshot = directory.Snapshot();
             var channel = new TuneInChannel(directory);
@@ -329,7 +334,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                     ConfigurationKey = snapshot.Key,
                     Categories = new List<TuneInCategorySnapshot> { new TuneInCategorySnapshot
                     {
-                        Category = "talk", RootId = root.Id, RootName = "Gespräch", LibraryLanguage = "de",
+                        Category = "talk", RootId = root.Id, RootName = "Gespräch", LibraryLanguage = locale,
                         Folders = new List<TuneInFolderSnapshot> { new TuneInFolderSnapshot
                         {
                             Id = root.Id, Items = new List<TuneInItemSnapshot> { new TuneInItemSnapshot
@@ -339,6 +344,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 };
                 checkpoint.Categories[0].Fingerprint = TuneInStagedImport.Fingerprint(checkpoint.Categories[0].Folders);
                 store.Write(checkpoint);
+                Assert.Equal(locale, Assert.Single(store.Read().Categories).LibraryLanguage);
                 using var refresh = new TuneInRefresh(directory, store, () => channel,
                     (_, __, ___, ____, _____) => throw new InvalidOperationException(),
                     (_, __, ___, ____) => throw new InvalidOperationException(), null);

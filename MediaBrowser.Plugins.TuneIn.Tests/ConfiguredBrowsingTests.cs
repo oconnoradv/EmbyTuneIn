@@ -1581,6 +1581,72 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             Assert.Throws<ArgumentException>(() => ConfigurationSnapshot.Validate(config));
         }
 
+        [Theory]
+        [InlineData("nl-NL")]
+        [InlineData("fr-FR")]
+        [InlineData("de-DE")]
+        [InlineData("hi-IN")]
+        [InlineData("it-IT")]
+        [InlineData("ja-JP")]
+        [InlineData("ko-KR")]
+        [InlineData("pt-PT")]
+        [InlineData("ru-RU")]
+        [InlineData("zh-CN")]
+        [InlineData("es-ES")]
+        [InlineData("sv-SV")]
+        [InlineData("zh-TW")]
+        [InlineData("tr-TR")]
+        [InlineData("en-GB")]
+        [InlineData("en-US")]
+        public async Task AdvertisedLibraryLocalesAreValidatedAndForwardedWithoutChangingIdentity(string locale)
+        {
+            var config = Ready();
+            config.EnableTalk = true;
+            config.LibraryLanguage = locale;
+            ConfigurationSnapshot.Validate(config);
+            var requests = new List<string>();
+            var directory = new TuneInDirectory(() => config, (request, _) =>
+            {
+                var requested = request.Parameters.GetValueOrDefault("locale");
+                requests.Add(requested);
+                return Task.FromResult(Opml("<outline type='audio' text='"
+                    + (requested == locale ? "Translated" : "Canonical") + "' guide_id='s1'/>"));
+            });
+            var snapshot = directory.Snapshot();
+            var canonical = new TuneInBrowsing(directory, _ => null);
+            var localized = new TuneInBrowsing(directory, _ => null, libraryLanguage: locale);
+            var root = canonical.CategoryRoot(snapshot, "talk");
+            var original = Assert.Single((await canonical.GetItemsAsync(root.Id, Token)).Items);
+            var translated = Assert.Single((await localized.GetItemsAsync(root.Id, Token)).Items);
+            Assert.Equal(original.Id, translated.Id);
+            Assert.Equal("Translated", translated.Name);
+            Assert.Contains(locale, requests);
+        }
+
+        [Theory]
+        [InlineData("de-DE", "Musik")]
+        [InlineData("ja-JP", "音楽")]
+        [InlineData("fr-FR", "Music")]
+        [InlineData("zh-TW", "Music")]
+        [InlineData("en-GB", "Music")]
+        public void LibraryCategoryNamesUseBundledCatalogOrCanonicalFallback(string locale, string expected)
+        {
+            Assert.Equal(expected, TuneInLocalizationService.BundledCategoryName(locale, "Music"));
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("fr")]
+        [InlineData("en-AU")]
+        [InlineData("zh-HK")]
+        [InlineData("../ja-JP")]
+        public void UnsupportedLibraryLocalesAreRejected(string locale)
+        {
+            var config = Ready();
+            config.LibraryLanguage = locale;
+            Assert.Throws<ArgumentException>(() => ConfigurationSnapshot.Validate(config));
+        }
+
         [Fact]
         public async Task DisablingSubgenresKeepsExplicitSelectionsAndOrdinaryContent()
         {

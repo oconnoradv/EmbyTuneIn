@@ -12,7 +12,7 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> [RC5.16 (build `1.2.10.29`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.16)
+> [RC5.16 (replacement build `1.2.10.30`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.16)
 > is an experimental fork prerelease. A complete test matrix has not been
 > established. Back up Emby, including library metadata and TuneIn configuration,
 > before installing.
@@ -1128,26 +1128,33 @@ work, including whether it supports this custom page or requires migration.
 As Emby adds translations, review compatibility, ownership and fallback before
 reusing any; do not assume those translations include TuneIn-specific text.
 
-The user reports that shared-library browsing languages work on the test host;
+The user reports that English and Japanese shared-library browsing work on the test host;
 the complete localization and assistive-technology matrix remains unverified.
 Emby's plugin sidebar uses the plugin-provided
 `TuneIn` display name; it does not currently receive a per-language label.
 
 ### Shared library localization
 
-**Shared library language** is a separate server-wide setting: English (the
-default), German or Japanese. Save the setting and explicitly refresh each
+**Shared library language** is a separate server-wide setting. In addition to
+the original English default, it offers the 16 locales advertised by TuneIn:
+Dutch, French, German, Hindi, Italian, Japanese, Korean, Portuguese (Portugal),
+Russian, Simplified Chinese, Spanish, Swedish, Traditional Chinese, Turkish,
+UK English and US English. These content locales do not require a translated
+control panel. Save the setting and explicitly refresh each
 affected category to apply it; changing an administrator's display language
 does not change the shared library. Categories refreshed at different times can
 temporarily use different languages. This is not per-user library localization.
 After a language change is saved, the control panel reminds you to refresh all
 enabled categories or each category individually; saving does not start a refresh.
 
-Category titles use bundled TuneIn translations. Other labels are requested from
+Category titles use bundled translations where available, otherwise English.
+Other labels are requested from
 TuneIn and matched to canonical entries by stable identity; missing or ambiguous
 translations fall back to canonical labels. Some nested selections also fall
 back to their saved canonical labels. TuneIn may return English or incomplete
-translations, so a localized library can still contain English. Navigation and
+translations; the advertised locale list does not guarantee translated content.
+English and Japanese browsing were manually tested, but other content locales
+have not been individually verified. A localized library can still contain English. Navigation and
 station identities are retained across language changes. When discovery reaches
 a configured station or depth limit, matched discovered entries can be
 translated while retained, undiscovered entries keep their existing names; this

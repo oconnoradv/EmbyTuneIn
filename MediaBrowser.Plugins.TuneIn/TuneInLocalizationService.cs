@@ -2,6 +2,7 @@ using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Net;
 using MediaBrowser.Model.Services;
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace MediaBrowser.Plugins.TuneIn
@@ -16,6 +17,15 @@ namespace MediaBrowser.Plugins.TuneIn
 
     public sealed class TuneInLocalizationService : IService, IRequiresRequest
     {
+        private static readonly HashSet<string> LibraryLanguages = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "en", "de", "ja",
+            "nl-NL", "fr-FR", "de-DE", "hi-IN", "it-IT", "ja-JP", "ko-KR", "pt-PT",
+            "ru-RU", "zh-CN", "es-ES", "sv-SV", "zh-TW", "tr-TR", "en-GB", "en-US"
+        };
+
+        internal static bool IsSupportedLibraryLanguage(string locale) => LibraryLanguages.Contains(locale);
+
         private readonly IHttpResultFactory resultFactory;
         private readonly TuneInLocalizationStore store;
 
@@ -85,14 +95,21 @@ namespace MediaBrowser.Plugins.TuneIn
         internal static string BundledCategoryName(string locale, string canonical)
         {
             if (string.IsNullOrEmpty(locale) || locale == "en") return canonical;
-            using (var stream = OpenBundledCatalog(locale))
-            using (var buffer = new MemoryStream())
+            foreach (var fallback in TuneInLocalizationStore.FallbackLocales(locale))
             {
-                stream.CopyTo(buffer);
-                var catalog = TuneInLocalizationStore.Parse(buffer.ToArray());
-                return catalog.Strings.TryGetValue("categoryLabels." + canonical, out var translated)
-                    ? translated : canonical;
+                using (var stream = TryOpenBundledCatalog(fallback))
+                {
+                    if (stream == null) continue;
+                    using (var buffer = new MemoryStream())
+                    {
+                        stream.CopyTo(buffer);
+                        var catalog = TuneInLocalizationStore.Parse(buffer.ToArray());
+                        if (catalog.Strings.TryGetValue("categoryLabels." + canonical, out var translated))
+                            return translated;
+                    }
+                }
             }
+            return canonical;
         }
 
         private static Stream TryOpenBundledCatalog(string locale)
