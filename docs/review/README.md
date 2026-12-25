@@ -75,29 +75,22 @@ respectively; neither is a submitted PR.
 
 Localization is planned as part of Layer E, not submitted PR #9. The fork's
 [localization candidate](https://github.com/oconnoradv/EmbyTuneIn/commit/58577eaa322cf772ba22d37aaf13fbf9a4fbff90)
-is being prepared for RC5.16 on the release-source branch. Its English, German
-and Japanese dashboard catalogs use plugin-owned resources and authenticated
-delivery; German and Japanese remain drafts requiring human review. A separate
-notice-only catalog covers the tested Emby display-language options, not full
-dashboard translations. The shared library has a server-wide English, German
-or Japanese setting; saving a change prompts for a category refresh. Provider
-translations may be missing, and limited discovery can retain earlier labels.
-
-Review locale fallback, concurrent user isolation, RTL and accessible UI,
-provider-label and identity matching, preservation of edited or locked names,
-and behavior during partial or limited discovery. Name checks are not atomic
-with concurrent edits. The user reports browsing languages work on a test
-server, but complete host, language and accessibility coverage is unverified.
-See [issue #10](https://github.com/oconnoradv/EmbyTuneIn/issues/10) for the
-language checklist and remaining translation review. Translation downloads
-remain deferred; future use of native Emby translations needs compatibility
-and ownership review.
+is included in [RC5.16](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.16)
+on the release-source branch. See [issue #10](https://github.com/oconnoradv/EmbyTuneIn/issues/10)
+for the implementation rationale, Emby documentation, language checklist,
+review risks and remaining work.
+RC5.16 build `1.2.10.29` is a fork prerelease, not an upstream release.
+Its DLL SHA-256 is `abb6dd70f06eaf6fa7eb0272f95eb086e5ea902b70897353bf87fa94e1c72281`;
+its ZIP SHA-256 is `ab71ae51fc7641f02cab75447771b311ae589628f70f8715efd05263e106e639`.
+The release reports 923 passing .NET tests, seven skipped tests and 294 passing
+dashboard/localization tests. [Release checks](https://github.com/oconnoradv/EmbyTuneIn/actions/runs/51701252761)
+passed on the source commit.
 
 The candidate is prepared in fork branch
 [`oconnoradv-tunein-post-pr9-refresh`](https://github.com/oconnoradv/EmbyTuneIn/tree/oconnoradv-tunein-post-pr9-refresh);
 PR #9's current head is an ancestor. The separate
 [upstream PR #5](https://github.com/MediaBrowser/TuneIn/pull/5) is closed.
-The current fork prerelease is
+The preceding fork prerelease was
 [RC5.15 build 1.2.10.22](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.15),
 tagged from
 [`5eb1390`](https://github.com/oconnoradv/EmbyTuneIn/commit/5eb1390ec86fc1f0d38aca98714246da716c4d89).
