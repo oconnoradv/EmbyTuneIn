@@ -79,7 +79,7 @@ is included in [RC5.16](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1
 on the release-source branch. See [issue #10](https://github.com/oconnoradv/EmbyTuneIn/issues/10)
 for the implementation rationale, Emby documentation, language checklist,
 review risks and remaining work.
-RC5.16 build `1.2.10.29` is a fork prerelease, not an upstream release.
+RC5.16 replacement build `1.2.10.30` is a fork prerelease, not an upstream release.
 Its DLL SHA-256 is `abb6dd70f06eaf6fa7eb0272f95eb086e5ea902b70897353bf87fa94e1c72281`;
 its ZIP SHA-256 is `ab71ae51fc7641f02cab75447771b311ae589628f70f8715efd05263e106e639`.
 The release reports 923 passing .NET tests, seven skipped tests and 294 passing
