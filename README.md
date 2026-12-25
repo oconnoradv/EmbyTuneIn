@@ -12,9 +12,10 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> The RC5.15 candidate (build `1.2.10.22`) has completed user-reported manual
-> testing. A complete test matrix has not been established. Back up Emby,
-> including library metadata and TuneIn configuration, before installing.
+> [RC5.16 (build `1.2.10.29`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.16)
+> is an experimental fork prerelease. A complete test matrix has not been
+> established. Back up Emby, including library metadata and TuneIn configuration,
+> before installing.
 > Reload the dashboard without its browser cache after updating.
 >
 > Discovery-time imports remain experimental and off by default. Their optional
@@ -83,7 +84,7 @@ core playback/refresh blocker takes precedence regardless of rank.
 | 6 | [Diagnostics for other modules (#20)](https://github.com/oconnoradv/EmbyTuneIn/issues/20) | Medium: improve investigation of playback, artwork and dashboard failures without weakening privacy. |
 | 7 | [Additive import inventory verification (#21)](https://github.com/oconnoradv/EmbyTuneIn/issues/21) | Deferred design: supplement, never replace, strict traversal and folder-placement verification. |
 | 8 | [Multiple refresh recovery debts (#22)](https://github.com/oconnoradv/EmbyTuneIn/issues/22) | Deferred design: substantial durable-state redesign; retain current reconciliation-first safeguards. |
-| 9 | [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | Enhancement: improve language access after the correctness and access fixes above. |
+| 9 | [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | In progress: English, German and Japanese catalogs are implemented; review and additional language coverage remain open. |
 | 10 | [Per-streak rate-limit wait budget (#17)](https://github.com/oconnoradv/EmbyTuneIn/issues/17) | Optional tuning: evaluate without changing current defaults speculatively. |
 | 11 | [Overlap next-category discovery and import (#15)](https://github.com/oconnoradv/EmbyTuneIn/issues/15) | Deferred optimization: preserve import isolation and recovery before pursuing throughput. |
 | 12 | [Enriched live now-playing metadata (#23)](https://github.com/oconnoradv/EmbyTuneIn/issues/23) | Optional enrichment: lower priority than reliable playback and catalog correctness. |
@@ -1080,14 +1081,87 @@ Tests that replace process-wide artwork directories belong to the
 observe their temporary paths. Other test collections retain normal parallel
 execution.
 
-### Localization preparation
+### Control panel translations
 
-The dashboard still displays English; translated catalogs are not yet shipped.
-Its dynamic message templates and known status labels in `configPage.js` use named
-placeholders and plural forms. A future translated catalog must use its own
-language's plural rules; displayed numbers and dates already use the host locale.
-Provider and server diagnostic text may remain English until the server exposes
-structured message identifiers.
+The local build includes plugin-owned English, German and Japanese catalogs.
+German additions and Japanese are drafts requiring human review. The dashboard
+uses the current Emby display locale where available, then falls back through
+compatible less-specific locales to English. An explicit script is not dropped
+to select an ambiguous base-language catalog. If no translation exists, a
+notice appears at the top of the panel. Translation coverage is incomplete; server diagnostic messages and
+some dashboard text can remain in English. Translations do not modify Emby core.
+The missing-translation notice has its own plugin-bundled draft translations
+for the display languages offered by the tested Emby server. They require
+human review; newly added or unsupported locales fall back to English. These
+notice translations do not provide a complete control-panel translation.
+
+The music, language, location and local-region selection lists request TuneIn's
+labels in the current display language where available. Saved choices display
+those labels after their selector ancestry is loaded, while canonical labels
+remain in the configuration; an administrator's display language does not
+change the shared catalog. If the lookup fails, the saved label remains visible
+with a notice. TuneIn may not translate every label.
+
+Translations can be edited offline in the repository's
+`MediaBrowser.Plugins.TuneIn/Localization` JSON files and included in a rebuilt
+plugin. For a server-local override, place a valid lowercase locale filename
+such as `de.json` in `TuneInLocalization`. Keep the schema, locale, known keys
+and named placeholders intact; partial catalogs fall back to bundled
+translations and English. Invalid installed files are not applied. Translation
+editing is file-based; downloads and an administrative translation editor are
+not included in this build.
+
+The user reports that shared-library browsing languages work on the test host;
+the complete localization and assistive-technology matrix remains unverified.
+Emby's plugin sidebar uses the plugin-provided
+`TuneIn` display name; it does not currently receive a per-language label.
+
+### Shared library localization
+
+**Shared library language** is a separate server-wide setting: English (the
+default), German or Japanese. Save the setting and explicitly refresh each
+affected category to apply it; changing an administrator's display language
+does not change the shared library. Categories refreshed at different times can
+temporarily use different languages. This is not per-user library localization.
+After a language change is saved, the control panel reminds you to refresh all
+enabled categories or each category individually; saving does not start a refresh.
+
+Category titles use bundled TuneIn translations. Other labels are requested from
+TuneIn and matched to canonical entries by stable identity; missing or ambiguous
+translations fall back to canonical labels. Some nested selections also fall
+back to their saved canonical labels. TuneIn may return English or incomplete
+translations, so a localized library can still contain English. Navigation and
+station identities are retained across language changes. When discovery reaches
+a configured station or depth limit, matched discovered entries can be
+translated while retained, undiscovered entries keep their existing names; this
+may leave a category in mixed languages. A language change is not applied to an
+existing category if discovery is incomplete because catalog entries were
+skipped; resolve the reported issue and refresh again.
+
+The plugin records managed names and checks the existing library before import
+to retain user-edited and locked names. It rechecks immediately before importing,
+but cannot guarantee protection against concurrent edits during import because
+the Emby API does not provide an atomic check-and-update. Avoid editing names
+while a refresh is running. Localized snapshots are retained for subsequent
+channel browsing; live names and locks are consulted when available.
+
+On the dedicated Emby 4.11.0.28 test server, a scoped Favorites refresh using
+the installed plugin (`v1.2.9.0`, commit `5eb1390`) overwrote both an unlocked
+edited station name and a locked edited station name; the test data was restored.
+Emby locks alone are therefore not a verified safeguard for channel imports.
+The new preservation and root-title update mechanisms have automated coverage
+but have not yet been verified on a live server.
+
+TuneIn should continue using its own catalogs unless a supported Emby resource
+provides the same meaning and requested language. Using such a resource will
+require an explicit integration and verification, with TuneIn translations
+retained as fallback; it will not happen automatically. Emby's
+[plugin localization guidance](https://dev.emby.media/doc/plugins/ui/localization.html)
+describes GenericUI resources, while the
+[EmbyHome translation project](https://translate.emby.media/projects/embyapps/embyhome/#information)
+is an app-specific example rather than a standard for this custom dashboard.
+Translation downloads remain deferred to the local
+`deferred-localization-downloads` branch.
 
 ### Live-server and accessibility checks
 
