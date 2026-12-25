@@ -1083,8 +1083,8 @@ execution.
 
 ### Control panel translations
 
-The local build includes plugin-owned English, German and Japanese catalogs.
-German additions and Japanese are drafts requiring human review. The dashboard
+The plugin includes plugin-owned English, German and Japanese catalogs.
+German and Japanese are drafts requiring human review. The dashboard
 uses the current Emby display locale where available, then falls back through
 compatible less-specific locales to English. An explicit script is not dropped
 to select an ambiguous base-language catalog. If no translation exists, a
@@ -1110,6 +1110,23 @@ and named placeholders intact; partial catalogs fall back to bundled
 translations and English. Invalid installed files are not applied. Translation
 editing is file-based; downloads and an administrative translation editor are
 not included in this build.
+
+#### Localization approach
+
+Emby's [plugin UI overview](https://dev.emby.media/doc/plugins/ui/index.html)
+describes GenericUI, and its [localization guide](https://dev.emby.media/doc/plugins/ui/localization.html)
+documents `.resx` resources and `Resource.Embedder` for that UI. The guide
+explains that satellite DLLs are incompatible with Emby's plugin loading.
+
+TuneIn retains its existing custom HTML/JavaScript control panel rather than
+converting it to GenericUI. Its JSON catalogs are embedded in the plugin DLL
+and delivered to the dashboard through an authenticated administrator endpoint;
+this avoids separate satellite DLLs while preserving the existing panel and
+its dynamic behavior. This is a plugin-owned approach, not the documented
+GenericUI localization API. Evaluate Emby's method with maintainers for future
+work, including whether it supports this custom page or requires migration.
+As Emby adds translations, review compatibility, ownership and fallback before
+reusing any; do not assume those translations include TuneIn-specific text.
 
 The user reports that shared-library browsing languages work on the test host;
 the complete localization and assistive-technology matrix remains unverified.
