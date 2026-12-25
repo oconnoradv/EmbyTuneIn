@@ -62,7 +62,7 @@ against that immediate merged base. This overview is not an additional PR.
 | --- | --- |
 | Layer C — parser cleanup | Remove the unused vendored HtmlAgilityPack after browsing no longer uses it. |
 | Layer D — library artwork | Bundle the library image for plugin and channel images; check the channel data-version bump that invalidates cached data. |
-| Layer E — refresh, artwork, diagnostics and dashboard | Review scoped discovery/import and verification; refresh state, scheduling and recovery; admin settings, backup and destructive cleanup; artwork installation; and diagnostics and dashboard behavior. These are review passes within one large change, not independent PRs. |
+| Layer E — refresh, artwork, diagnostics and dashboard | Review scoped discovery/import and verification; refresh state, scheduling and recovery; admin settings, backup and destructive cleanup; artwork installation; diagnostics, dashboard behavior and localization. These are review passes within one large change, not independent PRs. |
 
 The fork-only preparation refs for Layers C and D are
 `oconnoradv-tunein-post-pr9-parser` at
@@ -72,6 +72,26 @@ and `oconnoradv-tunein-post-pr9-artwork` at
 respectively; neither is a submitted PR.
 
 ### Layer E candidate: refresh resilience and diagnostics
+
+Localization is planned as part of Layer E, not submitted PR #9. The fork's
+[localization candidate](https://github.com/oconnoradv/EmbyTuneIn/commit/58577eaa322cf772ba22d37aaf13fbf9a4fbff90)
+is being prepared for RC5.16 on the release-source branch. Its English, German
+and Japanese dashboard catalogs use plugin-owned resources and authenticated
+delivery; German and Japanese remain drafts requiring human review. A separate
+notice-only catalog covers the tested Emby display-language options, not full
+dashboard translations. The shared library has a server-wide English, German
+or Japanese setting; saving a change prompts for a category refresh. Provider
+translations may be missing, and limited discovery can retain earlier labels.
+
+Review locale fallback, concurrent user isolation, RTL and accessible UI,
+provider-label and identity matching, preservation of edited or locked names,
+and behavior during partial or limited discovery. Name checks are not atomic
+with concurrent edits. The user reports browsing languages work on a test
+server, but complete host, language and accessibility coverage is unverified.
+See [issue #10](https://github.com/oconnoradv/EmbyTuneIn/issues/10) for the
+language checklist and remaining translation review. Translation downloads
+remain deferred; future use of native Emby translations needs compatibility
+and ownership review.
 
 The candidate is prepared in fork branch
 [`oconnoradv-tunein-post-pr9-refresh`](https://github.com/oconnoradv/EmbyTuneIn/tree/oconnoradv-tunein-post-pr9-refresh);
