@@ -3,6 +3,8 @@
 This overview and its illustrative images live on a separate fork branch,
 outside upstream PR diffs. Update it when a PR is submitted or its status changes.
 
+**Current fork prerelease:** [RC5.18, build 1.2.10.33](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.18), from [release source add1549](https://github.com/oconnoradv/EmbyTuneIn/commit/add154968786d593f587bddda45243aff741fe36). It adds scoped artwork, playback and dashboard diagnostics, a Music folder identity fix, and station-limit changes. It is not an upstream release; the separate Layer E preparation branch has not been synchronized to this release. Live Emby verification remains outstanding, and the reported artwork crash and unlimited-setting reset are not confirmed diagnoses.
+
 ## Submitted upstream PRs and layer mapping
 
 The layer labels are planning labels, not PR numbers. Layers C–E remain
@@ -79,7 +81,7 @@ is included in [RC5.17](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1
 on the release-source branch. See [issue #10](https://github.com/oconnoradv/EmbyTuneIn/issues/10)
 for the implementation rationale, Emby documentation, language checklist,
 review risks and remaining work.
-RC5.17 build `1.2.10.32` is a fork prerelease, not an upstream release.
+The superseded RC5.17 build `1.2.10.32` is a fork prerelease, not an upstream release.
 Its DLL SHA-256 is `b334bafe7cce3ff63672cd7b7947e0ad2dfc92cdc152e5313fb188eb64161d62`;
 its ZIP SHA-256 is `a9f55cc2a7ef46e0698484f4f579e2ea17fe0391e4de93961ddc3319fa6c0a27`.
 The release reports 954 passing .NET tests, seven skipped tests and 303 passing
@@ -91,7 +93,7 @@ The candidate is prepared in fork branch
 [`oconnoradv-tunein-post-pr9-refresh`](https://github.com/oconnoradv/EmbyTuneIn/tree/oconnoradv-tunein-post-pr9-refresh);
 PR #9's current head is an ancestor. The separate
 [upstream PR #5](https://github.com/MediaBrowser/TuneIn/pull/5) is closed.
-The preceding fork prerelease was
+An earlier fork prerelease was
 [RC5.15 build 1.2.10.22](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.15),
 tagged from
 [`5eb1390`](https://github.com/oconnoradv/EmbyTuneIn/commit/5eb1390ec86fc1f0d38aca98714246da716c4d89).
