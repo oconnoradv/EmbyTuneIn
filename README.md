@@ -8,8 +8,8 @@
 ## Fork prerelease and upstream review
 
 This branch tracks the upstream baseline. For the fork's current prerelease,
-see the [RC5.16 release](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.16)
-and its [documentation](https://github.com/oconnoradv/EmbyTuneIn/blob/v1.2.10-music-refresh-resilience-rc.5.16/README.md).
+see the [RC5.17 release](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.17)
+and its [documentation](https://github.com/oconnoradv/EmbyTuneIn/blob/v1.2.10-music-refresh-resilience-rc.5.17/README.md).
 The tagged documentation is a release-time snapshot; see the issue list
 below for the current tracking status.
 The [upstream review roadmap](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-implementation-overview/docs/review/README.md)
