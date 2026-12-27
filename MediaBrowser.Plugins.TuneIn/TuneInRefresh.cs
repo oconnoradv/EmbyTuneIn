@@ -127,6 +127,7 @@ namespace MediaBrowser.Plugins.TuneIn
         public string State { get; set; }
         public DateTime? LastRefreshUtc { get; set; }
         public string LimitReason { get; set; }
+        public TuneInDiscoveryLimit[] Limits { get; set; }
         public TuneInStationCounts StationCounts { get; set; }
         public string StoredLibraryVerification { get; set; }
     }
@@ -189,6 +190,7 @@ namespace MediaBrowser.Plugins.TuneIn
         private readonly Dictionary<string, DateTime?> categoryLastRefreshDates = new Dictionary<string, DateTime?>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> storedLibraryVerification = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> categoryLimitReasons = new Dictionary<string, string>(StringComparer.Ordinal);
+        private readonly Dictionary<string, List<TuneInDiscoveryLimit>> categoryLimits = new Dictionary<string, List<TuneInDiscoveryLimit>>(StringComparer.Ordinal);
         private string categoryStateKey;
         private bool hasCompleteBaseline;
         private bool hasSuccessfulCategoryRefresh;
@@ -340,6 +342,8 @@ namespace MediaBrowser.Plugins.TuneIn
                     LastRefreshUtc = categoryLastRefreshDates.TryGetValue(category, out var lastRefreshUtc) ? lastRefreshUtc : null,
                     LimitReason = categoryStates.TryGetValue(category, out var limitedState) && limitedState.StartsWith("Limited", StringComparison.Ordinal)
                         && categoryLimitReasons.TryGetValue(category, out var reason) ? reason : null,
+                    Limits = categoryStates.TryGetValue(category, out var limitState) && limitState.StartsWith("Limited", StringComparison.Ordinal)
+                        && categoryLimits.TryGetValue(category, out var limits) ? limits?.ToArray() : null,
                     StationCounts = categoryCounts.TryGetValue(category, out var counts) ? CountsForStatus(category, counts) : null,
                     StoredLibraryVerification = storedLibraryVerification.TryGetValue(category, out var verification) ? verification : null
                 }).ToArray();
@@ -1069,6 +1073,7 @@ namespace MediaBrowser.Plugins.TuneIn
             categoryCounts.Clear();
             categoryLastRefreshDates.Clear();
             categoryLimitReasons.Clear();
+            categoryLimits.Clear();
             hasCompleteBaseline = false;
             hasSuccessfulCategoryRefresh = false;
             dirtyCategory = null;
@@ -1089,6 +1094,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     if (category.Category == "music" && MusicSubgenresNeedRefresh(snapshot, category))
                         categoryStates[category.Category] = "Needs refresh (music subgenre setting changed)";
                     categoryLimitReasons[category.Category] = category.DiscoveryLimitReason;
+                    categoryLimits[category.Category] = category.DiscoveryLimits;
                     if (category.StationCounts != null)
                         categoryCounts[category.Category] = category.StationCounts.Copy();
                     categoryLastRefreshDates[category.Category] = category.LastRefreshUtc;
@@ -1974,6 +1980,7 @@ namespace MediaBrowser.Plugins.TuneIn
                                 categoryStates[category] = listings[category].DiscoveryPartial ? "Partial (applied)"
                                     : listings[category].DiscoveryLimitReason != null ? "Limited (imported)" : "Imported";
                                 categoryLimitReasons[category] = listings[category].DiscoveryLimitReason;
+                                categoryLimits[category] = listings[category].DiscoveryLimits;
                             }
                         if (snapshot.Value.VerifyStoredLibraryAfterImport && !discoveryPreview)
                             await ObserveStoredLibrary(snapshot, channel, appliedCategories.Select(category => listings[category]).ToArray(),
@@ -2025,6 +2032,7 @@ namespace MediaBrowser.Plugins.TuneIn
                                 categoryStates[category] = partial.Contains(category) ? "Partial (unchanged)"
                                     : listings[category].DiscoveryLimitReason != null ? "Limited (unchanged)" : "Unchanged";
                                 categoryLimitReasons[category] = listings[category].DiscoveryLimitReason;
+                                categoryLimits[category] = listings[category].DiscoveryLimits;
                             }
                         status.CategoriesSkipped = didImport ? 0 : completed.Count(category => !progressivelyApplied.Contains(category));
                     }

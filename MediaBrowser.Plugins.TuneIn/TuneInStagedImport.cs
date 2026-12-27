@@ -43,6 +43,7 @@ namespace MediaBrowser.Plugins.TuneIn
         internal int ImportRefreshLevel { get; private set; }
         internal bool DiscoveryIncomplete => incompleteFolders.Count != 0;
         internal string DiscoveryLimitReason { get; private set; }
+        internal List<TuneInDiscoveryLimit> DiscoveryLimits { get; private set; }
         internal HashSet<string> StationIds(Func<string, string> stationId) => new HashSet<string>(folders.Values
             .SelectMany(folder => folder.Items).Where(item => item.Type == ChannelItemType.Media)
             .Select(item => stationId(item.Id)).Where(id => id != null), StringComparer.Ordinal);
@@ -166,6 +167,11 @@ namespace MediaBrowser.Plugins.TuneIn
             foreach (var listing in staged.folders.Values)
                 listing.Items.RemoveAll(item => item.Type == ChannelItemType.Folder && !staged.folders.ContainsKey(item.Id));
             depthLimited |= staged.TrimDiscoveryDepth(traversalDepthLimit);
+            staged.DiscoveryLimits = new List<TuneInDiscoveryLimit>();
+            if (stationLimited)
+                staged.DiscoveryLimits.Add(new TuneInDiscoveryLimit { Code = "StationCount", Value = maxStationCount.Value });
+            if (depthLimited)
+                staged.DiscoveryLimits.Add(new TuneInDiscoveryLimit { Code = "TraversalDepth", Value = traversalDepthLimit });
             staged.DiscoveryLimitReason = string.Join("; ", new[]
             {
                 stationLimited ? $"Max Station Count {maxStationCount} reached (per top-level category)" : null,
@@ -520,6 +526,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 RootLockedFields = Root.LockedFields?.ToArray(),
                 DiscoveryPartial = discoveryPartial,
                 DiscoveryLimitReason = DiscoveryLimitReason,
+                DiscoveryLimits = DiscoveryLimits,
                 Folders = listings
             };
             snapshot.Fingerprint = Fingerprint(snapshot.Folders);

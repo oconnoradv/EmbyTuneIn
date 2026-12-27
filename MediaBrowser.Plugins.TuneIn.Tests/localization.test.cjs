@@ -163,6 +163,14 @@ test('English dynamic catalog matches the dashboard message tables', () => {
     }
 });
 
+test('literal dashboard localization keys exist in the English catalog', () => {
+    const root = path.join(__dirname, '..', 'MediaBrowser.Plugins.TuneIn');
+    const english = JSON.parse(fs.readFileSync(path.join(root, 'Localization', 'en.json'), 'utf8')).strings;
+    const dashboard = fs.readFileSync(path.join(root, 'Configuration', 'configPage.js'), 'utf8');
+    for (const match of dashboard.matchAll(/["'](inline\.[^"']+)["']/g))
+        assert.ok(Object.hasOwn(english, match[1]), `Unknown localization key: ${match[1]}`);
+});
+
 test('annotated static dashboard text uses existing English resource keys', () => {
     const root = path.join(__dirname, '..', 'MediaBrowser.Plugins.TuneIn');
     const english = JSON.parse(fs.readFileSync(path.join(root, 'Localization', 'en.json'), 'utf8'));

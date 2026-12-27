@@ -12,7 +12,7 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> [RC5.16 (replacement build `1.2.10.30`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.16)
+> [RC5.17 (build `1.2.10.32`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.17)
 > is an experimental fork prerelease. A complete test matrix has not been
 > established. Back up Emby, including library metadata and TuneIn configuration,
 > before installing.
@@ -1064,7 +1064,7 @@ traversal verification. See [Stored library observation](#stored-library-observa
 ```powershell
 dotnet build MediaBrowser.Plugins.TuneIn\MediaBrowser.Plugins.TuneIn.csproj -c Release
 dotnet test MediaBrowser.Plugins.TuneIn.sln -c Release
-node --test MediaBrowser.Plugins.TuneIn.Tests\configPage.test.cjs
+node --test MediaBrowser.Plugins.TuneIn.Tests\configPage.test.cjs MediaBrowser.Plugins.TuneIn.Tests\localization.test.cjs
 ```
 
 The plugin still targets `netstandard2.0` for Emby compatibility; the separate
@@ -1088,8 +1088,9 @@ German and Japanese are drafts requiring human review. The dashboard
 uses the current Emby display locale where available, then falls back through
 compatible less-specific locales to English. An explicit script is not dropped
 to select an ambiguous base-language catalog. If no translation exists, a
-notice appears at the top of the panel. Translation coverage is incomplete; server diagnostic messages and
-some dashboard text can remain in English. Translations do not modify Emby core.
+notice appears at the top of the panel. Translation coverage is incomplete; server
+diagnostic messages and some dashboard text can remain in English. Translations
+do not modify Emby core.
 The missing-translation notice has its own plugin-bundled draft translations
 for the display languages offered by the tested Emby server. They require
 human review; newly added or unsupported locales fall back to English. These
@@ -1110,6 +1111,17 @@ and named placeholders intact; partial catalogs fall back to bundled
 translations and English. Invalid installed files are not applied. Translation
 editing is file-based; downloads and an administrative translation editor are
 not included in this build.
+
+Artwork storage checks, discovery limits and diagnostic storage failures include
+stable message codes and arguments alongside their existing English messages.
+The dashboard translates known codes and preserves the English message for
+unknown codes or older server responses. Technical failure details may still
+appear in the server's language.
+For contributors, add new user-facing messages to the English catalog and the
+bundled draft catalogs, preserving named placeholders. Prefer stable codes and
+separate arguments for server-generated messages; retain the English fallback
+for older clients and existing overrides. Run the dashboard and localization
+tests after changing catalog keys or placeholders.
 
 #### Localization approach
 

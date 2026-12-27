@@ -65,4 +65,4 @@ jobs:
         with:
           node-version: 24.x
       - name: Run dashboard tests
-        run: node --test MediaBrowser.Plugins.TuneIn.Tests/configPage.test.cjs
+        run: node --test MediaBrowser.Plugins.TuneIn.Tests/configPage.test.cjs MediaBrowser.Plugins.TuneIn.Tests/localization.test.cjs

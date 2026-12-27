@@ -459,7 +459,7 @@ test('translation load failure leaves the dashboard usable in English with an ex
 });
 
 test('partial installed translations retain bundled translations for missing keys', async () => {
-    const app = harness(false, false, false, false, false, false, undefined, { locale: 'de', manual: true });
+    const app = harness(true, false, false, false, false, false, undefined, { locale: 'de', manual: true });
     const visit = app.instance.onResume();
     const directory = path.join(configDir, '..', 'Localization');
     app.localizationRequests[0].resolve(JSON.parse(fs.readFileSync(path.join(directory, 'en.json'), 'utf8')));
@@ -468,9 +468,11 @@ test('partial installed translations retain bundled translations for missing key
     app.localizationRequests[2].resolve({ schemaVersion: 1, locale: 'de', strings: { 'categoryLabels.My Favorites': 'Meine Auswahl' } });
     await settle();
     app.reads[0].resolve({ SchemaVersion: 1 });
+    app.refresh[0].resolve({ State: 'NeverRun', Categories: [] });
     await visit;
     assert.equal(app.elements['.categories'].childNodes[0].textContent, 'Meine Auswahl');
     assert.equal(app.elements['.categories'].childNodes[1].textContent, german.strings['categoryLabels.Local Radio']);
+    assert.equal(app.elements['.refreshStatus'].textContent, german.strings['inline.d7ac61bc85dba7788671']);
 });
 
 test('a non-English installed catalog suppresses the missing-translation notice', async () => {
@@ -6569,3 +6571,140 @@ for (const outcome of ['locked', 'save failed']) {
         assert.equal(save.disabled, outcome === 'locked');
     });
 }
+
+test('German dashboard localizes reported status, limit reason, backup and artwork text', async () => {
+    const app = harness(true, false, true, false, false, false, undefined, { locale: 'de' });
+    app.artworkStorage.responses.push({
+        Writable: true,
+        MessageCode: 'Writable',
+        ConfiguredFolder: '/var/lib/emby/plugins/configurations/TuneInArtwork',
+        ResolvedFolder: '/var/lib/emby/plugins/configurations/TuneInArtwork',
+        Message: "Artwork storage is writable. Configured folder: '/var/lib/emby/plugins/configurations/TuneInArtwork'. Resolved folder: '/var/lib/emby/plugins/configurations/TuneInArtwork'."
+    });
+    const visit = app.instance.onResume();
+    await settle();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, SettingsSaved: true });
+    app.refresh[0].resolve({
+        SettingsLocked: false, State: 'NeverRun', Categories: [{
+            Category: 'local', Name: 'Local Radio', State: 'Limited (imported)',
+            LimitReason: 'Server wording can change.',
+            Limits: [{ Code: 'StationCount', Value: 15 }, { Code: 'TraversalDepth', Value: 15 }]
+        }]
+    });
+    await visit;
+    await settle();
+    assert.match(app.elements['.refreshOverall'].textContent, /erfolgreich \(durch Ermittlungseinstellungen begrenzt\)/);
+    assert.match(app.elements['.refreshStatus'].textContent, /Im Bedienfeld wurde noch keine Aktualisierung ausgeführt\./);
+    assert.match(app.elements['.refreshAnnouncement'].textContent, /Im Bedienfeld wurde noch keine Aktualisierung ausgeführt\./);
+    const caption = app.instance.refreshCategoryRows.get('local').caption.textContent;
+    assert.match(caption, /^Lokalradio: Begrenzt \(importiert\) - Maximale Senderanzahl 15 erreicht \(pro Hauptkategorie\); Suchtiefe von TuneIn \(15\) erreicht \(einschließlich Seitennummerierung\)$/);
+    assert.equal(app.elements['.artworkStorageMessage'].textContent,
+        'Artwork-Speicher ist beschreibbar. Konfigurierter Ordner: „/var/lib/emby/plugins/configurations/TuneInArtwork“. Aufgelöster Ordner: „/var/lib/emby/plugins/configurations/TuneInArtwork“.');
+    const opened = open(app.elements['.maintenanceSection']);
+    app.backup[0].resolve({ State: 'Completed' });
+    await opened;
+    assert.equal(app.elements['.backupStatus'].textContent, 'Emby hat gemeldet, dass die letzte Sicherung erfolgreich abgeschlossen wurde.');
+    app.instance.onPause();
+});
+
+test('localized timeout status and announcement remain usable', async () => {
+    const app = harness(true, false, false, false, false, false, undefined, { locale: 'de' });
+    const visit = app.instance.onResume();
+    await settle();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'Error', Phase: 'Timed out during Discovering; not retried automatically', Categories: [] });
+    await visit;
+    assert.match(app.elements['.refreshStatus'].textContent, /Zeitüberschreitung während/);
+    assert.match(app.elements['.refreshAnnouncement'].textContent, /Zeitüberschreitung während/);
+    app.instance.onPause();
+});
+
+test('a known refresh phase and retry suffix are both localized', async () => {
+    const app = harness(true, false, false, false, false, false, undefined, { locale: 'de' });
+    const visit = app.instance.onResume();
+    await settle();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({
+        State: 'Error', Phase: 'Stopped and drained; automatic interruption retry limit reached', Categories: []
+    });
+    await visit;
+    const text = app.elements['.refreshStatus'].textContent;
+    assert.doesNotMatch(text, /Stopped and drained|automatic interruption retry limit reached/);
+    app.instance.onPause();
+});
+
+test('unknown structured limits and artwork messages preserve the server fallback', async () => {
+    const app = harness(true, false, false, false, false, false, undefined, { locale: 'de' });
+    app.artworkStorage.responses.push({ Writable: false, MessageCode: 'FutureFailure', Message: 'Server detail <unchanged>' });
+    const visit = app.instance.onResume();
+    await settle();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({
+        State: 'Limited', Categories: [{
+            Category: 'local', Name: 'Local Radio', State: 'Limited (imported)',
+            LimitReason: 'Future limit detail', Limits: [{ Code: 'FutureLimit', Value: 2 }]
+        }]
+    });
+    await visit;
+    await settle();
+    assert.match(app.instance.refreshCategoryRows.get('local').caption.textContent, /Future limit detail/);
+    assert.equal(app.elements['.artworkStorageMessage'].textContent, 'Server detail <unchanged>');
+    app.instance.onPause();
+});
+
+test('older artwork and discovery responses remain readable', async () => {
+    const app = harness(true, false, false, false, false, false, undefined, { locale: 'de' });
+    app.artworkStorage.responses.push({ Writable: false, Message: 'Legacy server error' });
+    const visit = app.instance.onResume();
+    await settle();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({
+        State: 'Limited', Categories: [{
+            Category: 'local', Name: 'Local Radio', State: 'Limited (imported)',
+            LimitReason: 'Max Station Count 15 reached (per top-level category)'
+        }]
+    });
+    await visit;
+    await settle();
+    assert.match(app.instance.refreshCategoryRows.get('local').caption.textContent, /Maximale Senderanzahl 15/);
+    assert.equal(app.elements['.artworkStorageMessage'].textContent, 'Legacy server error');
+    app.instance.onPause();
+});
+
+test('known artwork failure codes localize the message without hiding technical details', async () => {
+    const app = harness(true, false, false, false, false, false, undefined, { locale: 'de' });
+    app.artworkStorage.responses.push({
+        Writable: false, MessageCode: 'CheckFailed', ConfiguredFolder: '/artwork',
+        FailureDetail: 'OS detail <raw>', Message: 'English fallback'
+    });
+    const visit = app.instance.onResume();
+    await settle();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'NeverRun', Categories: [] });
+    await visit;
+    await settle();
+    assert.match(app.elements['.artworkStorageMessage'].textContent, /\/artwork/);
+    assert.match(app.elements['.artworkStorageMessage'].textContent, /OS detail <raw>/);
+    assert.doesNotMatch(app.elements['.artworkStorageMessage'].textContent, /English fallback/);
+    app.instance.onPause();
+});
+
+test('diagnostic storage codes localize known failures and preserve unknown ones', async () => {
+    for (const code of ['StorageUnavailable', 'FutureFailure']) {
+        const app = harness(true, false, false, false, true, false, undefined, { locale: 'de' });
+        const visit = app.instance.onResume();
+        await settle();
+        app.reads[0].resolve({});
+        app.refresh[0].resolve({ State: 'NeverRun', Categories: [] });
+        app.diagnostics[0].resolve({ ...diagnosticList(), StorageErrorCode: code, StorageError: 'Server fallback' });
+        await visit;
+        await settle();
+        const text = app.elements['.diagnosticsMessage'].textContent;
+        if (code === 'StorageUnavailable') assert.notEqual(text, 'Server fallback');
+        else assert.equal(text, 'Server fallback');
+        app.instance.onPause();
+    }
+});

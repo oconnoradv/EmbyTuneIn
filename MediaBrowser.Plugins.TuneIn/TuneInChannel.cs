@@ -388,6 +388,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 Category = category, RootId = rootId, Folders = folders.Values.ToList(),
                 DiscoveryPartial = previous?.DiscoveryPartial == true,
                 DiscoveryLimitReason = previous?.DiscoveryLimitReason,
+                DiscoveryLimits = previous?.DiscoveryLimits,
                 MusicSubgenres = previous?.MusicSubgenres,
                 LibraryLanguage = previous?.LibraryLanguage,
                 UseCommittedBrowsing = previous?.UseCommittedBrowsing == true

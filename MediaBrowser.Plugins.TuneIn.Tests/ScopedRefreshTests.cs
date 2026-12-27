@@ -724,6 +724,13 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             var snapshot = staged.CreateSnapshot("music");
             Assert.Equal(placements, snapshot.Folders.Sum(folder => folder.Items.Count(item => item.Type == "Media")));
             Assert.Equal(cap.HasValue, snapshot.DiscoveryLimitReason != null);
+            if (cap.HasValue)
+            {
+                var limit = Assert.Single(snapshot.DiscoveryLimits);
+                Assert.Equal("StationCount", limit.Code);
+                Assert.Equal(cap.Value, limit.Value);
+            }
+            else Assert.Empty(snapshot.DiscoveryLimits);
             var import = TuneInStagedImport.ForChannel(new[] { root }, new[] { snapshot }, CancellationToken.None, null, null);
             ReadStagedTree(import, CancellationToken.None);
             import.Verify();
@@ -1723,12 +1730,18 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                     await WaitUntilIdle(refresh);
                     Assert.Equal("Limited", refresh.Status().State);
                     Assert.Contains("depth limit 5", refresh.Status().Categories.Single().LimitReason);
+                    var limit = Assert.Single(refresh.Status().Categories.Single().Limits);
+                    Assert.Equal("TraversalDepth", limit.Code);
+                    Assert.Equal(5, limit.Value);
                     Assert.True(store.Read().Categories.Single(category => category.Category == "music").MusicSubgenres);
                 }
                 using var restarted = Create();
                 var music = restarted.Status().Categories.Single(category => category.Category == "music");
                 Assert.Equal("Limited (imported)", music.State);
                 Assert.StartsWith("TuneIn traversal depth limit 5", music.LimitReason);
+                var persistedLimit = Assert.Single(music.Limits);
+                Assert.Equal("TraversalDepth", persistedLimit.Code);
+                Assert.Equal(5, persistedLimit.Value);
             }
             finally { File.Delete(path); }
         }

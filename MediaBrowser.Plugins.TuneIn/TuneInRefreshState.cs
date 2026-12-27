@@ -96,6 +96,12 @@ namespace MediaBrowser.Plugins.TuneIn
         internal TuneInStationCounts Copy() => (TuneInStationCounts)MemberwiseClone();
     }
 
+    public sealed class TuneInDiscoveryLimit
+    {
+        public string Code { get; set; }
+        public int Value { get; set; }
+    }
+
     public sealed class TuneInCategorySnapshot
     {
         public string Category { get; set; }
@@ -113,6 +119,8 @@ namespace MediaBrowser.Plugins.TuneIn
         public DateTime? LastRefreshUtc { get; set; }
         public bool DiscoveryPartial { get; set; }
         public string DiscoveryLimitReason { get; set; }
+        public List<TuneInDiscoveryLimit> DiscoveryLimits { get; set; }
+        public bool ShouldSerializeDiscoveryLimits() => DiscoveryLimits?.Count > 0;
         public TuneInStationCounts StationCounts { get; set; }
         public List<TuneInFolderSnapshot> Folders { get; set; } = new List<TuneInFolderSnapshot>();
     }
@@ -317,6 +325,9 @@ namespace MediaBrowser.Plugins.TuneIn
                     || category.StationCounts?.EmbyStations > TuneInStagedImport.MaxItems
                     || category.StationCounts?.NotInLatestDiscovery < 0
                     || category.StationCounts?.NotInLatestDiscovery > TuneInStagedImport.MaxItems
+                    || category.DiscoveryLimits?.Count > 2
+                    || category.DiscoveryLimits != null && category.DiscoveryLimits.Any(limit =>
+                        limit == null || string.IsNullOrEmpty(limit.Code) || limit.Code.Length > 64 || limit.Value < 0)
                     || (category.StationCounts?.EmbyCountError?.Length ?? 0) > 100
                     || (category.RootName?.Length ?? 0) > 256 || (category.RootManagedName?.Length ?? 0) > 256
                     || category.LibraryLanguage != null && !TuneInLocalizationService.IsSupportedLibraryLanguage(category.LibraryLanguage)
