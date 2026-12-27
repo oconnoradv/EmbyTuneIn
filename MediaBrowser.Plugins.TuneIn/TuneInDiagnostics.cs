@@ -32,6 +32,7 @@ namespace MediaBrowser.Plugins.TuneIn
         [DataMember(Order = 11)] public int OmittedExamples { get; set; }
         [DataMember(Order = 12)] public int OmittedNavigationFields { get; set; }
         [DataMember(Order = 13)] public bool Truncated { get; set; }
+        [DataMember(Order = 14, EmitDefaultValue = false)] public TuneInOperationRecording Operation { get; set; }
     }
 
     [DataContract]

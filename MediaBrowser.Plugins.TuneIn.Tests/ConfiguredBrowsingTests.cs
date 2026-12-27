@@ -33,12 +33,36 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         [InlineData("<MaxStationCount>500</MaxStationCount>", 500)]
         [InlineData("<MaxStationCount>2500</MaxStationCount>", 2500)]
         [InlineData("<MaxStationCount xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' xsi:nil='true' />", null)]
+        [InlineData("<MaxStationCountUnlimited>true</MaxStationCountUnlimited>", null)]
         public void StationLimitDefaultsWithoutOverwritingSavedValues(string setting, int? expected)
         {
             using var reader = new StringReader("<PluginConfiguration>" + setting + "</PluginConfiguration>");
             var config = (PluginConfiguration)new XmlSerializer(typeof(PluginConfiguration)).Deserialize(reader);
             Assert.Equal(expected, config.MaxStationCount);
             Assert.Equal(expected, new ConfigurationSnapshot(config).Value.MaxStationCount);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData(500)]
+        [InlineData(100000)]
+        public void StationLimitSurvivesNullOmittingJsonAndXmlRoundTrip(int? maximum)
+        {
+            var original = Ready();
+            original.MaxStationCount = maximum;
+            var options = new System.Text.Json.JsonSerializerOptions
+            {
+                DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+            };
+            var json = System.Text.Json.JsonSerializer.Serialize(original, options);
+            var received = System.Text.Json.JsonSerializer.Deserialize<PluginConfiguration>(json);
+            Assert.Equal(maximum, received.MaxStationCount);
+            Assert.Equal(!maximum.HasValue, received.MaxStationCountUnlimited);
+            var serializer = new XmlSerializer(typeof(PluginConfiguration));
+            using var xml = new StringWriter();
+            serializer.Serialize(xml, received);
+            var restored = (PluginConfiguration)serializer.Deserialize(new StringReader(xml.ToString()));
+            Assert.Equal(maximum, restored.MaxStationCount);
         }
 
         [Theory]
@@ -79,8 +103,9 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         [InlineData(null, 3, true)]
         [InlineData(5, 50, true)]
         [InlineData(10000, 5, true)]
+        [InlineData(100000, 5, true)]
         [InlineData(4, 5, false)]
-        [InlineData(10001, 5, false)]
+        [InlineData(100001, 5, false)]
         [InlineData(250, 2, false)]
         [InlineData(250, 51, false)]
         public void DiscoveryLimitsValidateWithoutChangingStationIdentity(int? maximum, int depth, bool valid)
@@ -166,7 +191,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 + "<outline type='audio' text='Radio' guide_id='s1'/>")));
             var before = directory.Snapshot();
             var legacyOverrides = new System.Xml.Serialization.XmlAttributeOverrides();
-            foreach (var member in new[] { "RefreshSchedules", "ApiRequestIntervalSeconds", "MaximumSimultaneousCatalogRequests", "MaximumRateLimitWaitMinutes", "MaximumConsecutiveRateLimitRetries", "EnableForbiddenRetries", "MaximumForbiddenRetries", "DiscoveryDeadlineHours", "ImportDeadlineHours", "MaxStationCount", "TraversalDepthLimit", "EnableCatalogIdentityDiagnostics", "CaptureCatalogErrorResponse", "VerifyStoredLibraryAfterImport", "StoredLibraryObservationSeconds", "AllowDirectHlsPlayback", "HideRegionalGenres",
+            foreach (var member in new[] { "RefreshSchedules", "ApiRequestIntervalSeconds", "MaximumSimultaneousCatalogRequests", "MaximumRateLimitWaitMinutes", "MaximumConsecutiveRateLimitRetries", "EnableForbiddenRetries", "MaximumForbiddenRetries", "DiscoveryDeadlineHours", "ImportDeadlineHours", "MaxStationCount", "MaxStationCountUnlimited", "TraversalDepthLimit", "EnableCatalogIdentityDiagnostics", "CaptureCatalogErrorResponse", "VerifyStoredLibraryAfterImport", "StoredLibraryObservationSeconds", "AllowDirectHlsPlayback", "HideRegionalGenres",
                 "IncludeMusicSubgenres", "LibraryLanguage", "AllowPartialCatalogImport", "EnableDiscoveryProgressiveImport", "DiscoveryImportRiskVersion",
                 "DiscoveryImportRiskAcceptedUtc", "DiscoveryImportRiskToken", "ProgressiveFirstEntries",
                 "ProgressiveMinimumNewEntries", "ProgressiveMinimumGrowthPercent", "ProgressiveMinimumIntervalSeconds",

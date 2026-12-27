@@ -194,6 +194,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         'Import timed out; not retried automatically; refresh manually to reconcile': 'Import timed out; not retried automatically; refresh manually to reconcile',
         'Correct the discovery deadline to a value from 2 to 48 hours before refreshing': 'Correct the discovery deadline to a value from 2 to 48 hours before refreshing',
         'Correct Max Station Count to blank or a value from 5 to 10000 before refreshing': 'Correct Max Station Count to blank or a value from 5 to 10000 before refreshing',
+        'Correct Max Station Count to blank or a value from 5 to 100000 before refreshing': 'Correct Max Station Count to blank or a value from 5 to 100000 before refreshing',
         'Correct consecutive HTTP 429 retries to a value from 0 to 10 before refreshing': 'Correct consecutive HTTP 429 retries to a value from 0 to 10 before refreshing',
         'Needs refresh (music subgenre setting changed)': 'Needs refresh (music subgenre setting changed)',
         'Incomplete (language unchanged)': 'Incomplete (language unchanged)',
@@ -684,10 +685,46 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
 
     function diagnosticsControls(instance) {
         var state = instance.diagnostics, view = instance.view, pack = state.preview;
+        var scope = view.querySelector('#diagnosticsScope').value;
+        var recording = (state.recordings || []).find(function (item) { return item.Scope === scope; });
+        var running = recording && recording.State === 'recording';
         var reporting = !state.destinationPending && !state.repositorySaving && !!pack && !!pack.Repository && !pack.ReportingError && !!pack.DraftUrl &&
             pack.Repository === state.repository && !state.reportingError &&
             diagnosticsValidUrl(pack.DraftUrl, pack.Repository, pack);
-        view.querySelector('.diagnosticsCapture').disabled = !!state.busy || !!state.storageError || !state.latest || !state.captureAvailable;
+        view.querySelector('.diagnosticsCapture').disabled = !!state.busy || !!state.storageError ||
+            (scope === 'catalog' ? !state.latest || !state.captureAvailable : !!state.recordingStorageUnavailable || !recording || running || recording.State === 'clock_error');
+        view.querySelector('.diagnosticsStart').disabled = !!state.busy || !!state.recordingStorageUnavailable || !!running;
+        view.querySelector('.diagnosticsStop').disabled = !!state.busy || !!state.recordingStorageUnavailable || !running;
+        view.querySelector('.diagnosticsDeleteRecording').disabled = !!state.busy || !!state.recordingStorageUnavailable || !recording || !!running;
+        view.querySelector('.diagnosticsDeleteAllRecordings').disabled = !!state.busy ||
+            !state.recordingStorageUnavailable && !(state.recordings || []).length;
+        view.querySelector('.diagnosticsRecording').hidden = scope === 'catalog';
+        view.querySelector('.diagnosticsLatest').hidden = scope !== 'catalog';
+        view.querySelector('.diagnosticsPublicLabel').hidden = scope !== 'catalog';
+        view.querySelector('#diagnosticsPublicHint').hidden = scope !== 'catalog';
+        var help = {
+            artwork: localizedText('diagnostics.artworkHelp', 'Helps identify which artwork upload or update steps completed or failed and how many images were validated. Images, local paths, private labels and raw errors are not recorded.'),
+            playback: localizedText('diagnostics.playbackHelp', 'Helps identify why a station does not play by recording connection and playback steps, their duration and a general audio format. Audio, stream URLs, credentials, private labels and raw errors are not recorded.'),
+            dashboard: localizedText('diagnostics.dashboardHelp', 'Helps identify why dashboard actions do not work by recording their outcome and duration. Browser logs, entered text, private labels and raw errors are not recorded.')
+        };
+        view.querySelector('.diagnosticsRecordingHelp').textContent = help[scope] || '';
+        var startLabels = {
+            artwork: localizedText('diagnostics.startArtwork', 'Start artwork recording'),
+            playback: localizedText('diagnostics.startPlayback', 'Start playback recording'),
+            dashboard: localizedText('diagnostics.startDashboard', 'Start dashboard recording')
+        };
+        view.querySelector('.diagnosticsStart').textContent = startLabels[scope] || localizedText('diagnostics.start', 'Start recording');
+        var status = {
+            recording: localizedText('diagnostics.recording', 'Recording is in progress.'),
+            stopped: localizedText('diagnostics.stopped', 'Recording stopped. Capture a pack to review it.'),
+            interrupted: localizedText('diagnostics.interrupted', 'Recording was interrupted. Capture a pack to review the available events.'),
+            limit: localizedText('diagnostics.limit', 'Recording stopped after reaching a limit. Capture a pack to review the available events.'),
+            clock_error: localizedText('diagnostics.clockError', 'This recording is dated in the future. Check the server clock before capturing it.')
+        };
+        view.querySelector('.diagnosticsRecordingStatus').textContent = (state.recordingStorageUnavailable
+            ? localizedText("inline.87e005f726d00cd0ba29", state.recordingError || 'Private diagnostic storage is unavailable.')
+            : state.recordingError ? localizedText('diagnostics.recordingWriteFailed', 'Some diagnostic events could not be recorded. Available events may still be captured.') : '') ||
+            (recording && status[recording.State]) || localizedText('diagnostics.notRecording', 'No recording is available for this scope.');
         view.querySelector('.diagnosticsPacks').disabled = !!state.busy || !state.packs.length;
         view.querySelector('.diagnosticsDownload').disabled = !!state.busy || !pack;
         view.querySelector('.diagnosticsDelete').disabled = !!state.busy || !pack;
@@ -736,6 +773,9 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         state.storageError = result.StorageError || null;
         state.latest = result.LatestRefresh || null;
         state.captureAvailable = result.CaptureAvailable === true;
+        state.recordings = Array.isArray(result.Recordings) ? result.Recordings : [];
+        state.recordingError = result.RecordingError || null;
+        state.recordingStorageUnavailable = result.RecordingStorageUnavailable === true;
         state.packs = Array.isArray(result.Packs) ? result.Packs : [];
         state.hasStoredPacks = result.HasStoredPacks === true || !!state.packs.length;
         var unreadable = typeof result.UnreadablePacks === 'number' && result.UnreadablePacks > 0 ? result.UnreadablePacks : 0;
@@ -829,13 +869,16 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
 
     function diagnosticsCapture(instance) {
         var state = instance.diagnostics;
-        if (!diagnosticsCurrent(instance, state) || state.busy || state.storageError || !state.captureAvailable || !state.latest) return;
+        var scope = instance.view.querySelector('#diagnosticsScope').value;
+        if (!diagnosticsCurrent(instance, state) || instance.view.querySelector('.diagnosticsCapture').disabled) return;
         state.busy = true;
         state.listVersion++;
         diagnosticsControls(instance);
         diagnosticsMessage(instance, localizedText("inline.db5cfe8e5edca8997906", 'Capturing a redacted snapshot...'));
-        var data = { RunId: state.latest.RunId, IncludePublicNavigation: instance.view.querySelector('.diagnosticsPublic').checked };
-        return diagnosticsRequest('/Capture', data).then(function (pack) {
+        var data = scope === 'catalog'
+            ? { RunId: state.latest.RunId, IncludePublicNavigation: instance.view.querySelector('.diagnosticsPublic').checked }
+            : { Scope: scope };
+        return diagnosticsRequest(scope === 'catalog' ? '/Capture' : '/Recording/Capture', data).then(function (pack) {
             if (!diagnosticsCurrent(instance, state)) return;
             state.packs = state.packs.filter(function (item) { return item.Id !== pack.Id; });
             state.packs.unshift(pack);
@@ -852,6 +895,42 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             state.busy = false;
             diagnosticsControls(instance);
             diagnosticsLoad(instance);
+        });
+    }
+
+    function diagnosticsRecordingAction(instance, action) {
+        var state = instance.diagnostics, scope = instance.view.querySelector('#diagnosticsScope').value;
+        if (!diagnosticsCurrent(instance, state) || state.busy || scope === 'catalog') return;
+        state.busy = true;
+        state.listVersion++;
+        diagnosticsControls(instance);
+        return (instance.diagnosticEventTail || Promise.resolve()).then(function () {
+            return diagnosticsRequest('/Recording', { Scope: scope, Action: action });
+        }).then(function (recordings) {
+            if (diagnosticsCurrent(instance, state)) state.recordings = recordings;
+        }).catch(function () {
+            if (diagnosticsCurrent(instance, state))
+                diagnosticsMessage(instance, localizedText('diagnostics.recordingFailed', 'The recording action failed. Check administrator access and private diagnostic storage.'), true);
+        }).finally(function () {
+            if (!diagnosticsCurrent(instance, state)) return;
+            state.busy = false;
+            diagnosticsControls(instance);
+            diagnosticsLoad(instance);
+        });
+    }
+
+    function diagnosticsDashboardEvent(instance, stage, outcome, started) {
+        var state = instance.diagnostics;
+        if (!state || !(state.recordings || []).some(function (item) { return item.Scope === 'dashboard' && item.State === 'recording'; })) return;
+        instance.diagnosticEventTail = (instance.diagnosticEventTail || Promise.resolve()).then(function () {
+            return diagnosticsRequest('/Recording/Event', {
+                Stage: stage, Outcome: outcome, ElapsedMilliseconds: Math.min(3600000, Math.max(0, Date.now() - started))
+            }).then(function (result) {
+                if (!result || !result.Accepted) throw new Error('Diagnostic event was not accepted.');
+            });
+        }).catch(function () {
+            if (diagnosticsCurrent(instance, state))
+                diagnosticsMessage(instance, localizedText('diagnostics.eventsFailed', 'Some dashboard diagnostic events could not be recorded.'), true);
         });
     }
 
@@ -924,6 +1003,17 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         view.querySelector('.diagnosticsDeleteCancel').focus();
     }
 
+    function diagnosticsDeleteAllRecordings(instance) {
+        var state = instance.diagnostics, view = instance.view;
+        if (state.busy || view.querySelector('.diagnosticsDeleteAllRecordings').disabled) return;
+        state.deleteTarget = { Action: 'delete_all' };
+        state.deleteFocus = view.querySelector('.diagnosticsDeleteAllRecordings');
+        view.querySelector('.diagnosticsDeleteTitle').textContent = localizedText('diagnostics.confirmDeleteAllRecordings', 'Stop and delete all recordings? Saved packs will not be deleted.');
+        view.querySelector('.diagnosticsDeleteConfirm').textContent = localizedText('diagnostics.deleteAllRecordings', 'Delete all recordings');
+        view.querySelector('.diagnosticsDeleteDialog').showModal();
+        view.querySelector('.diagnosticsDeleteCancel').focus();
+    }
+
     function diagnosticsConfirmDelete(instance) {
         var state = instance.diagnostics, view = instance.view, target = state.deleteTarget;
         if (!diagnosticsCurrent(instance, state) || state.busy || !target) return;
@@ -932,15 +1022,28 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         state.busy = true;
         state.listVersion++;
         diagnosticsControls(instance);
-        return diagnosticsRequest('/Delete', target).then(function (result) {
+        var deleteRecordings = target.Action === 'delete_all';
+        var deletion = deleteRecordings ? (instance.diagnosticEventTail || Promise.resolve()).then(function () {
+            return diagnosticsRequest('/Recording', target);
+        }) : diagnosticsRequest('/Delete', target);
+        return deletion.then(function (result) {
             if (!diagnosticsCurrent(instance, state)) return;
-            diagnosticsApplyList(instance, result);
+            if (deleteRecordings) {
+                state.recordings = result;
+                state.recordingError = null;
+                state.recordingStorageUnavailable = false;
+                diagnosticsLoad(instance);
+            } else diagnosticsApplyList(instance, result);
             if (!state.storageError && !state.reportingError)
-                diagnosticsMessage(instance, localizedText("inline.3ce76be8a1a070e21cbf", 'Local diagnostic pack deletion completed.'));
+                diagnosticsMessage(instance, deleteRecordings
+                    ? localizedText('diagnostics.recordingsDeleted', 'Local recordings deleted. Saved packs were not changed.')
+                    : localizedText("inline.3ce76be8a1a070e21cbf", 'Local diagnostic pack deletion completed.'));
             view.querySelector('.diagnosticsCapture').focus();
         }).catch(function () {
             if (diagnosticsCurrent(instance, state))
-                diagnosticsMessage(instance, localizedText("inline.fc365cffbdca6030dab5", 'Could not delete the diagnostic pack. Check the saved packs before trying again.'), true);
+                diagnosticsMessage(instance, deleteRecordings
+                    ? localizedText('diagnostics.recordingFailed', 'The recording action failed. Check administrator access and private diagnostic storage.')
+                    : localizedText("inline.fc365cffbdca6030dab5", 'Could not delete the diagnostic pack. Check the saved packs before trying again.'), true);
         }).finally(function () {
             if (!diagnosticsCurrent(instance, state)) return;
             state.busy = false;
@@ -3183,6 +3286,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var control = action === 'Cancel' ? instance.view.querySelector('.refreshCancel') :
             category ? row && row.control : instance.view.querySelector('.refreshStart');
         if (!control || control.disabled) return;
+        var diagnosticStarted = Date.now();
+        diagnosticsDashboardEvent(instance, 'refresh', 'started', diagnosticStarted);
         var epoch = instance.viewEpoch;
         instance.refreshGeneration = (instance.refreshGeneration || 0) + 1;
         instance.refreshAction = true;
@@ -3201,6 +3306,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             url: ApiClient.getUrl('TuneIn/Refresh/' + action, params)
         })
             .then(function (status) {
+                diagnosticsDashboardEvent(instance, 'refresh', 'completed', diagnosticStarted);
                 if (epoch === instance.viewEpoch) {
                     renderRefresh(instance, status);
                     if (status.RecoveryChoiceRequired && instance.refreshSection.open)
@@ -3208,6 +3314,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 }
                 return status;
             }).catch(function () {
+                diagnosticsDashboardEvent(instance, 'refresh', 'failed', diagnosticStarted);
                 if (epoch === instance.viewEpoch)
                     instance.view.querySelector('.refreshError').textContent =
                         action === 'Start' ? messages.refreshStartError : messages.refreshCancelError;
@@ -3268,8 +3375,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             return false;
         }
         var maxStationCount = String(instance.view.querySelector('.maxStationCount').value || '').trim();
-        if (maxStationCount !== '' && (!/^[0-9]+$/.test(maxStationCount) || Number(maxStationCount) < 5 || Number(maxStationCount) > 10000)) {
-            settingError(instance, '.maxStationCount', localizedText("inline.f5addaf26c93ccf2d5d1", 'Use unlimited (blank) or a whole number from 5 to 10000 for Max Station Count.'));
+        if (maxStationCount !== '' && (!/^[0-9]+$/.test(maxStationCount) || Number(maxStationCount) < 5 || Number(maxStationCount) > 100000)) {
+            settingError(instance, '.maxStationCount', localizedText("inline.f5addaf26c93ccf2d5d1", 'Use unlimited (blank) or a whole number from 5 to 100000 for Max Station Count.'));
             return false;
         }
         var traversalDepth = String(instance.view.querySelector('.traversalDepthLimit').value || '').trim();
@@ -3334,6 +3441,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         config.ImportDeadlineHours = Number(importDeadline);
         config.DiscoveryDeadlineHours = Number(discoveryDeadline);
         config.MaxStationCount = maxStationCount === '' ? null : Number(maxStationCount);
+        config.MaxStationCountUnlimited = maxStationCount === '';
         config.TraversalDepthLimit = Number(traversalDepth);
         config.PodcastEpisodeOrder = instance.view.querySelector('.podcastEpisodeOrder').value;
         config.LibraryLanguage = instance.view.querySelector('.libraryLanguage').value;
@@ -3370,6 +3478,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var requiresRiskToken = config.EnableDiscoveryProgressiveImport &&
             !(instance.config.EnableDiscoveryProgressiveImport === true &&
                 instance.config.DiscoveryImportRiskVersion === 2 && instance.config.DiscoveryImportRiskAcceptedUtc);
+        var diagnosticStarted = Date.now();
+        diagnosticsDashboardEvent(instance, 'settings_save', 'started', diagnosticStarted);
         var save = requiresRiskToken
             ? ApiClient.ajax({
                 type: 'POST', dataType: 'json',
@@ -3381,6 +3491,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             })
             : ApiClient.updatePluginConfiguration(pluginId, config);
         save.then(function (result) {
+            diagnosticsDashboardEvent(instance, 'settings_save', 'completed', diagnosticStarted);
             if (epoch === instance.viewEpoch) {
                 instance.setupSaved = true;
                 instance.setupDirty = false;
@@ -3422,6 +3533,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             message(instance, browsingStatus(config), configurationRequired(config), false);
             renderCatalogRefreshPrompt(instance);
         }, function (error) {
+            diagnosticsDashboardEvent(instance, 'settings_save', 'failed', diagnosticStarted);
             if (epoch !== instance.viewEpoch) return;
             console.error('Unable to save TuneIn configuration.', error);
             message(instance, localizedText("inline.90c6fbd85b17118d0554", 'Configuration was not saved. Check the settings lock, validation, connectivity and administrator access, then retry.'));
@@ -3714,6 +3826,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         view.querySelector('.refreshResponseButton').addEventListener('click', function () { return retrieveResponsePreview(instance); });
         view.querySelector('.refreshResponseCompareButton').addEventListener('click', function () { return compareResponse(instance); });
         view.querySelector('.diagnosticsCapture').addEventListener('click', function () { return diagnosticsCapture(instance); });
+        view.querySelector('#diagnosticsScope').addEventListener('change', function () { diagnosticsControls(instance); });
+        view.querySelector('.diagnosticsStart').addEventListener('click', function () { return diagnosticsRecordingAction(instance, 'start'); });
+        view.querySelector('.diagnosticsStop').addEventListener('click', function () { return diagnosticsRecordingAction(instance, 'stop'); });
+        view.querySelector('.diagnosticsDeleteRecording').addEventListener('click', function () { return diagnosticsRecordingAction(instance, 'delete'); });
+        view.querySelector('.diagnosticsDeleteAllRecordings').addEventListener('click', function () { diagnosticsDeleteAllRecordings(instance); });
         view.querySelector('.diagnosticsPacks').addEventListener('change', function () { return diagnosticsSelect(instance); });
         view.querySelector('.diagnosticsDestination').addEventListener('change', function () { diagnosticsDestinationChanged(instance); });
         view.querySelector('.diagnosticsCustomRepository').addEventListener('input', function () { diagnosticsDestinationChanged(instance); });
@@ -4059,7 +4176,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             view.querySelector('.discoveryDeadlineHours').value =
                 config.DiscoveryDeadlineHours == null ? 12 : config.DiscoveryDeadlineHours;
             view.querySelector('.maxStationCount').value =
-                config.MaxStationCount === undefined ? 1000 : config.MaxStationCount == null ? '' : config.MaxStationCount;
+                config.MaxStationCountUnlimited === true ? '' :
+                    config.MaxStationCount === undefined ? 1000 : config.MaxStationCount == null ? '' : config.MaxStationCount;
             view.querySelector('.traversalDepthLimit').value =
                 config.TraversalDepthLimit == null ? 10 : config.TraversalDepthLimit;
             view.querySelector('.podcastEpisodeOrder').value = config.PodcastEpisodeOrder || 'Latest';

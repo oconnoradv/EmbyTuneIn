@@ -99,16 +99,17 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.refreshImportContents', '.refreshPendingFolders', '.refreshPendingFolderText',
         '.refreshStart', '.refreshCancel', '.refreshLogButton', '.refreshLogMessage', '.refreshFailureLog',
         '.refreshResponseButton', '.refreshResponseCompareButton', '.refreshResponseMessage', '.refreshResponsePreview',
-        ...['Latest', 'Public', 'Capture', 'Packs', 'PackHint', 'PreviewDetails', 'Preview', 'Download',
+        ...['Latest', 'Public', 'PublicLabel', 'Capture', 'Packs', 'PackHint', 'PreviewDetails', 'Preview', 'Download',
             'Delete', 'DeleteAll', 'Repository', 'DraftDetails', 'DraftTitle', 'DraftBody', 'Reviewed', 'Open',
             'Message', 'DraftLink', 'DeleteDialog', 'DeleteTitle', 'DeleteCancel', 'DeleteConfirm',
             'Destination', 'CustomContainer', 'CustomRepository', 'DestinationStatus', 'RepositorySave',
-            'RepositorySaveStatus', 'PackWarning'].map(name => `.diagnostics${name}`),
+            'RepositorySaveStatus', 'PackWarning', 'Recording', 'RecordingHelp', 'RecordingStatus', 'Start', 'Stop', 'DeleteRecording', 'DeleteAllRecordings'].map(name => `.diagnostics${name}`),
         '.tuneInRefreshCategories', '.refreshCategoryNote', '.settingsLocked',
         '.settingsLockState', '.settingsLockStatus', '.refreshQueueNote', '.tuneInRefreshRecoveryDialog', '.refreshRecoveryText',
         '.refreshResumeFirst', '.refreshNewFirst', '.cleanupStatus', '.cleanupError', '.cleanupPreview',
         '.cleanupConfirm', '.cleanupCancel', '.cleanupBack', '.cleanupConfirmation', '.cleanupPreviewText', '.cleanupScope', '.backupStart',
-        '.backupStatus', '.cleanupBackupVerified', '.cleanupStationReference', '.cleanupStationFields', '.cleanupStationSearch', '.cleanupStationSearchStatus', '.cleanupStationResults', '#tuneInReportHint', '#tuneInSettingFieldError']) elements[name] = new Element();
+        '.backupStatus', '.cleanupBackupVerified', '.cleanupStationReference', '.cleanupStationFields', '.cleanupStationSearch', '.cleanupStationSearchStatus', '.cleanupStationResults', '#tuneInReportHint', '#tuneInSettingFieldError', '#diagnosticsScope', '#diagnosticsPublicHint']) elements[name] = new Element();
+    elements['#diagnosticsScope'].value = 'catalog';
     const html = readDashboardHtml();
     elements['.playbackSecurityWarning'].hidden = true;
     elements['.settingsLockRefreshIndicator'] = elements['.settingsLockStatus'].appendChild(new Element('span'));
@@ -616,13 +617,64 @@ async function diagnosticSelect(app, pack) {
     await request;
 }
 
-test('diagnostic scope offers only the supported catalog capture', () => {
+test('diagnostic scope offers catalog and recorded scopes', () => {
     const html = readDashboardHtml();
     assert.match(html, /<label for="diagnosticsScope">Diagnostic pack scope<\/label><details class="tuneInHelp"><summary aria-label="Help: diagnostic pack scope">/);
     const scope = html.match(/<select is="emby-select" id="diagnosticsScope" aria-describedby="diagnosticsScopeHint">([\s\S]*?)<\/select>/);
     assert.ok(scope);
     assert.deepEqual([...scope[1].matchAll(/<option\b[^>]*>[^<]*<\/option>/g)].map(match => match[0]),
-        ['<option value="catalog" selected>Discovery, refresh and imports</option>']);
+        ['<option value="catalog" selected>Discovery, refresh and imports</option>',
+            '<option value="artwork">Artwork</option>', '<option value="playback">Playback</option>',
+            '<option value="dashboard">Dashboard</option>']);
+});
+
+test('recorded scopes require start and stop before local capture', async () => {
+    const app = await diagnosticsVisit();
+    const scope = app.elements['#diagnosticsScope'];
+    scope.value = 'artwork';
+    scope.handlers.change();
+    assert.equal(app.elements['.diagnosticsCapture'].disabled, true);
+    const start = app.elements['.diagnosticsStart'].click();
+    await settle();
+    assert.deepEqual(JSON.parse(app.diagnostics.at(-1).options.data), { Scope: 'artwork', Action: 'start' });
+    app.diagnostics.at(-1).resolve([{ Scope: 'artwork', State: 'recording' }]);
+    await start;
+    app.diagnostics.at(-1).resolve({ ...diagnosticList(), Recordings: [{ Scope: 'artwork', State: 'recording' }] });
+    await settle();
+    assert.equal(app.elements['.diagnosticsCapture'].disabled, true);
+    const stop = app.elements['.diagnosticsStop'].click();
+    await settle();
+    assert.deepEqual(JSON.parse(app.diagnostics.at(-1).options.data), { Scope: 'artwork', Action: 'stop' });
+    app.diagnostics.at(-1).resolve([{ Scope: 'artwork', State: 'stopped' }]);
+    await stop;
+    app.diagnostics.at(-1).resolve({ ...diagnosticList(), Recordings: [{ Scope: 'artwork', State: 'stopped' }] });
+    await settle();
+    assert.equal(app.elements['.diagnosticsCapture'].disabled, false);
+    const capture = app.elements['.diagnosticsCapture'].click();
+    assert.equal(app.diagnostics.at(-1).options.url.route, 'TuneIn/Diagnostics/Recording/Capture');
+    assert.deepEqual(JSON.parse(app.diagnostics.at(-1).options.data), { Scope: 'artwork' });
+    const pack = diagnosticPack();
+    app.diagnostics.at(-1).resolve(pack);
+    await capture;
+    app.diagnostics.at(-1).resolve({ ...diagnosticList([pack]), Recordings: [{ Scope: 'artwork', State: 'stopped' }] });
+});
+
+test('unreadable recordings can be removed after confirmation without deleting packs', async () => {
+    const app = await diagnosticsVisit();
+    const scope = app.elements['#diagnosticsScope'];
+    app.instance.diagnostics.recordingStorageUnavailable = true;
+    scope.value = 'playback';
+    scope.handlers.change();
+    assert.equal(app.elements['.diagnosticsCapture'].disabled, true);
+    app.elements['.diagnosticsDeleteAllRecordings'].click();
+    assert.equal(app.elements['.diagnosticsDeleteDialog'].open, true);
+    const deletion = app.elements['.diagnosticsDeleteConfirm'].click();
+    await settle();
+    assert.equal(app.diagnostics.at(-1).options.url.route, 'TuneIn/Diagnostics/Recording');
+    assert.deepEqual(JSON.parse(app.diagnostics.at(-1).options.data), { Action: 'delete_all' });
+    app.diagnostics.at(-1).resolve([]);
+    await deletion;
+    app.diagnostics.at(-1).resolve(diagnosticList());
 });
 
 test('Max Station Count shares the theme-aware numeric field styling', () => {
@@ -1067,7 +1119,7 @@ test('every plugin support button sits in a left-aligned action row', () => {
     const rows = [...section.matchAll(/<div class="(tuneInRefreshActions|tuneInRecoveryActions)">([\s\S]*?)<\/div>/g)];
     const grouped = rows.reduce((count, row) => count + (row[2].match(/<button\b/g) || []).length, 0);
     assert.equal(grouped, (section.match(/<button\b/g) || []).length);
-    assert.equal(grouped, 8);
+    assert.equal(grouped, 12);
     assert.match(html, /\.tuneInDiagnostics \.tuneInRefreshActions, \.diagnosticsDeleteDialog \.tuneInRecoveryActions \{\s*justify-content: flex-start;/);
     assert.match(html, /\.tuneInRefreshActions \{\s*justify-content: center;/);
 });
@@ -1880,6 +1932,7 @@ test('API request interval validates and saves the shared catalog pacing setting
 
 test('discovery controls default missing station limits and preserve saved limits', async () => {
     for (const [config, maximum, depth] of [[{}, 1000, 10], [{ MaxStationCount: null }, '', 10],
+        [{ MaxStationCountUnlimited: true }, '', 10],
         [{ MaxStationCount: 500 }, 500, 10],
         [{ MaxStationCount: 4000, TraversalDepthLimit: 50 }, 4000, 50]]) {
         const app = harness();
@@ -1890,6 +1943,7 @@ test('discovery controls default missing station limits and preserve saved limit
         assert.equal(app.elements['.traversalDepthLimit'].value, depth);
         app.formHandlers.submit({ preventDefault() {} });
         assert.equal(app.writes[0].config.MaxStationCount, maximum === '' ? null : maximum);
+        assert.equal(app.writes[0].config.MaxStationCountUnlimited, maximum === '');
         assert.equal(app.writes[0].config.TraversalDepthLimit, depth);
         await settle();
         assert.equal(app.elements['.maxStationCount'].disabled, true);
@@ -1904,11 +1958,11 @@ test('discovery controls reject invalid values and save inclusive boundaries and
     await visit;
     const cap = app.elements['.maxStationCount'];
     const depth = app.elements['.traversalDepthLimit'];
-    for (const value of ['4', '10001', '1.5', 'abc']) {
+    for (const value of ['4', '100001', '1.5', 'abc']) {
         cap.value = value;
         app.formHandlers.submit({ preventDefault() {} });
         assert.equal(app.writes.length, 0);
-        assert.match(app.elements['.status'].textContent, /5 to 10000/);
+        assert.match(app.elements['.status'].textContent, /5 to 100000/);
     }
     cap.value = '';
     for (const value of ['', '2', '51', '3.5']) {
@@ -1917,13 +1971,14 @@ test('discovery controls reject invalid values and save inclusive boundaries and
         assert.equal(app.writes.length, 0);
         assert.match(app.elements['.status'].textContent, /3 to 50/);
     }
-    for (const [maximum, limit] of [['', 3], ['5', 50], ['10000', 5]]) {
+    for (const [maximum, limit] of [['', 3], ['5', 50], ['100000', 5]]) {
         const toggle = app.elements['.settingsLocked'];
         if (toggle.checked) { toggle.checked = false; await toggle.handlers.change(); }
         cap.value = maximum;
         depth.value = String(limit);
         app.formHandlers.submit({ preventDefault() {} });
         assert.equal(app.writes.at(-1).config.MaxStationCount, maximum === '' ? null : Number(maximum));
+        assert.equal(app.writes.at(-1).config.MaxStationCountUnlimited, maximum === '');
         assert.equal(app.writes.at(-1).config.TraversalDepthLimit, limit);
         await settle();
     }

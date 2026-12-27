@@ -142,6 +142,7 @@ namespace MediaBrowser.Plugins.TuneIn
         private readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
         private readonly object statusGate = new object();
         private TuneInArtworkUploadStatus status = new TuneInArtworkUploadStatus { State = "idle" };
+        private long diagnosticStageStarted;
         private string operation;
         private Task<TuneInArtworkUploadResult> operationTask;
         private Candidate candidate;
@@ -312,6 +313,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     Manifest = manifest, ManifestHash = HashFile(Path.Combine(content, "tunein-artwork.json")),
                     Expires = DateTime.UtcNow.AddMinutes(30) };
                 VerifyStaged(staged, content, token);
+                TuneInDiagnosticsService.RecordOperation("artwork", "images", "completed", 0, manifest.Images.Count);
                 SetStatus("scanning");
                 var scanned = scan(content, token);
                 token.ThrowIfCancellationRequested();
@@ -470,8 +472,28 @@ namespace MediaBrowser.Plugins.TuneIn
 
         private void SetStatus(string state, string message = null)
         {
-            lock (statusGate) status = new TuneInArtworkUploadStatus { State = state, Message = message };
+            lock (statusGate)
+            {
+                var previous = DiagnosticStage(status.State);
+                var next = DiagnosticStage(state);
+                if (previous != null && previous != next)
+                {
+                    var elapsed = (int)Math.Min(3600000, Math.Max(0,
+                        (System.Diagnostics.Stopwatch.GetTimestamp() - diagnosticStageStarted) * 1000.0 / System.Diagnostics.Stopwatch.Frequency));
+                    TuneInDiagnosticsService.RecordOperation("artwork", previous, state == "error" ? "failed" : "completed", elapsed);
+                }
+                if (next != null && previous != next)
+                {
+                    diagnosticStageStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                    TuneInDiagnosticsService.RecordOperation("artwork", next, "started", 0);
+                }
+                status = new TuneInArtworkUploadStatus { State = state, Message = message };
+            }
         }
+
+        private static string DiagnosticStage(string state) => state == "uploading" ? "upload"
+            : state == "validating" ? "validation" : state == "scanning" ? "scan"
+            : state == "installing" ? "installation" : null;
 
         private string[] Affected(Candidate value)
         {

@@ -413,6 +413,24 @@ namespace MediaBrowser.Plugins.TuneIn
 
         internal void UpdateCategoryArtwork(string folderId, CancellationToken token)
         {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var outcome = "failed";
+            TuneInDiagnosticsService.RecordOperation("artwork", "library_update", "started", 0);
+            try
+            {
+                UpdateCategoryArtworkCore(folderId, token);
+                outcome = "completed";
+            }
+            catch (OperationCanceledException) { outcome = "cancelled"; throw; }
+            finally
+            {
+                TuneInDiagnosticsService.RecordOperation("artwork", "library_update", outcome,
+                    (int)Math.Min(3600000, timer.ElapsedMilliseconds));
+            }
+        }
+
+        private void UpdateCategoryArtworkCore(string folderId, CancellationToken token)
+        {
             if (serverHost == null || library == null) throw new InvalidOperationException("TuneIn artwork services are unavailable.");
             var snapshot = directory.Snapshot();
             var rootEntry = directory.Resolve(snapshot, folderId);
@@ -526,6 +544,23 @@ namespace MediaBrowser.Plugins.TuneIn
         }
 
         private void UpdateLibraryArtwork(Channel channel)
+        {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var outcome = "failed";
+            TuneInDiagnosticsService.RecordOperation("artwork", "library_update", "started", 0);
+            try
+            {
+                UpdateLibraryArtworkCore(channel);
+                outcome = "completed";
+            }
+            finally
+            {
+                TuneInDiagnosticsService.RecordOperation("artwork", "library_update", outcome,
+                    (int)Math.Min(3600000, timer.ElapsedMilliseconds));
+            }
+        }
+
+        private void UpdateLibraryArtworkCore(Channel channel)
         {
             const string provider = "TuneInLibraryArtwork";
             var url = CategoryArtworkUrl(TuneInCategoryArtwork.ChannelArtwork);

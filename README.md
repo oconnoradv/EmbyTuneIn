@@ -12,7 +12,7 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> [RC5.17 (build `1.2.10.32`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.17)
+> [RC5.18 (build `1.2.10.33`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.18)
 > is an experimental fork prerelease. A complete test matrix has not been
 > established. Back up Emby, including library metadata and TuneIn configuration,
 > before installing.
@@ -79,14 +79,16 @@ core playback/refresh blocker takes precedence regardless of rank.
 | 1 | [Missing iOS administration menu (#27)](https://github.com/oconnoradv/EmbyTuneIn/issues/27) | Medium: restore native-app administration access; browser settings remain a workaround. |
 | 2 | [Emby transport failure recovery (#25)](https://github.com/oconnoradv/EmbyTuneIn/issues/25) | Medium, evidence-gated: verify transient exception handling; elevate if a normal refresh is blocked. |
 | 3 | [Verifiable changed-token import identity (#11)](https://github.com/oconnoradv/EmbyTuneIn/issues/11) | Medium, research: preserve safety gates on experimental imports until identity is verifiable. |
-| 4 | [Diagnostics for other modules (#20)](https://github.com/oconnoradv/EmbyTuneIn/issues/20) | Medium: improve investigation of playback, artwork and dashboard failures without weakening privacy. |
-| 5 | [Additive import inventory verification (#21)](https://github.com/oconnoradv/EmbyTuneIn/issues/21) | Deferred design: supplement, never replace, strict traversal and folder-placement verification. |
-| 6 | [Multiple refresh recovery debts (#22)](https://github.com/oconnoradv/EmbyTuneIn/issues/22) | Deferred design: substantial durable-state redesign; retain current reconciliation-first safeguards. |
-| 7 | [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | In progress: English, German and Japanese catalogs are implemented; review and additional language coverage remain open. |
-| 8 | [Overlap next-category discovery and import (#15)](https://github.com/oconnoradv/EmbyTuneIn/issues/15) | Deferred optimization: preserve import isolation and recovery before pursuing throughput. |
+| 4 | [Additive import inventory verification (#21)](https://github.com/oconnoradv/EmbyTuneIn/issues/21) | Deferred design: supplement, never replace, strict traversal and folder-placement verification. |
+| 5 | [Multiple refresh recovery debts (#22)](https://github.com/oconnoradv/EmbyTuneIn/issues/22) | Deferred design: substantial durable-state redesign; retain current reconciliation-first safeguards. |
+| 6 | [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | In progress: English, German and Japanese catalogs are implemented; review and additional language coverage remain open. |
+| 7 | [Overlap next-category discovery and import (#15)](https://github.com/oconnoradv/EmbyTuneIn/issues/15) | Deferred optimization: preserve import isolation and recovery before pursuing throughput. |
 
 Enriched live now-playing metadata is tracked separately in
 [oconnoradv/EmbyMusicVisualizer#1](https://github.com/oconnoradv/EmbyMusicVisualizer/issues/1).
+Scoped artwork, playback and dashboard diagnostic recordings are included in
+RC5.18 ([#20](https://github.com/oconnoradv/EmbyTuneIn/issues/20)); live Emby
+verification remains outstanding.
 The browser-local **Animate the TuneIn logo** checkbox is in Advanced Settings
 and was verified in RC5.15; issue #28 is closed.
 
@@ -231,8 +233,9 @@ not required.
   of Save Settings. Unlock first; use **Restore TuneIn name** to reset it.
   Existing custom titles are read without being overwritten. If the channel
   identity is unavailable, no library is changed; refresh channels and retry.
-**Max Station Count** (blank or 5–10,000; default 1,000) is in Settings.
+**Max Station Count** (blank or 5–100,000; default 1,000) is in Settings.
 Its help control describes how the limit affects discovery and retained stations.
+Unlimited removes the station-count cap, but traversal and resource limits still apply.
 
 ### Advanced settings
 
@@ -532,14 +535,14 @@ restart.
 
 ### Shareable diagnostic packs (Option 1)
 
-Implemented for discovery, catalog refresh and imports. Playback, artwork and
-dashboard capture remain deferred.
-
-1. In **Catalog Refresh > TuneIn plugin support (GitHub)**, choose whether to include
-   public navigation details, then select **Capture redacted pack**. Only the
-   latest refresh is available to capture; an active run produces a point-in-time
-   snapshot without stopping it. Starting another refresh or restarting Emby
-   removes the uncaptured context, not saved packs.
+1. In **Catalog Refresh > TuneIn plugin support (GitHub)**, select a scope.
+   For discovery, refresh and imports, optionally include public navigation
+   details and select **Capture redacted pack**. Only the latest refresh is
+   available; an active run produces a point-in-time snapshot without stopping it.
+   For artwork, playback or dashboard issues, start recording, reproduce the
+   problem, stop recording and capture the resulting pack. A server crash may
+   interrupt recording and lose recent events; available complete events can be
+   captured after restart.
 2. Select a saved pack and inspect its exact JSON preview. **Download JSON pack**
    saves that revision locally. The private refresh log is not part of the pack.
 3. Select a GitHub issue repository in the optional reporting step and select
@@ -564,6 +567,14 @@ consumption counts, and bounded, deduplicated rejection examples. Delivery of a
 listing is not confirmation of Emby database writes. Capturing never changes
 catalog membership, import verification or dirty/recovery state.
 
+Artwork recordings include bounded upload, validation, scanning, installation
+and library-update stages, plus the number of validated images. Playback
+recordings include resolution and stream-opening stages, elapsed times and a
+general MP3, AAC or other format category. Dashboard recordings cover settings
+saves and refresh actions. These recordings exclude images, audio, browser logs,
+entered text, URLs, credentials, private labels and raw errors. Recording must
+be started by an administrator and is not uploaded automatically.
+
 When a refresh attempt observes an Emby HTTP exception, the pack records the
 number of observations and the latest exception's timeout flag and valid
 HTTP status, if present. It does not include the exception message or URL.
@@ -580,6 +591,18 @@ IDs can still reveal regions/interests: review before sharing, and do not treat
 redaction as guaranteed anonymity.
 
 #### Storage and deletion
+
+Recordings use private storage in `PluginConfigurationsPath\TuneInRecordings`,
+separate from saved packs. At most one recording per scope is retained, each
+limited to 100 events, 30 minutes and 32 KiB. They expire after 24 hours and
+are removed on the next diagnostics operation; starting a new recording
+replaces the previous one for that scope. Stop a recording before deleting it
+with **Delete recording**. Deleting a recording does not delete captured packs.
+If unreadable recordings block the controls, **Delete all recordings** clears
+them after confirmation, without deleting saved packs. This also stops any
+active recordings. If a recording is dated in the future, correct the server
+clock before capturing it or delete the recording.
+The same private-storage filesystem and permissions checks apply to recordings.
 
 Saved packs live in `PluginConfigurationsPath\TuneInDiagnostics`: at most
 **5 packs**, **256 KiB each**, **1 MiB total**. They expire after **7 days**;

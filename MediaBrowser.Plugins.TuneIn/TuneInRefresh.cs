@@ -1320,7 +1320,7 @@ namespace MediaBrowser.Plugins.TuneIn
                         && (snapshot.Value.MaxStationCount < PluginConfiguration.MinMaxStationCount
                             || snapshot.Value.MaxStationCount > PluginConfiguration.MaxMaxStationCount))
                     {
-                        Update(() => status.Phase = "Correct Max Station Count to blank or a value from 5 to 10000 before refreshing");
+                        Update(() => status.Phase = "Correct Max Station Count to blank or a value from 5 to 100000 before refreshing");
                         throw new InvalidOperationException(status.Phase);
                     }
                     if (snapshot.Value.MaximumConsecutiveRateLimitRetries < 0 || snapshot.Value.MaximumConsecutiveRateLimitRetries > 10)
