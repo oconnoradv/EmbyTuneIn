@@ -1589,6 +1589,7 @@ namespace MediaBrowser.Plugins.TuneIn
                                 lock (gate) store.WriteRecovery(activeRecovery);
                                 discoveryTime.Stop();
                                 await ApplyImport(root.Id, category, discoveryPreview: true).ConfigureAwait(false);
+                                Update(() => status.Phase = "Discovering");
                                 previewedCategories.Add(category);
                                 pacing.LastUtc = clock();
                                 lock (gate)
@@ -1716,6 +1717,7 @@ namespace MediaBrowser.Plugins.TuneIn
                                 {
                                     discoveryTime.Stop();
                                     await ApplyImport(categorySnapshot.RootId, category, interimFinal: true).ConfigureAwait(false);
+                                    Update(() => status.Phase = "Discovering");
                                     progressivelyApplied.Add(category);
                                     lock (gate)
                                     {
@@ -1743,6 +1745,7 @@ namespace MediaBrowser.Plugins.TuneIn
                                 discoveryTime.Stop();
                                 await ApplyImport(categorySnapshot.RootId, progressiveCategory: category,
                                     interimFinal: previewedCategories.Contains(category) || reconcileScoped).ConfigureAwait(false);
+                                Update(() => status.Phase = "Discovering");
                                 progressivelyApplied.Add(category);
                                 lock (gate)
                                 {

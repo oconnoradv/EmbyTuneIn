@@ -2024,6 +2024,56 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Fact]
+        public async Task ProvisionalImportResetsPhaseToDiscoveringBeforeLaterTimeout()
+        {
+            var config = new PluginConfiguration
+            {
+                SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true,
+                EnableDiscoveryProgressiveImport = true, AllowPartialCatalogImport = true,
+                ProgressiveFirstEntries = 1, ProgressiveMaximumPasses = 1
+            };
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-preview-phase-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            var fetches = 0;
+            var phaseDuringSecondFetch = (string)null;
+            TuneInRefresh refresh = null;
+            var directory = new TuneInDirectory(() => config, (request, token) =>
+            {
+                if (++fetches == 1)
+                    return Task.FromResult(XDocument.Parse("<opml><body>"
+                        + "<outline type='audio' guide_id='s1' text='First'/>"
+                        + "<outline type='link' text='Next' URL='https://opml.radiotime.com/Browse.ashx?id=c1'/>"
+                        + "</body></opml>"));
+                phaseDuringSecondFetch = refresh.Status().Phase;
+                throw new TuneInCatalogTimeoutException();
+            });
+            var channel = new TuneInChannel(directory);
+            try
+            {
+                refresh = new TuneInRefresh(directory, store, () => channel,
+                    (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                    (_, staged, restriction, token) => { ReadStagedTree(staged, token); return Task.CompletedTask; },
+                    null, allowScopedImport: true);
+                refresh.Start("talk");
+                await WaitUntilIdle(refresh);
+                Assert.Equal(2, fetches);
+                Assert.Equal("Discovering", phaseDuringSecondFetch);
+                Assert.Equal("TimedOut", refresh.Status().State);
+                Assert.Equal(1, refresh.Status().DiscoveryTimeouts);
+                Assert.StartsWith("Discovery timed out; checkpoint saved", refresh.Status().Phase);
+                Assert.Contains("Stopped during: Discovering", refresh.GetFailureLog().Text);
+                Assert.DoesNotContain("Stopped during: Importing", refresh.GetFailureLog().Text);
+            }
+            finally
+            {
+                refresh?.Dispose();
+                store.Clear();
+                store.ClearDiscovery();
+                store.ClearRecovery();
+            }
+        }
+
+        [Fact]
         public async Task InterruptedDiscoveryImportIsReconciledBeforeBuildingFirstBaseline()
         {
             var config = new PluginConfiguration
@@ -2604,6 +2654,37 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 }
                 await Walk(restriction, restriction == null ? 1 : 2);
             }
+        }
+
+        [Fact]
+        public async Task EmbyHttpTimeoutIsClassifiedAsCatalogTimeoutWithInnerException()
+        {
+            var emby = new MediaBrowser.Model.Net.HttpException("Connection to https://opml.radiotime.com/Browse.ashx timed out")
+            {
+                IsTimedOut = true
+            };
+            var error = await Assert.ThrowsAsync<TuneInCatalogTimeoutException>(() => TuneInRequests.ReadCatalogAsync(
+                new TuneInRequestPacer(), _ => throw emby, 3, CancellationToken.None, TimeSpan.FromSeconds(90)));
+            Assert.Same(emby, error.InnerException);
+        }
+
+        [Fact]
+        public async Task EmbyHttpFailureWithoutTimeoutStillPropagatesFromCatalogRead()
+        {
+            var emby = new MediaBrowser.Model.Net.HttpException("private-host") { StatusCode = HttpStatusCode.Forbidden };
+            var error = await Assert.ThrowsAsync<MediaBrowser.Model.Net.HttpException>(() => TuneInRequests.ReadCatalogAsync(
+                new TuneInRequestPacer(), _ => throw emby, 3, CancellationToken.None, TimeSpan.FromSeconds(90)));
+            Assert.Same(emby, error);
+        }
+
+        [Fact]
+        public void CatalogClientTimeoutOutlastsPluginResponseDeadline()
+        {
+            var request = TuneInRequests.CreateCatalogRequest("https://opml.radiotime.com/Browse.ashx?id=r100388", CancellationToken.None);
+            Assert.Equal(100000, request.TimeoutMs);
+            Assert.True(request.TimeoutMs > TuneInRequests.CatalogResponseTimeout.TotalMilliseconds);
+            Assert.False(request.ThrowOnErrorResponse);
+            Assert.False(request.BufferContent);
         }
 
         [Theory]

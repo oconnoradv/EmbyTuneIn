@@ -12,11 +12,15 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> [RC5.18 (build `1.2.10.33`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.18)
+> [RC5.19 (build `1.2.10.35`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.19)
 > is an experimental fork prerelease. A complete test matrix has not been
 > established. Back up Emby, including library metadata and TuneIn configuration,
 > before installing.
 > Reload the dashboard without its browser cache after updating.
+> This candidate fixes catalog client-timeout classification and restores the
+> discovery phase after provisional imports. Automated tests pass; regression
+> testing on Emby is pending ([#32](https://github.com/oconnoradv/EmbyTuneIn/issues/32),
+> [#33](https://github.com/oconnoradv/EmbyTuneIn/issues/33)).
 >
 > Discovery-time imports remain experimental and off by default. Their optional
 > changed-token bridge still cannot reliably identify import requests, despite
