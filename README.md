@@ -773,8 +773,10 @@ then confirm installation or cancel. Installation replaces the entire
 existing scope, not just matching images. Uploads and installation are
 serialized; an active TuneIn refresh or cleanup prevents activation. A failed
 validation or replacement preserves the previous installation. Confirmation
-expires after 30 minutes. If the page is left while validation runs, it attempts
-to discard the completed staging; otherwise staging expires automatically.
+expires after 30 minutes. If you leave the settings page during verification,
+return to it to resume monitoring and review the completed pack. Settings may
+lock when the page reopens; unlock them to review and install the pack. An
+unconfirmed pack expires automatically.
 
 #### Apply artwork to the existing library
 

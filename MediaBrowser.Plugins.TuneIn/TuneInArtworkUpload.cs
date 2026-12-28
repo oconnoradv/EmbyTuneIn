@@ -23,6 +23,7 @@ namespace MediaBrowser.Plugins.TuneIn
     public sealed class GetTuneInArtworkUploadStatus
     {
         public string Operation { get; set; }
+        public bool Recover { get; set; }
     }
 
     public sealed class TuneInArtworkUploadStarted
@@ -49,6 +50,7 @@ namespace MediaBrowser.Plugins.TuneIn
     {
         public string State { get; set; }
         public string Message { get; set; }
+        public string Operation { get; set; }
         public TuneInArtworkUploadResult Result { get; set; }
     }
 
@@ -110,7 +112,7 @@ namespace MediaBrowser.Plugins.TuneIn
         public object Get(GetTuneInArtworkUploadStatus request)
         {
             EnsureAdmin();
-            return coordinator.Status(request.Operation);
+            return coordinator.Status(request.Operation, request.Recover);
         }
 
         public async Task<object> Post(InstallTuneInArtwork request)
@@ -170,13 +172,15 @@ namespace MediaBrowser.Plugins.TuneIn
             expiryTimer = new Timer(ExpireCandidate, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
         }
 
-        internal TuneInArtworkUploadStatus Status(string requestedOperation = null)
+        internal TuneInArtworkUploadStatus Status(string requestedOperation = null, bool recover = false)
         {
             lock (statusGate)
             {
                 if (requestedOperation != null && requestedOperation != operation)
                     throw new InvalidOperationException("The artwork upload is no longer available.");
                 var result = new TuneInArtworkUploadStatus { State = status.State, Message = status.Message };
+                if (recover && operationTask != null && !operationTask.IsFaulted && !operationTask.IsCanceled)
+                    result.Operation = operation;
                 if (requestedOperation != null && operationTask != null)
                 {
                     if (operationTask.IsFaulted)
@@ -365,8 +369,8 @@ namespace MediaBrowser.Plugins.TuneIn
                 result.CleanupPending = cleanupPending;
                 result.AffectedCategories = affected;
                 try { ClearCandidate(); }
-                catch (IOException) { result.CleanupPending = true; candidate = null; }
-                catch (UnauthorizedAccessException) { result.CleanupPending = true; candidate = null; }
+                catch (IOException) { result.CleanupPending = true; ForgetCandidate(); }
+                catch (UnauthorizedAccessException) { result.CleanupPending = true; ForgetCandidate(); }
                 SetStatus("installed", result.CleanupPending ? "Installation succeeded; staging or backup cleanup is pending." : null);
                 return result;
             }
@@ -466,6 +470,11 @@ namespace MediaBrowser.Plugins.TuneIn
         {
             if (candidate == null) return;
             if (Directory.Exists(candidate.Staging)) Directory.Delete(candidate.Staging, true);
+            ForgetCandidate();
+        }
+
+        private void ForgetCandidate()
+        {
             candidate = null;
             lock (statusGate) { operation = null; operationTask = null; }
         }

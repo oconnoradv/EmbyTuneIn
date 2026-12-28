@@ -201,6 +201,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
     const cleanup = [];
     const backup = [];
     const artwork = [];
+    const artworkRecovery = { manual: false, requests: [] };
     const artworkStorage = { responses: [], calls: 0 };
     const optionalChecks = [];
     const libraryNames = { requests: [], current: 'TuneIn', manual: false };
@@ -293,6 +294,10 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
                 artworkStorage.calls++;
                 request.resolve(artworkStorage.responses.shift() || { Writable: true, Message: 'Artwork storage is writable.' });
             }
+            else if (options.url.route === 'TuneIn/Artwork/Status' && options.url.params && options.url.params.Recover) {
+                artworkRecovery.requests.push({ options, ...request });
+                if (!artworkRecovery.manual) request.resolve({ State: 'idle' });
+            }
             else if (options.url.route.startsWith('TuneIn/Artwork/')) artwork.push({ options, ...request });
             else if (options.url.route.startsWith('TuneIn/Cleanup/')) cleanup.push({ options, ...request });
             else if (options.url.route.startsWith('TuneIn/Backup/')) {
@@ -380,7 +385,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
     });
 
     return { instance: new PluginView(view), username, latLon, requestInterval, formHandlers, reads, writes, notices, errors, loader,
-        elements, selectors, enhanced, calls, handlers, help, helpSummary, refresh, locks, opens, cleanup, backup, artwork, artworkStorage, optionalChecks, diagnostics, downloads, popups, popupControl, timers, scheduledTasks,
+        elements, selectors, enhanced, calls, handlers, help, helpSummary, refresh, locks, opens, cleanup, backup, artwork, artworkRecovery, artworkStorage, optionalChecks, diagnostics, downloads, popups, popupControl, timers, scheduledTasks,
         viewport, resizeObservers, windowHandlers, header, motionStorage, motionMedia, libraryNames, apiClient: ApiClient, localizationRequests };
 }
 
@@ -5985,11 +5990,13 @@ test('background artwork validation errors remain visible and do not offer insta
     app.instance.onPause();
 });
 
-test('leaving during background validation discards the completed candidate', async () => {
-    const app = harness(true);
+test('verification completed while away is retained and can be reviewed after return', async () => {
+    const app = harness(true, false, false, true);
     const visit = app.instance.onResume();
     app.reads[0].resolve({});
     app.refresh[0].resolve({ State: 'NeverRun', Categories: [] });
+    await settle();
+    app.opens[0].resolve({ Locked: false });
     await visit;
     const file = app.elements['.artworkFile'];
     file.files = [new File(['test'], 'pack.zip', { type: 'application/zip' })];
@@ -6005,11 +6012,26 @@ test('leaving during background validation discards the completed candidate', as
         Token: 'abc', Scope: 'locations', Name: 'Sample', ImageCount: 1, ScanStatus: 'Clean'
     } });
     await settle();
-    const discard = app.artwork.find(request => request.options.url.route === 'TuneIn/Artwork/Discard');
-    assert.equal(JSON.parse(discard.options.data).Token, 'abc');
-    discard.resolve({});
     await upload;
+    assert.equal(app.artwork.some(request => request.options.url.route === 'TuneIn/Artwork/Discard'), false);
+    assert.equal(app.instance.artworkPending.Token, 'abc');
+    const revisit = app.instance.onResume();
+    app.reads[1].resolve({});
+    app.refresh[1].resolve({ State: 'NeverRun', SettingsLocked: true, Categories: [] });
+    await settle();
+    app.opens[1].resolve({ Locked: true });
+    await revisit;
+    await settle();
     assert.notEqual(app.elements['.artworkConfirmDialog'].open, true);
+    assert.match(app.elements['.artworkUploadMessage'].textContent, /Unlock settings/);
+    const toggle = app.elements['.settingsLocked'];
+    toggle.checked = false;
+    const unlock = toggle.handlers.change();
+    app.locks[0].resolve({ Locked: false });
+    await unlock;
+    assert.equal(app.elements['.artworkConfirmDialog'].open, true);
+    assert.match(app.elements['.artworkConfirmText'].textContent, /Sample/);
+    app.instance.onPause();
 });
 
 test('artwork selection can be cancelled before upload and reports plain-text validation errors', async () => {
@@ -6383,7 +6405,7 @@ test('artwork reapply does not require or bypass the catalog baseline gate', asy
     app.instance.onPause();
 });
 
-test('upload completion after leaving the page discards staging and re-enables upload on return', async () => {
+test('upload completion after returning preserves the candidate for confirmation', async () => {
     const app = harness(true);
     const visit = app.instance.onResume();
     app.reads[0].resolve({});
@@ -6403,10 +6425,146 @@ test('upload completion after leaving the page discards staging and re-enables u
     app.artwork.find(request => request.options.url.route === 'TuneIn/Artwork/Upload')
         .resolve({ Token: 'abc', ScanStatus: 'Clean' });
     await settle();
-    app.artwork.find(request => request.options.url.route === 'TuneIn/Artwork/Discard').resolve({});
     await upload;
     assert.equal(app.elements['.artworkUpload'].disabled, false);
-    assert.equal(app.elements['.artworkConfirmDialog'].open, undefined);
+    assert.equal(app.elements['.artworkConfirmDialog'].open, true);
+    assert.equal(app.artwork.some(request => request.options.url.route === 'TuneIn/Artwork/Discard'), false);
+    app.instance.onPause();
+});
+
+test('a newly opened settings view reconnects to an existing artwork verification', async () => {
+    const app = harness(true);
+    app.artworkRecovery.manual = true;
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'NeverRun', SettingsLocked: true, Categories: [] });
+    await visit;
+    app.artworkRecovery.requests[0].resolve({ State: 'scanning', Operation: 'recovered' });
+    await settle();
+    const status = app.artwork.find(request => request.options.url.params && request.options.url.params.Operation === 'recovered');
+    status.resolve({ State: 'awaiting confirmation', Result: {
+        Token: 'abc', Scope: 'locations', Name: 'Recovered pack', ImageCount: 1, ScanStatus: 'Clean'
+    } });
+    await settle();
+    await settle();
+    assert.match(app.elements['.artworkUploadMessage'].textContent, /Unlock settings/);
+    assert.notEqual(app.elements['.artworkConfirmDialog'].open, true);
+    const toggle = app.elements['.settingsLocked'];
+    toggle.checked = false;
+    const unlock = toggle.handlers.change();
+    app.locks[0].resolve({ Locked: false });
+    await unlock;
+    assert.equal(app.elements['.artworkConfirmDialog'].open, true);
+    assert.match(app.elements['.artworkConfirmText'].textContent, /Recovered pack/);
+    app.instance.onPause();
+});
+
+test('verification progress continues after pausing and resuming the same view', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'NeverRun', SettingsLocked: false, Categories: [] });
+    await visit;
+    const file = app.elements['.artworkFile'];
+    file.files = [new File(['test'], 'pack.zip', { type: 'application/zip' })];
+    file.handlers.change.call(file, { stopPropagation() {} });
+    const upload = app.elements['.artworkVerifyStart'].click();
+    await settle();
+    app.artwork.find(request => request.options.url.route === 'TuneIn/Artwork/Status').resolve({ State: 'uploading' });
+    app.artwork.find(request => request.options.url.route === 'TuneIn/Artwork/Upload').resolve({ Operation: 'ongoing' });
+    await settle();
+    const status = app.artwork.find(request => request.options.url.params && request.options.url.params.Operation === 'ongoing');
+    app.instance.onPause();
+    const revisit = app.instance.onResume();
+    app.reads[1].resolve({});
+    app.refresh[1].resolve({ State: 'NeverRun', SettingsLocked: false, Categories: [] });
+    await revisit;
+    status.resolve({ State: 'scanning' });
+    await settle();
+    assert.match(app.elements['.artworkUploadMessage'].textContent, /Scanning/);
+    [...app.timers.values()].find(timer => timer.delay === 1500).handler();
+    await settle();
+    const next = app.artwork.filter(request => request.options.url.params && request.options.url.params.Operation === 'ongoing').at(-1);
+    next.resolve({ State: 'awaiting confirmation', Result: {
+        Token: 'abc', Scope: 'locations', Name: 'Ongoing pack', ImageCount: 1, ScanStatus: 'Clean'
+    } });
+    await upload;
+    assert.equal(app.elements['.artworkConfirmDialog'].open, true);
+    app.instance.onPause();
+});
+
+test('leaving a pack confirmation keeps it available on return without approving it', async () => {
+    const app = harness(true);
+    await prepareArtworkUpload(app, 'Not scanned');
+    assert.equal(app.elements['.artworkConfirmDialog'].open, true);
+    app.instance.onPause();
+    assert.equal(app.elements['.artworkConfirmDialog'].open, false);
+    assert.equal(app.artwork.some(request => request.options.url.route === 'TuneIn/Artwork/Discard'), false);
+    const revisit = app.instance.onResume();
+    app.reads[1].resolve({});
+    app.refresh[1].resolve({ State: 'NeverRun', SettingsLocked: false, Categories: [] });
+    await revisit;
+    assert.equal(app.elements['.artworkConfirmDialog'].open, true);
+    assert.equal(app.elements['.artworkApproveUnscanned'].checked, false);
+    assert.equal(app.elements['.artworkInstall'].disabled, true);
+    app.instance.onPause();
+});
+
+test('a stale recovery response cannot revive a paused view', async () => {
+    const app = harness(true);
+    app.artworkRecovery.manual = true;
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'NeverRun', Categories: [] });
+    await visit;
+    app.instance.onPause();
+    app.artworkRecovery.requests[0].resolve({ State: 'validating', Operation: 'old' });
+    await settle();
+    assert.equal(app.artwork.some(request => request.options.url.params && request.options.url.params.Operation === 'old'), false);
+    assert.notEqual(app.elements['.artworkConfirmDialog'].open, true);
+});
+
+test('recovery waits for an upload to finish receiving before following its operation', async () => {
+    const app = harness(true);
+    app.artworkRecovery.manual = true;
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'NeverRun', SettingsLocked: false, Categories: [] });
+    await visit;
+    app.artworkRecovery.requests[0].resolve({ State: 'uploading' });
+    await settle();
+    assert.match(app.elements['.artworkUploadMessage'].textContent, /Uploading/);
+    app.timers.get(app.instance.artworkTimer).handler();
+    app.artworkRecovery.requests[1].resolve({ State: 'validating', Operation: 'received' });
+    await settle();
+    const status = app.artwork.find(request => request.options.url.params && request.options.url.params.Operation === 'received');
+    status.resolve({ State: 'awaiting confirmation', Result: {
+        Token: 'abc', Scope: 'locations', Name: 'Received pack', ImageCount: 1, ScanStatus: 'Clean'
+    } });
+    await settle();
+    await settle();
+    assert.equal(app.elements['.artworkConfirmDialog'].open, true);
+    assert.match(app.elements['.artworkConfirmText'].textContent, /Received pack/);
+    app.instance.onPause();
+});
+
+test('a recovery polling error is displayed and does not leave artwork controls busy', async () => {
+    const app = harness(true);
+    app.artworkRecovery.manual = true;
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'NeverRun', SettingsLocked: false, Categories: [] });
+    await visit;
+    app.artworkRecovery.requests[0].resolve({ State: 'validating', Operation: 'failed' });
+    await settle();
+    app.artwork.find(request => request.options.url.params && request.options.url.params.Operation === 'failed')
+        .reject(new Error('Status unavailable'));
+    await settle();
+    await settle();
+    assert.match(app.elements['.artworkUploadMessage'].textContent, /Status unavailable/);
+    assert.equal(app.instance.artworkBusy, false);
+    assert.equal(app.instance.artworkOperation, null);
+    assert.equal(app.elements['.artworkUpload'].disabled, false);
     app.instance.onPause();
 });
 

@@ -1787,6 +1787,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         if (refreshNotice) note.setAttribute('tabindex', '0');
         else note.removeAttribute('tabindex');
         renderOptionalChecks(instance, instance.refreshStatus);
+        showArtworkConfirmation(instance);
     }
 
     function changeSettingsLock(instance) {
@@ -2190,22 +2191,24 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             });
     }
 
-    function awaitArtworkResult(instance, operation, epoch) {
+    function awaitArtworkResult(instance, operation, epoch, current) {
+        if (current && !current()) return Promise.resolve();
         return ApiClient.ajax({ type: 'GET', dataType: 'json',
             url: ApiClient.getUrl('TuneIn/Artwork/Status', { Operation: operation, t: Date.now() }) }).then(function (status) {
+            if (current && !current()) return;
             var state = status.State || status.state;
             var result = status.Result || status.result;
             if (state === 'error') throw new Error(status.Message || status.message || localizedText("inline.5981575cbb82a5ef11c6", 'Artwork validation failed.'));
             if (state === 'awaiting confirmation' && result) return result;
             if (state !== 'uploading' && state !== 'validating' && state !== 'scanning' && state !== 'awaiting confirmation')
                 throw new Error(localizedText("inline.ad7575a2029c78ad66cd", 'Artwork processing status is unavailable. Upload the pack again.'));
-            if (epoch === instance.viewEpoch) {
+            if (instance.refreshVisible) {
                 var labels = { uploading: localizedText("inline.339e539730529bfe71c7", 'Uploading artwork pack...'), validating: localizedText("inline.965d16756626610b7849", 'Validating artwork pack...'),
                     scanning: localizedText("inline.b1b9bd4df58318425639", 'Scanning staged artwork...'), 'awaiting confirmation': localizedText("inline.364ec16e67ed2f8906c0", 'Finishing artwork verification...') };
                 feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), labels[state]);
             }
             return new Promise(function (resolve) { setTimeout(resolve, 1500); })
-                .then(function () { return awaitArtworkResult(instance, operation, epoch); });
+                .then(function () { return awaitArtworkResult(instance, operation, epoch, current); });
         });
     }
 
@@ -2221,6 +2224,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             return;
         }
         instance.artworkBusy = true;
+        instance.artworkVerificationError = null;
         instance.view.querySelector('.artworkUpload').disabled = true;
         feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), localizedText("inline.339e539730529bfe71c7", 'Uploading artwork pack...'));
         pollArtwork(instance, epoch);
@@ -2241,45 +2245,101 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             clearTimeout(instance.artworkTimer);
             return awaitArtworkResult(instance, result.Operation, epoch);
         }).then(function (result) {
-            if (epoch !== instance.viewEpoch) {
-                return ApiClient.ajax({ type: 'POST', dataType: 'json', contentType: 'application/json',
-                    url: ApiClient.getUrl('TuneIn/Artwork/Discard'), data: JSON.stringify({ Token: result.Token }) })
-                    .catch(function (error) { console.error('Could not discard staged artwork; it will expire.', error); });
-            }
-            instance.artworkPending = result;
-            if (result.ScanStatus !== 'Clean' && result.ScanStatus !== 'Not scanned') {
-                discardArtwork(instance).then(function () {
-                    if (epoch === instance.viewEpoch)
-                        feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), localizedText("inline.f89a60fc94f19093f150", 'Artwork scan status was invalid. Upload the pack again.'), true);
-                });
-                return;
-            }
-            var unscanned = result.ScanStatus === 'Not scanned';
-            instance.view.querySelector('.artworkConfirmText').textContent = formatMessage('artworkConfirmation', {
-                name: result.Name, scope: result.Scope, count: formattedNumber(result.ImageCount),
-                scan: unscanned ? messages.artworkScanNotScanned : messages.artworkScanClean,
-                destination: result.Destination
-            }, result.ImageCount);
-            instance.view.querySelector('.artworkConfirmError').textContent = '';
-            instance.view.querySelector('.artworkUnscannedLabel').hidden = !unscanned;
-            instance.view.querySelector('.artworkApproveUnscanned').checked = false;
-            instance.view.querySelector('.artworkInstall').disabled = unscanned;
-            instance.view.querySelector('.artworkConfirmDialog').showModal();
-            feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), localizedText("inline.632af4e2a1e5ff3714b7", 'Validation complete. Confirm installation.'));
+            return finishArtworkVerification(instance, result);
         }).catch(function (error) {
-            if (epoch === instance.viewEpoch)
-                feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), formatMessage('artworkError', { error: artworkError(error) }), true);
+            instance.artworkVerificationError = formatMessage('artworkError', { error: artworkError(error) });
+            if (instance.refreshVisible)
+                feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), instance.artworkVerificationError, true);
         }).then(function () {
             instance.artworkBusy = false;
             instance.artworkOperation = null;
             clearTimeout(instance.artworkTimer);
             if (instance.refreshVisible) {
-                instance.view.querySelector('.artworkUpload').disabled = !!editingBlocked(instance);
-                instance.view.querySelector('.artworkFile').disabled = !!editingBlocked(instance);
-                if (epoch !== instance.viewEpoch)
-                    feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), localizedText("inline.37867ade072157f4789a", 'Artwork operation finished while the page was away. Check the pack status.'));
+                editing(instance);
             }
         });
+    }
+
+    function finishArtworkVerification(instance, result) {
+        instance.artworkPending = result;
+        instance.artworkVerificationError = null;
+        if (result.ScanStatus !== 'Clean' && result.ScanStatus !== 'Not scanned') {
+            return discardArtwork(instance).then(function () {
+                if (instance.refreshVisible)
+                    feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), localizedText("inline.f89a60fc94f19093f150", 'Artwork scan status was invalid. Upload the pack again.'), true);
+            });
+        }
+    }
+
+    function showArtworkConfirmation(instance) {
+        var result = instance.artworkPending;
+        if (!result || !instance.refreshVisible || instance.artworkBusy) return;
+        if (editingBlocked(instance)) {
+            feedbackMessage(instance.view.querySelector('.artworkUploadMessage'),
+                localizedText("inline.a35ad2830b0e9934c8db", 'Artwork verification is complete. Unlock settings and wait for active work to review the pack.'));
+            return;
+        }
+        var dialog = instance.view.querySelector('.artworkConfirmDialog');
+        if (dialog.open) return;
+        var unscanned = result.ScanStatus === 'Not scanned';
+        instance.view.querySelector('.artworkConfirmText').textContent = formatMessage('artworkConfirmation', {
+            name: result.Name, scope: result.Scope, count: formattedNumber(result.ImageCount),
+            scan: unscanned ? messages.artworkScanNotScanned : messages.artworkScanClean,
+            destination: result.Destination
+        }, result.ImageCount);
+        instance.view.querySelector('.artworkConfirmError').textContent = '';
+        instance.view.querySelector('.artworkUnscannedLabel').hidden = !unscanned;
+        instance.view.querySelector('.artworkApproveUnscanned').checked = false;
+        instance.view.querySelector('.artworkInstall').disabled = unscanned;
+        dialog.showModal();
+        feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), localizedText("inline.632af4e2a1e5ff3714b7", 'Validation complete. Confirm installation.'));
+    }
+
+    function recoverArtwork(instance, epoch) {
+        if (instance.artworkBusy || instance.artworkPending) return;
+        var recovery = instance.artworkRecovery = {};
+        instance.artworkBusy = true;
+        function current() { return instance.artworkRecovery === recovery && epoch === instance.viewEpoch && instance.refreshVisible; }
+        function finish() {
+            if (instance.artworkRecovery !== recovery) return;
+            instance.artworkRecovery = null;
+            instance.artworkOperation = null;
+            instance.artworkBusy = false;
+            if (instance.refreshVisible) editing(instance);
+        }
+        function check() {
+            if (!current()) return;
+            ApiClient.ajax({ type: 'GET', dataType: 'json',
+                url: ApiClient.getUrl('TuneIn/Artwork/Status', { Recover: true, t: Date.now() }) }).then(function (status) {
+                if (!current()) return;
+                var operation = status.Operation || status.operation;
+                if (operation) {
+                    instance.artworkOperation = operation;
+                    return awaitArtworkResult(instance, operation, epoch, current).then(function (result) {
+                        if (current()) return finishArtworkVerification(instance, result);
+                    });
+                }
+                if (status.State === 'uploading') {
+                    feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), localizedText("inline.339e539730529bfe71c7", 'Uploading artwork pack...'));
+                    instance.artworkTimer = setTimeout(check, 1500);
+                    return;
+                }
+                if (status.State === 'error')
+                    feedbackMessage(instance.view.querySelector('.artworkUploadMessage'),
+                        formatMessage('artworkError', { error: status.Message || localizedText("inline.5981575cbb82a5ef11c6", 'Artwork validation failed.') }), true);
+                finish();
+            }).catch(function (error) {
+                if (!current()) return;
+                feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), formatMessage('artworkError', { error: artworkError(error) }), true);
+                finish();
+            }).then(function () {
+                if (current() && instance.artworkOperation) {
+                    instance.artworkOperation = null;
+                    finish();
+                }
+            });
+        }
+        check();
     }
 
     function discardArtwork(instance) {
@@ -4077,6 +4137,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         BaseView.prototype.onResume.apply(this, arguments);
         var instance = this;
         var epoch = instance.viewEpoch = (instance.viewEpoch || 0) + 1;
+        instance.config = null;
+        instance.settingsLocked = undefined;
         instance.refreshVisible = true;
         startHeroMotion(instance);
         instance.libraryNameState = { epoch: epoch, current: null, busy: false };
@@ -4138,6 +4200,9 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.settingsLocked = undefined;
         instance.lockError = '';
         instance.loadingConfig = true;
+        if (instance.artworkVerificationError)
+            feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), instance.artworkVerificationError, true);
+        recoverArtwork(instance, epoch);
         lockSettingsOnOpen(instance, epoch);
         editing(instance);
         refreshControls(instance, false);
@@ -4286,12 +4351,18 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         closeChannelScheduleDialog(this);
         clearTimeout(this.refreshTimer);
         clearTimeout(this.artworkTimer);
+        if (this.artworkRecovery) {
+            this.artworkRecovery = null;
+            this.artworkOperation = null;
+            this.artworkBusy = false;
+        }
         this.artworkSelectedFile = null;
         var artworkVerifyDialog = this.view.querySelector('.artworkVerifyDialog');
         if (artworkVerifyDialog.open) artworkVerifyDialog.close();
         var artworkStorageDialog = this.view.querySelector('.artworkStorageDialog');
         if (artworkStorageDialog.open) artworkStorageDialog.close();
-        if (this.artworkPending) discardArtwork(this);
+        var artworkConfirmDialog = this.view.querySelector('.artworkConfirmDialog');
+        if (artworkConfirmDialog.open) artworkConfirmDialog.close();
         var artworkRefreshDialog = this.view.querySelector('.artworkRefreshDialog');
         if (artworkRefreshDialog.open) artworkRefreshDialog.close();
         this.view.querySelector('.refreshFailureLog').textContent = '';
