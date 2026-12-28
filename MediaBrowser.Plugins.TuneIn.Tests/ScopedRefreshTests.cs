@@ -1342,6 +1342,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() => { }));
                 Assert.Throws<InvalidOperationException>(() => refresh.Start());
                 Assert.Throws<InvalidOperationException>(() => refresh.InstallArtwork(() => true));
+                await Assert.ThrowsAsync<InvalidOperationException>(() => refresh.RefreshArtwork(new[] { "talk" }));
             }
             finally { release.TrySetResult(true); }
             try
@@ -1354,6 +1355,37 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 Assert.False(settings.IsLocked);
             }
             finally { File.Delete(path); }
+        }
+
+        [Fact]
+        public async Task ArtworkReapplyUsesMaintenanceWithoutCatalogDiscoveryOrChannelImport()
+        {
+            using var fixture = new ExperimentalImportFixture();
+            using var refresh = fixture.Create(allowScoped: true);
+
+            var categories = await refresh.RefreshArtwork(new[] { "talk" });
+
+            Assert.Equal(new[] { "talk" }, categories);
+            Assert.Equal(new[] { "talk" }, fixture.Artwork);
+            Assert.Equal(0, fixture.Fetches);
+            Assert.Empty(fixture.Manager.Restrictions);
+            Assert.False(refresh.Status().MaintenanceBusy);
+        }
+
+        [Fact]
+        public async Task ArtworkReapplyRejectsInvalidOrDisabledCategories()
+        {
+            using var fixture = new ExperimentalImportFixture();
+            using var refresh = fixture.Create(allowScoped: true);
+
+            foreach (var categories in new[]
+            {
+                new[] { "talk", "talk" }, new[] { "music" }, new[] { "unknown" }, Array.Empty<string>()
+            })
+                await Assert.ThrowsAsync<ArgumentException>(() => refresh.RefreshArtwork(categories));
+
+            Assert.Empty(fixture.Artwork);
+            Assert.Equal(0, fixture.Fetches);
         }
 
         [Fact]
@@ -6217,6 +6249,8 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 Assert.Throws<UnauthorizedAccessException>(() => service.Post(new StartTuneInRefresh()));
                 Assert.Throws<UnauthorizedAccessException>(() => service.Post(new StartTuneInRefresh { Category = "talk" }));
                 Assert.Throws<UnauthorizedAccessException>(() => service.Post(new CancelTuneInRefresh()));
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.Post(new RefreshTuneInArtwork()));
+                Assert.Equal("Admin", typeof(RefreshTuneInArtwork).GetCustomAttribute<AuthenticatedAttribute>().Roles);
                 Assert.Throws<UnauthorizedAccessException>(() => service.Post(new SetTuneInSettingsLock { Locked = false }));
                 Assert.Throws<UnauthorizedAccessException>(() => service.Post(new OpenTuneInSettingsPanel()));
                 Assert.Throws<UnauthorizedAccessException>(() => service.Post(new SetTuneInOptionalChecksPreference { Skip = true }));

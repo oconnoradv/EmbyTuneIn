@@ -6204,7 +6204,7 @@ test('artwork installation requires unscanned approval and Later never starts re
     app.elements['.artworkRefreshLater'].click();
     assert.equal(app.elements['.artworkRefreshDialog'].open, false);
     assert.equal(app.refresh.filter(value => value.options.type === 'POST').length, 0);
-    assert.match(app.elements['.artworkUploadMessage'].textContent, /No refresh was started/);
+    assert.match(app.elements['.artworkUploadMessage'].textContent, /No artwork was reapplied/);
     app.instance.onPause();
 });
 
@@ -6238,9 +6238,14 @@ for (const choice of ['Now', 'Later']) {
             const refresh = app.elements['.artworkRefresh' + choice].click();
             const starts = app.refresh.filter(value => value.options.type === 'POST');
             if (choice === 'Now') {
-                assert.equal(starts.length, 1);
-                starts[0].resolve({ ...status, SettingsLocked: true, Busy: true, ActiveRequest: 'music' });
+                assert.equal(starts.length, 0);
+                const apply = app.artwork.find(value => value.options.url.route === 'TuneIn/Artwork/Refresh');
+                assert.deepEqual(JSON.parse(apply.options.data).Categories, ['music']);
+                apply.resolve({ Categories: ['music'] });
+                await settle();
+                app.refresh[2].resolve({ ...status, SettingsLocked: true, MaintenanceBusy: false });
                 await refresh;
+                assert.match(app.elements['.artworkUploadMessage'].textContent, /Artwork reapply completed.*Music/);
             } else assert.equal(starts.length, 0);
             assert.equal(app.instance.setupDirty, hasSettingsEdit);
             assert.equal(app.elements['.settingsChangeNotice'].hidden, !hasSettingsEdit);
@@ -6311,7 +6316,7 @@ test('artwork installation still reports and retries a post-install status failu
     app.instance.onPause();
 });
 
-test('artwork refresh queues affected enabled categories including language for genres', async () => {
+test('artwork reapply targets affected enabled categories without catalog refresh or import', async () => {
     const app = harness(true);
     const status = await prepareArtworkUpload(app, 'Clean');
     const install = app.elements['.artworkInstall'].click();
@@ -6323,22 +6328,19 @@ test('artwork refresh queues affected enabled categories including language for 
     assert.equal(app.elements['.globalFields'].disabled, true);
     const refresh = app.elements['.artworkRefreshNow'].click();
     assert.equal(app.elements['.artworkRefreshDialog'].open, false);
-    assert.equal(app.elements['.refreshSummary'].focused, true);
-    assert.equal(app.elements['.refreshSummary'].scrollOptions.block, 'start');
-    const starts = () => app.refresh.filter(value => value.options.type === 'POST');
-    assert.equal(starts()[0].options.url.params.Category, 'music');
-    starts()[0].resolve({ ...status, Busy: true, ActiveRequest: 'music', QueueSlotsAvailable: 2 });
+    const apply = app.artwork.find(value => value.options.url.route === 'TuneIn/Artwork/Refresh');
+    assert.deepEqual(JSON.parse(apply.options.data).Categories, ['music', 'language']);
+    assert.equal(app.refresh.filter(value => value.options.type === 'POST').length, 0);
+    apply.resolve({ Categories: ['music', 'language'] });
     await settle();
-    assert.equal(starts()[1].options.url.params.Category, 'language');
-    starts()[1].resolve({ ...status, Busy: true, ActiveRequest: 'music', QueueSlotsAvailable: 1, QueuedRequests: ['language'] });
+    app.refresh[2].resolve({ ...status, SettingsLocked: true, MaintenanceBusy: false });
     await refresh;
-    assert.match(app.elements['.artworkUploadMessage'].textContent, /started or queued/);
-    assert.equal(starts().length, 2);
-    assert.equal(app.elements['.refreshSummary'].scrollCount, 2);
+    assert.match(app.elements['.artworkUploadMessage'].textContent, /Artwork reapply completed.*Music.*By Language/);
+    assert.equal(app.refresh.filter(value => value.options.type === 'POST').length, 0);
     app.instance.onPause();
 });
 
-test('artwork refresh reports every affected category that could not start', async () => {
+test('artwork reapply reports failed affected categories without sending a catalog refresh', async () => {
     const app = harness(true);
     const status = await prepareArtworkUpload(app, 'Clean');
     const install = app.elements['.artworkInstall'].handlers.click();
@@ -6348,18 +6350,17 @@ test('artwork refresh reports every affected category that could not start', asy
     app.refresh[1].resolve(status);
     await install;
     const refresh = app.elements['.artworkRefreshNow'].handlers.click();
-    app.elements['.maintenanceSummary'].focus();
-    app.refresh.find(value => value.options.type === 'POST').reject(new Error('unavailable'));
+    app.artwork.find(value => value.options.url.route === 'TuneIn/Artwork/Refresh').reject(new Error('maintenance busy'));
+    await settle();
+    app.refresh[2].resolve({ ...status, SettingsLocked: true, MaintenanceBusy: true });
     await refresh;
-    assert.match(app.elements['.artworkUploadMessage'].textContent, /Pack installed.*Music, By Language/);
-    assert.match(app.elements['.refreshError'].textContent, /Pack installed.*Music, By Language/);
-    assert.equal(app.elements['.refreshError'].attributes['data-error'], 'true');
-    assert.equal(app.elements['.refreshSummary'].scrollCount, 1);
-    assert.equal(app.refresh.filter(value => value.options.type === 'POST').length, 1);
+    assert.match(app.elements['.artworkUploadMessage'].textContent, /Pack installed, but artwork could not be applied to: Music, By Language/);
+    assert.match(app.elements['.artworkUploadMessage'].textContent, /maintenance busy/);
+    assert.equal(app.refresh.filter(value => value.options.type === 'POST').length, 0);
     app.instance.onPause();
 });
 
-test('artwork refresh moves to visible baseline requirements without bypassing the first-refresh gate', async () => {
+test('artwork reapply does not require or bypass the catalog baseline gate', async () => {
     const app = harness(true);
     const status = await prepareArtworkUpload(app, 'Clean');
     const install = app.elements['.artworkInstall'].click();
@@ -6368,12 +6369,17 @@ test('artwork refresh moves to visible baseline requirements without bypassing t
     await settle();
     app.refresh[1].resolve({ ...status, SettingsLocked: true, HasCompleteBaseline: false });
     await install;
-    app.elements['.artworkRefreshNow'].click();
-    assert.equal(app.instance.refreshSection.open, true);
-    assert.equal(app.elements['.refreshSummary'].focused, true);
-    assert.match(app.elements['.refreshError'].textContent, /Music, By Language.*Refresh all enabled categories.*baseline/);
+    const refresh = app.elements['.artworkRefreshNow'].click();
+    const apply = app.artwork.find(value => value.options.url.route === 'TuneIn/Artwork/Refresh');
+    assert.deepEqual(JSON.parse(apply.options.data).Categories, ['music', 'language']);
+    assert.equal(app.instance.refreshSection.open, false);
     assert.equal(app.refresh.filter(value => value.options.type === 'POST').length, 0);
     assert.equal(app.instance.settingsLocked, true);
+    apply.resolve({ Categories: ['music', 'language'] });
+    await settle();
+    app.refresh[2].resolve({ ...status, SettingsLocked: true, HasCompleteBaseline: false });
+    await refresh;
+    assert.match(app.elements['.artworkUploadMessage'].textContent, /Artwork reapply completed/);
     app.instance.onPause();
 });
 

@@ -12,14 +12,16 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> [RC5.19 (build `1.2.10.35`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.19)
+> [RC5.20 (build `1.2.10.36`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.20)
 > is an experimental fork prerelease. A complete test matrix has not been
 > established. Back up Emby, including library metadata and TuneIn configuration,
 > before installing.
 > Reload the dashboard without its browser cache after updating.
-> This candidate fixes catalog client-timeout classification and restores the
-> discovery phase after provisional imports. Automated tests pass; regression
-> testing on Emby is pending ([#32](https://github.com/oconnoradv/EmbyTuneIn/issues/32),
+> This candidate fixes catalog client-timeout classification, restores the
+> discovery phase after provisional imports, and lets image-pack installation
+> reapply artwork to existing library folders without catalog discovery or
+> channel imports. Automated tests pass; regression testing on Emby is pending
+> ([#32](https://github.com/oconnoradv/EmbyTuneIn/issues/32),
 > [#33](https://github.com/oconnoradv/EmbyTuneIn/issues/33)).
 >
 > Discovery-time imports remain experimental and off by default. Their optional
@@ -774,17 +776,16 @@ validation or replacement preserves the previous installation. Confirmation
 expires after 30 minutes. If the page is left while validation runs, it attempts
 to discard the completed staging; otherwise staging expires automatically.
 
-#### Refresh affected categories
+#### Apply artwork to the existing library
 
-After installation, choose **Refresh now** or **Later**. No refresh begins
-without that consent. **Refresh now** opens Catalog Refresh and moves keyboard
-focus and the viewport there; blocked or failed starts are reported there and
-in the artwork section. The prompt lists affected enabled categories: genres
-affect both Music and Language, language cards affect Language, location cards
-affect Location, and category cards affect their corresponding categories.
-Refreshes use the existing controls and may be refused if work, readiness,
-recovery or queue limits prevent starting them. Installation remains successful
-even if a refresh cannot start.
+After installation, choose **Apply artwork now** or **Later**. The action
+reapplies artwork to existing folders in the affected enabled categories:
+genres affect Music and Language, language cards affect Language, location
+cards affect Location, and category cards affect their corresponding categories.
+It does not browse the TuneIn catalog, discover stations, or import/refresh
+channel content. It is serialized with TuneIn refresh, cleanup, settings changes
+and Emby backup; if one of those is active, the artwork update is refused and
+the pack remains installed. **Later** makes no library changes.
 
 ### Canonical artwork pack format (schema 2)
 

@@ -120,7 +120,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         artworkError: 'Artwork upload failed: {error}',
         artworkConfirmError: 'Could not confirm artwork installation: {error}',
         artworkAffected: 'Affected enabled categories: {categories}.',
-        artworkRefreshFailed: 'Pack installed, but refresh could not start for: {categories}.',
+        artworkRefreshFailed: 'Pack installed, but artwork could not be applied to: {categories}.',
+        artworkRefreshSuccess: 'Artwork reapply completed for existing folders in: {categories}. No catalog discovery or channel import was run.',
         scheduleConfirmation: '{category} will use this refresh schedule after you save: {schedule}. Emby\'s "Refresh Internet Channels" scheduled task also has a schedule and will keep running; each time it runs it refreshes all TuneIn categories, not only the ones scheduled here. Select Keep Both Schedules if that is okay, or Adjust Schedule to change this setting (or change the task\'s triggers in Advanced > Scheduled Tasks). TuneIn refresh schedules do not refresh any other Internet Channel in Emby, so both schedules may be needed.',
         artworkConfirmation: {
             one: '{name} — {scope}, {count} image. {scan}. Installing replaces the existing pack in {destination}.',
@@ -1540,7 +1541,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
 
     function maintenanceInProgress(instance) {
         return instance.maintenanceBusy || instance.cleanupBusy || instance.cleanupAction ||
-            backupInProgress(instance) || instance.artworkInstalling;
+            backupInProgress(instance) || instance.artworkInstalling || instance.artworkApplying;
     }
 
     function browsingSelected(instance) {
@@ -2332,12 +2333,14 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                         return (result.AffectedCategories || []).includes(category.Category);
                     });
                     instance.artworkAffected = affected.map(function (category) { return category.Category; });
+                    instance.view.querySelector('.artworkRefreshNow').disabled = !affected.length;
                     feedbackMessage(instance.view.querySelector('.artworkRefreshText'), affected.length
                         ? formatMessage('artworkAffected', { categories: affected.map(function (category) { return categoryLabel(category.Name); }).join(', ') })
                         : localizedText("inline.2c210d9ef42a4953eec3", 'No enabled categories are affected.'));
                 }, function () {
                     if (epoch !== instance.viewEpoch) return;
                     instance.artworkAffected = null;
+                    instance.view.querySelector('.artworkRefreshNow').disabled = true;
                     feedbackMessage(instance.view.querySelector('.artworkRefreshText'), localizedText("inline.4057687bfbe0615b4e18", 'Could not load affected categories. Refresh status must be available before starting.'), true);
                 }).then(function () {
                     if (epoch === instance.viewEpoch) instance.view.querySelector('.artworkRefreshDialog').showModal();
@@ -2362,54 +2365,50 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var affected = instance.artworkAffected;
         instance.view.querySelector('.artworkRefreshDialog').close();
         if (!affected) {
-            feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), localizedText("inline.779a6c92ea0e23fc3fb8", 'Pack installed, but refresh status is unavailable. Use Catalog Refresh when it is available.'), true);
+            feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), localizedText("inline.779a6c92ea0e23fc3fb8", 'Pack installed, but artwork status is unavailable. Check the settings page and try again.'), true);
             return;
         }
         if (!affected.length) return;
-        instance.refreshSection.open = true;
-        renderCategoryRefresh(instance, instance.refreshStatus);
+        instance.refreshGeneration = (instance.refreshGeneration || 0) + 1;
+        instance.artworkBusy = true;
+        instance.artworkApplying = true;
+        instance.artworkOperation = true;
+        clearTimeout(instance.artworkTimer);
         refreshControls(instance, instance.refreshAvailable);
-        var summary = instance.view.querySelector('.refreshSummary');
-        function reveal() {
-            if (instance.headerResize) instance.headerResize();
-            summary.scrollIntoView({ block: 'start' });
-        }
-        summary.focus();
-        reveal();
-        function remaining(index) {
-            return affected.slice(index).map(function (key) { return refreshName(instance.refreshStatus || {}, key); }).join(', ');
-        }
-        function failed(index) {
-            var text = formatMessage('artworkRefreshFailed', { categories: remaining(index) });
-            var note = instance.view.querySelector('.refreshCategoryNote').textContent;
-            if (note) text += ' ' + note;
-            feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), text, true);
-            feedbackMessage(instance.view.querySelector('.refreshError'), text, true);
-            if (document.activeElement === summary) reveal();
-        }
-        function next(index) {
+        feedbackMessage(instance.view.querySelector('.artworkUploadMessage'),
+            localizedText("inline.3b741e8eb0f46abcf6a1", 'Applying artwork to existing library folders...'));
+        var categories = affected.slice();
+        return ApiClient.ajax({ type: 'POST', dataType: 'json', contentType: 'application/json',
+            url: ApiClient.getUrl('TuneIn/Artwork/Refresh'),
+            data: JSON.stringify({ Categories: categories }) }).then(function (result) {
             if (epoch !== instance.viewEpoch) return;
-            if (index >= affected.length) {
-                feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), localizedText("inline.2f3b7838196abcff8dfb", 'Pack installed; affected category refreshes started or queued.'));
-                if (document.activeElement === summary) reveal();
-                return;
+            var completed = result && result.Categories || categories;
+            feedbackMessage(instance.view.querySelector('.artworkUploadMessage'),
+                formatMessage('artworkRefreshSuccess', { categories: completed.map(function (key) {
+                    return refreshName(instance.refreshStatus || {}, key);
+                }).join(', ') }));
+        }, function (error) {
+            if (epoch !== instance.viewEpoch) return;
+            var text = formatMessage('artworkRefreshFailed', { categories: categories.map(function (key) {
+                return refreshName(instance.refreshStatus || {}, key);
+            }).join(', ') }) + ' ' + artworkError(error);
+            feedbackMessage(instance.view.querySelector('.artworkUploadMessage'), text, true);
+        }).then(function () {
+            if (!instance.refreshVisible) return;
+            return ApiClient.ajax({ type: 'GET', dataType: 'json', url: ApiClient.getUrl('TuneIn/Refresh/Status') })
+                .then(function (status) {
+                    if (epoch === instance.viewEpoch) renderRefresh(instance, status);
+                }, function () { });
+        }).then(function () {
+            instance.artworkBusy = false;
+            instance.artworkApplying = false;
+            instance.artworkOperation = null;
+            clearTimeout(instance.artworkTimer);
+            if (instance.refreshVisible) {
+                refreshControls(instance, instance.refreshAvailable);
+                pollStatus(instance, instance.viewEpoch);
             }
-            var key = affected[index];
-            var action = doRefresh(instance, 'Start', key);
-            if (!action) {
-                failed(index);
-                return;
-            }
-            return action.then(function (status) {
-                if (epoch !== instance.viewEpoch) return;
-                if (!status || status.RecoveryChoiceRequired) {
-                    failed(index);
-                    return;
-                }
-                return next(index + 1);
-            });
-        }
-        return next(0);
+        });
     }
 
     function renderRefresh(instance, status, lockStatusCurrent) {
@@ -3047,7 +3046,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             !!instance.lockChanging || !!maintenanceInProgress(instance) || !!instance.optionalSaving;
         instance.view.querySelector('.backupStart').disabled = !available || !!instance.refreshBusy || !!instance.refreshAction ||
             !!instance.saving || !!instance.lockChanging || !!instance.optionalSaving || !!instance.maintenanceBusy ||
-            !!instance.cleanupBusy || !!instance.cleanupAction || !!instance.artworkInstalling ||
+            !!instance.cleanupBusy || !!instance.cleanupAction || !!instance.artworkInstalling || !!instance.artworkApplying ||
             !!backupInProgress(instance) || !!instance.backupRequest || !instance.backupState || instance.backupState === 'Unavailable';
         cannotClean = cannotClean || !!backupInProgress(instance);
         instance.view.querySelector('.cleanupScope').disabled = cannotClean;
@@ -3818,7 +3817,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         view.querySelector('.artworkRefreshNow').addEventListener('click', function () { return refreshArtwork(instance); });
         view.querySelector('.artworkRefreshLater').addEventListener('click', function () {
             view.querySelector('.artworkRefreshDialog').close();
-            feedbackMessage(view.querySelector('.artworkUploadMessage'), localizedText("inline.9eb789c3c607c8209372", 'Pack installed. No refresh was started.'));
+            feedbackMessage(view.querySelector('.artworkUploadMessage'), localizedText("inline.9eb789c3c607c8209372", 'Pack installed. No artwork was reapplied.'));
         });
         view.querySelector('.refreshStart').addEventListener('click', function () { return doRefresh(instance, 'Start'); });
         view.querySelector('.refreshCancel').addEventListener('click', function () { return doRefresh(instance, 'Cancel'); });

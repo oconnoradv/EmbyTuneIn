@@ -768,6 +768,37 @@ namespace MediaBrowser.Plugins.TuneIn
             }
         }
 
+        internal async Task<string[]> RefreshArtwork(string[] categories)
+        {
+            if (categories == null || categories.Length == 0)
+                throw new ArgumentException("Choose at least one enabled TuneIn category.", nameof(categories));
+
+            var snapshot = directory.Snapshot();
+            var requested = new HashSet<string>(categories, StringComparer.Ordinal);
+            if (requested.Count != categories.Length
+                || requested.Any(category => !ConfigurationSnapshot.CategoryKeys.Contains(category)
+                    || !snapshot.Enabled(category)))
+                throw new ArgumentException("Choose only unique, enabled TuneIn categories.", nameof(categories));
+            if (updateArtwork == null)
+                throw new InvalidOperationException("TuneIn artwork updates are unavailable.");
+
+            var selected = ConfigurationSnapshot.CategoryKeys.Where(requested.Contains).ToArray();
+            await RunMaintenance(async () =>
+            {
+                var current = directory.Snapshot();
+                if (current.Key != snapshot.Key)
+                    throw new InvalidOperationException("TuneIn settings changed before artwork could be applied.");
+                var channel = getChannel() ?? throw new InvalidOperationException("The TuneIn channel is not registered.");
+                foreach (var category in selected)
+                {
+                    var root = channel.GetCategoryRoot(current, category);
+                    updateArtwork(channel, root.Id, CancellationToken.None);
+                }
+                await Task.CompletedTask.ConfigureAwait(false);
+            }).ConfigureAwait(false);
+            return selected;
+        }
+
         internal T SetSettingsLock<T>(Func<T> update)
         {
             if (!Monitor.TryEnter(gate))
