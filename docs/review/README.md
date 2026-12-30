@@ -63,8 +63,9 @@ reader and touch), Firefox on Linux with Emby 4.10.3.0, Emby Theater, Android,
 Apple TV and iOS browsing. It does not carry over to RC6.0.
 
 **Still being tested in a live environment:** diagnostic recordings, two scoped
-recovery debts, unknown-scope or legacy debts, large catalogs, and cancellation
-or failure during overlapped discovery. Desktop Safari and Android TV are untested.
+recovery debts, unknown-scope or legacy debts, large catalogs, cancellation or
+failure during overlapped discovery, and downgrading with recovery state (with
+and without cleanup first). Desktop Safari and Android TV are untested.
 Accessibility review is not a WCAG conformance claim.
 
 ## Maintainer decisions and risks
@@ -76,9 +77,8 @@ Accessibility review is not a WCAG conformance claim.
   so commit 5 cannot simply be dropped.
 - Discovery-time imports are experimental and off by default.
 - Artwork packs are optional. Without them, the plugin uses its bundled artwork.
-- Downgrading while recovery state exists is not fully supported. Running the
-  **All categories** cleanup first clears that state (and removes TuneIn entries
-  from Emby); downgrading after cleanup has not been tested.
+- Downgrading while recovery state exists is not fully supported. Run the
+  **All categories** cleanup first; it also removes TuneIn entries from Emby.
 - Diagnostic reports have no default destination. The dashboard offers
   `MediaBrowser/TuneIn`, `oconnoradv/EmbyTuneIn` or a custom GitHub repository.
   It also links the separate
