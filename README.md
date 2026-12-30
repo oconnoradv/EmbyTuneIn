@@ -8,16 +8,23 @@
 An Emby channel plugin for browsing and playing TuneIn radio and podcasts. This
 fork works on reliability, discovery performance and administration.
 
+## What this fork enhances
+
+This fork extends the [upstream Emby TuneIn plugin](https://github.com/MediaBrowser/TuneIn), which provides TuneIn radio and podcast browsing and playback.
+
+The [RC6.0 prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.6.0) adds:
+
+- **Configurable browsing:** select categories, genres, languages, locations, and topics.
+- **Catalog management:** scoped and scheduled refreshes, station counts, and retained results.
+- **Refresh resilience:** checkpoints, rate-limit handling, and recovery of interrupted imports.
+- **Administration:** a control panel, localized guidance, diagnostics, artwork, and library maintenance.
+- **Experimental opt-ins:** overlap next-category discovery with the current import, or import during discovery.
+
+RC6.0 is a **fork prerelease**, not an upstream release. Back up Emby before installing; see the [RC6.0 documentation](https://github.com/oconnoradv/EmbyTuneIn/blob/v1.2.10-music-refresh-resilience-rc.6.0/README.md) for requirements, risks, and installation.
+
+**Source on this branch:** `main` follows the upstream baseline and does **not** contain all RC6.0 features. Use the release tag for the RC6.0 source.
+
 ## Current state (2026-12-30)
-
-**Fork prerelease:** [RC6.0, build 1.2.10.37](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.6.0)
-([documentation](https://github.com/oconnoradv/EmbyTuneIn/blob/v1.2.10-music-refresh-resilience-rc.6.0/README.md),
-a release-time snapshot). It is experimental and not an upstream release. It
-includes selectable categories, scoped and scheduled catalog refresh with
-recovery, a control panel, library artwork, diagnostics, cleanup and localization.
-
-**This branch** tracks the upstream baseline and does not contain the RC6.0
-features.
 
 **Upstream ([MediaBrowser/TuneIn](https://github.com/MediaBrowser/TuneIn)):**
 
