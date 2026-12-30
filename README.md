@@ -77,31 +77,18 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 ### Open issues and future enhancements
 
 Open items, not a committed delivery schedule. A demonstrated data-integrity
-problem or core playback/refresh blocker takes precedence.
+problem or core playback/refresh blocker takes precedence. Untested paths in
+implemented work are listed under
+[Live-server and accessibility checks](#live-server-and-accessibility-checks).
 
-| Follow-up | Status in RC6.0 |
+| Follow-up | Status |
 | --- | --- |
-| [Multiple refresh recovery debts (#22)](https://github.com/oconnoradv/EmbyTuneIn/issues/22) | Implemented; preservation, restart and reconciliation checked on Emby 4.11.0.28. Some cases have automated coverage only. |
-| [Additive import inventory verification (#21)](https://github.com/oconnoradv/EmbyTuneIn/issues/21) | Optional membership observation supplements strict traversal; import attribution and host validation remain open. |
-| [Overlap next-category discovery and import (#15)](https://github.com/oconnoradv/EmbyTuneIn/issues/15) | Experimental opt-in; a successful run was verified on Emby 4.11.0.28 with imports serialized. Overlapped cancellation and failure recovery have automated coverage only. |
-| [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | English, German and Japanese catalogs plus drafts for twelve more languages; human review remains open. |
+| [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | In progress: English, German and Japanese catalogs plus drafts for twelve more languages; human review remains open. |
+| [Enriched live now-playing metadata (Future)](https://github.com/oconnoradv/EmbyMusicVisualizer/issues/1) | Tracked separately in oconnoradv/EmbyMusicVisualizer#1. |
 
-Enriched live now-playing metadata is tracked separately in
-[oconnoradv/EmbyMusicVisualizer#1](https://github.com/oconnoradv/EmbyMusicVisualizer/issues/1).
-Scoped artwork, playback and dashboard diagnostic recordings were added in
-RC5.18 ([#20](https://github.com/oconnoradv/EmbyTuneIn/issues/20)). They have
-not been verified on a live server: the test server's storage did not pass the
-[private storage checks](#storage-and-deletion).
-The browser-local **Animate the TuneIn logo** checkbox is in Advanced Settings
-and was verified in RC5.15; issue #28 is closed.
-
-Music topic pagination ([#13](https://github.com/oconnoradv/EmbyTuneIn/issues/13)),
-default-on subgenre folders ([#31](https://github.com/oconnoradv/EmbyTuneIn/issues/31))
-and library identity and naming ([#30](https://github.com/oconnoradv/EmbyTuneIn/issues/30))
-are implemented after RC5.13 build `1.2.10.19`. Subgenre Off does not hide
-explicitly selected genres or disable normal pagination. Disposable-host
-migration and compatibility across supported Emby versions remain to be
-confirmed.
+For the music catalog changes, subgenre Off does not hide explicitly selected
+genres or disable normal pagination. Disposable-host migration and
+compatibility across supported Emby versions remain to be confirmed.
 See the historical [music catalog follow-up scope](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-implementation-overview/docs/review/README.md#music-catalog-follow-ups-not-implemented)
 for the original evidence and Layer E plan.
 
@@ -1322,7 +1309,8 @@ categories, Music disabled)**
 - A discovery-time import run and a shared library language change.
 
 Not verified live: diagnostic recordings, two simultaneous single-category
-(scoped) recovery records, unknown-scope or legacy records, and large catalogs.
+(scoped) recovery records, unknown-scope or legacy records, large catalogs, and
+cancellation or failure during overlapped discovery.
 
 The remaining lists describe earlier builds.
 
