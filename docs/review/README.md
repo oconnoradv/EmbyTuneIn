@@ -66,10 +66,9 @@ against that immediate merged base. This overview is not an additional PR.
 | Layer D — library artwork | Bundle the library image for plugin and channel images; check the channel data-version bump that invalidates cached data. |
 | Layer E — refresh, artwork, diagnostics and dashboard | Review scoped discovery/import and verification; refresh state, scheduling and recovery; admin settings, backup and destructive cleanup; artwork installation; diagnostics, dashboard behavior and localization. These are review passes within one large change, not independent PRs. |
 
-The fork-only preparation refs for Layers C and D are
-`oconnoradv-tunein-post-pr9-parser` at
+The fork-only preparation commits for Layers C and D are
 [`9190830`](https://github.com/oconnoradv/EmbyTuneIn/commit/9190830f527c31cf2d1f70467ee74f2a5ba1ba23)
-and `oconnoradv-tunein-post-pr9-artwork` at
+and
 [`1725275`](https://github.com/oconnoradv/EmbyTuneIn/commit/1725275556a8e7d4e1232707f99fdb5ca9a2a874),
 respectively; neither is a submitted PR.
 
@@ -89,8 +88,8 @@ dashboard/localization tests. [Release checks](https://github.com/oconnoradv/Emb
 passed on the source commit. Live Emby, accessibility and fluent-speaker
 translation reviews remain open.
 
-The candidate is prepared in fork branch
-[`oconnoradv-tunein-post-pr9-refresh`](https://github.com/oconnoradv/EmbyTuneIn/tree/oconnoradv-tunein-post-pr9-refresh);
+The candidate was prepared at fork tag
+[`v1.2.10-music-refresh-resilience-rc.5.14`](https://github.com/oconnoradv/EmbyTuneIn/tree/v1.2.10-music-refresh-resilience-rc.5.14);
 PR #9's current head is an ancestor. The separate
 [upstream PR #5](https://github.com/MediaBrowser/TuneIn/pull/5) is closed.
 An earlier fork prerelease was
@@ -99,11 +98,11 @@ tagged from
 [`5eb1390`](https://github.com/oconnoradv/EmbyTuneIn/commit/5eb1390ec86fc1f0d38aca98714246da716c4d89).
 Its source and later README update are on
 [`oconnoradv-upstream-pr-plan`](https://github.com/oconnoradv/EmbyTuneIn/tree/oconnoradv-upstream-pr-plan).
-The separate Layer E preparation branch still points to
+The separate Layer E preparation commit is
 [`03f3a8a`](https://github.com/oconnoradv/EmbyTuneIn/commit/03f3a8ad965c30f947a045bd89078008fb9407dc);
 the scoped-refresh branch points to
 [`0e7f0ce`](https://github.com/oconnoradv/EmbyTuneIn/commit/0e7f0ce2bebf589dc468e23a072321f4360a2166).
-Neither preparation branch has been synchronized to RC5.15. The RC5.15 DLL
+Neither has been synchronized to RC5.15. The RC5.15 DLL
 SHA-256 is `3e6ccaa01800f0a284147dfe58faccd6738fb6dec861c3caab4a476588451d11`
 and the ZIP SHA-256 is
 `accb112533a73ddd5873a051efe90e02753e3fe94553bf94b98faddb4a535f6e`.
