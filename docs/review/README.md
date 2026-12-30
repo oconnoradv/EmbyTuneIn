@@ -52,7 +52,7 @@ The PR reports a successful solution build, 173 passing .NET tests including
 real FFmpeg decoder tests, and 11 passing Node settings tests. No live Emby or
 real provider integration test or before/after screenshots are reported.
 German localization is outside PR #9; its
-[reference material](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-german-localization-reference/docs/localization/README.md)
+[reference material](https://github.com/oconnoradv/EmbyTuneIn/blob/ff6f6cc6de7f3ad2b23a3eff3ffe8f402dab362d/docs/localization/README.md)
 is retained separately.
 
 ## Proposed remaining layers
