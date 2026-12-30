@@ -8,7 +8,9 @@ This guide lives on a separate fork branch, outside upstream PR diffs.
 - [PR #9](https://github.com/MediaBrowser/TuneIn/pull/9), configured browsing and playback, is open and can be reviewed on its own.
 - Everything planned after PR #9 is prepared on one branch,
   [`tunein-full-preview`](https://github.com/oconnoradv/EmbyTuneIn/compare/b0f0846...tunein-full-preview),
-  as six commits. No upstream PR has been opened for it yet.
+  as six commits, shown in
+  [draft PR #11](https://github.com/MediaBrowser/TuneIn/pull/11). The draft is
+  there to show the full scope; it is not a request to merge yet.
 - That code matches the fork's current release,
   [RC6.0, build 1.2.10.37](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.6.0).
   It is a fork prerelease, not an upstream release. Fork-only release automation
@@ -16,7 +18,7 @@ This guide lives on a separate fork branch, outside upstream PR diffs.
 
 ## Choose how to review
 
-- **One PR:** review the full branch commit by commit. It would replace PR #9,
+- **One PR:** review draft PR #11 commit by commit. It would replace PR #9,
   whose two commits it already contains.
 - **Smaller PRs:** finish PR #9 first, then take the commits below as later PRs,
   each against the previously merged one.
