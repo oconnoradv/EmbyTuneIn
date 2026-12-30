@@ -8,31 +8,27 @@
 ## Fork prerelease and upstream review
 
 This branch tracks the upstream baseline. For the fork's current prerelease,
-see the [RC5.18 release](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.18)
-and its [documentation](https://github.com/oconnoradv/EmbyTuneIn/blob/v1.2.10-music-refresh-resilience-rc.5.18/README.md).
+see the [RC6.0 release](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.6.0)
+and its [documentation](https://github.com/oconnoradv/EmbyTuneIn/blob/v1.2.10-music-refresh-resilience-rc.6.0/README.md).
 The tagged documentation is a release-time snapshot; see the issue list
 below for the current tracking status.
 The [upstream review roadmap](https://github.com/oconnoradv/EmbyTuneIn/blob/tunein-implementation-overview/docs/review/README.md)
 describes the proposed PR layers. The prerelease is not an upstream release.
 
-Scoped artwork, playback and dashboard diagnostic recordings are included in RC5.18 ([#20](https://github.com/oconnoradv/EmbyTuneIn/issues/20)); live Emby verification remains outstanding.
+Scoped artwork, playback and dashboard diagnostic recordings are included in the prerelease ([#20](https://github.com/oconnoradv/EmbyTuneIn/issues/20)); live Emby verification remains outstanding.
 
 ## Open issues and future enhancements
 
-Recommended triage order as of **2026-12-23**, not a committed delivery schedule
-or an implementation dependency order. Reported defects still need diagnosis;
-research items remain evidence-gated. A demonstrated data-integrity problem or
-core playback/refresh blocker takes precedence regardless of rank.
+Status as of RC6.0, not a committed delivery schedule or an implementation
+dependency order. A demonstrated data-integrity problem or core
+playback/refresh blocker takes precedence regardless of rank.
 
 | Rank | Follow-up | Priority and reason |
 | --- | --- | --- |
-| 1 | [Missing iOS administration menu (#27)](https://github.com/oconnoradv/EmbyTuneIn/issues/27) | Medium: restore native-app administration access; browser settings remain a workaround. |
-| 2 | [Emby transport failure recovery (#25)](https://github.com/oconnoradv/EmbyTuneIn/issues/25) | Medium, evidence-gated: verify transient exception handling; elevate if a normal refresh is blocked. |
-| 3 | [Verifiable changed-token import identity (#11)](https://github.com/oconnoradv/EmbyTuneIn/issues/11) | Medium, research: preserve safety gates on experimental imports until identity is verifiable. |
-| 4 | [Additive import inventory verification (#21)](https://github.com/oconnoradv/EmbyTuneIn/issues/21) | Deferred design: supplement, never replace, strict traversal and folder-placement verification. |
-| 5 | [Multiple refresh recovery debts (#22)](https://github.com/oconnoradv/EmbyTuneIn/issues/22) | Deferred design: substantial durable-state redesign; retain current reconciliation-first safeguards. |
-| 6 | [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | In progress: English, German and Japanese catalogs are implemented; review and additional language coverage remain open. |
-| 7 | [Overlap next-category discovery and import (#15)](https://github.com/oconnoradv/EmbyTuneIn/issues/15) | Deferred optimization: preserve import isolation and recovery before pursuing throughput. |
+| 1 | [Multiple refresh recovery debts (#22)](https://github.com/oconnoradv/EmbyTuneIn/issues/22) | Included in RC6.0; two scoped debts and unknown-scope or legacy debts are covered by automated tests only. |
+| 2 | [Additive import inventory verification (#21)](https://github.com/oconnoradv/EmbyTuneIn/issues/21) | Optional membership observation supplements strict traversal; import attribution and host validation remain open. |
+| 3 | [Overlap next-category discovery and import (#15)](https://github.com/oconnoradv/EmbyTuneIn/issues/15) | Opt-in in RC6.0: one successful live run; cancellation and failure paths not tested live. |
+| 4 | [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | In progress: RC6.0 adds 12 draft languages; fluent-speaker review remains open. |
 
 Enriched live now-playing metadata is tracked separately in
 [oconnoradv/EmbyMusicVisualizer#1](https://github.com/oconnoradv/EmbyMusicVisualizer/issues/1).
