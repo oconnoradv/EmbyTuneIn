@@ -12,7 +12,7 @@ fork works on reliability, discovery performance and administration.
 
 This fork extends the [upstream Emby TuneIn plugin](https://github.com/MediaBrowser/TuneIn), which provides TuneIn radio and podcast browsing and playback.
 
-The [RC6.0 prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.6.0) adds:
+The [RC6.1 prerelease](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.6.1) adds:
 
 - **Configurable browsing:** select categories, genres, languages, locations, and topics.
 - **Catalog management:** scoped and scheduled refreshes, station counts, and retained results.
