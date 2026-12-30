@@ -62,22 +62,27 @@ Earlier manual testing of RC5.11 covered Windows 10 and 11 (including screen
 reader and touch), Firefox on Linux with Emby 4.10.3.0, Emby Theater, Android,
 Apple TV and iOS browsing. It does not carry over to RC6.0.
 
-**Not tested live:** diagnostic recordings, two scoped recovery debts,
-unknown-scope or legacy debts, large catalogs, and cancellation or failure
-during overlapped discovery. Desktop Safari and Android TV are untested.
+**Still being tested in a live environment:** diagnostic recordings, two scoped
+recovery debts, unknown-scope or legacy debts, large catalogs, and cancellation
+or failure during overlapped discovery. Desktop Safari and Android TV are untested.
 Accessibility review is not a WCAG conformance claim.
 
 ## Maintainer decisions and risks
 
 - One PR or several?
-- Is localization wanted now? Translations need fluent-speaker review, and commit
-  6 also contains non-translation changes, so commit 5 cannot simply be dropped.
+- Is localization wanted now? Translations other than German were AI-generated
+  and would be best reviewed by fluent speakers. Until then, the control panel
+  says so in a note at the top. Commit 6 also contains non-translation changes,
+  so commit 5 cannot simply be dropped.
 - Discovery-time imports are experimental and off by default.
-- Downgrading while recovery state exists is unsupported.
-- The dashboard offers `oconnoradv/EmbyTuneIn` as a diagnostic-report
-  destination and links the separate
+- Downgrading while recovery state exists is not fully supported. Running the
+  **All categories** cleanup first clears that state (and removes TuneIn entries
+  from Emby); downgrading after cleanup has not been tested.
+- Diagnostic reports have no default destination. The dashboard offers
+  `MediaBrowser/TuneIn`, `oconnoradv/EmbyTuneIn` or a custom GitHub repository.
+  It also links the separate
   [EmbyTuneInArt](https://github.com/oconnoradv/EmbyTuneInArt) artwork project
-  (GPL-3.0). Keep, change or remove?
+  (GPL-3.0). Keep, change or remove these?
 - Confirm supported Emby versions (the build references 4.9.1.90), third-party
   notices, and rights for artwork and trademarks.
 
