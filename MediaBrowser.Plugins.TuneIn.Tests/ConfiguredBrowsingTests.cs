@@ -848,7 +848,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Fact]
-        public void FullSettingsSavesCannotOverwriteOrRaceTheReportingRepository()
+        public async System.Threading.Tasks.Task FullSettingsSavesCannotOverwriteOrRaceTheReportingRepository()
         {
             var root = Path.Combine(Path.GetTempPath(), $"tunein-repository-save-{Guid.NewGuid():N}");
             Directory.CreateDirectory(root);
@@ -904,7 +904,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                     try { plugin.SaveDiagnosticsIssueRepository(candidate, "MediaBrowser/TuneIn"); winners.Add(candidate); }
                     catch (InvalidOperationException) { }
                 })).ToArray();
-                System.Threading.Tasks.Task.WaitAll(saves);
+                await System.Threading.Tasks.Task.WhenAll(saves);
                 Assert.Equal(Assert.Single(winners), plugin.Configuration.DiagnosticsIssueRepository);
                 Assert.True(plugin.Configuration.EnableTalk);
             }

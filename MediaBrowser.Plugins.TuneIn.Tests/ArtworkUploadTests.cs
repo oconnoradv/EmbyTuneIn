@@ -804,6 +804,29 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Fact]
+        public async Task UnexpectedUploadFailureDoesNotExposeExceptionText()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "tunein-unexpected-failure-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                var coordinator = new TuneInArtworkUploadCoordinator(root, (_, __) => { },
+                    (_, __) => throw new ApplicationException("internal detail"), action => action(), () => { });
+                using var archive = CreateArchive();
+                var started = await coordinator.Start(archive, CancellationToken.None);
+                Assert.True(SpinWait.SpinUntil(() =>
+                    coordinator.Status(started.Operation).State == "error" &&
+                    Directory.GetDirectories(root, ".tunein-upload-*").Length == 0, TimeSpan.FromSeconds(5)));
+                foreach (var message in new[] { coordinator.Status(started.Operation).Message, coordinator.Status().Message })
+                {
+                    Assert.Contains("ApplicationException", message);
+                    Assert.DoesNotContain("internal detail", message);
+                }
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
         public async Task UnavailableArtworkRootReportsConfiguredPathWithoutFallback()
         {
             var blocker = Path.Combine(Path.GetTempPath(), "tunein-blocked-" + Guid.NewGuid().ToString("N"));

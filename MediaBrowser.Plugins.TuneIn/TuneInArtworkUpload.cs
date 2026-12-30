@@ -186,7 +186,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     if (operationTask.IsFaulted)
                     {
                         result.State = "error";
-                        result.Message = operationTask.Exception.Flatten().InnerExceptions[0].Message;
+                        result.Message = PublicMessage(operationTask.Exception.Flatten().InnerExceptions[0]);
                     }
                     else if (operationTask.IsCanceled)
                     {
@@ -292,7 +292,7 @@ namespace MediaBrowser.Plugins.TuneIn
             }
             catch (Exception error)
             {
-                SetStatus("error", error.Message);
+                SetStatus("error", PublicMessage(error));
                 try { if (staging != null && Directory.Exists(staging)) Directory.Delete(staging, true); }
                 finally { timeout.Dispose(); gate.Release(); }
                 throw;
@@ -331,7 +331,7 @@ namespace MediaBrowser.Plugins.TuneIn
             }
             catch (Exception error)
             {
-                SetStatus("error", error.Message);
+                SetStatus("error", PublicMessage(error));
                 throw;
             }
             finally
@@ -376,11 +376,19 @@ namespace MediaBrowser.Plugins.TuneIn
             }
             catch (Exception error)
             {
-                SetStatus("error", error.Message);
+                SetStatus("error", PublicMessage(error));
                 throw;
             }
             finally { gate.Release(); }
         }
+
+        // Expected failures carry administrator guidance; other exception text may expose internals.
+        private static string PublicMessage(Exception error) =>
+            error is InvalidDataException || error is InvalidOperationException || error is NotSupportedException
+            || error is ArgumentException || error is TimeoutException || error is IOException
+            || error is OperationCanceledException || error is AggregateException
+                ? error.Message
+                : "Artwork processing failed unexpectedly (" + error.GetType().Name + ").";
 
         private IOException StorageFailure(Exception error) => new IOException(
             "Artwork storage operation failed for configured folder '" + root + "': " + error.Message

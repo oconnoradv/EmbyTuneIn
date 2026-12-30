@@ -65,7 +65,9 @@ namespace MediaBrowser.Plugins.TuneIn
                 RunTimeTicks = RunTimeTicks,
                 Name = id,
                 Id = id,
+#pragma warning disable CS0612 // Obsolete, but still passed through for hosts that read it.
                 ReadAtNativeFramerate = ReadAtNativeFramerate,
+#pragma warning restore CS0612
                 SupportsDirectStream = Protocol == MediaProtocol.Http && !string.IsNullOrWhiteSpace(Container) && !string.Equals(Container, "hls", StringComparison.OrdinalIgnoreCase),
                 SupportsDirectPlay = SupportsDirectPlay,
                 IsRemote = true

@@ -1034,6 +1034,27 @@ The explicit **Allow direct HLS playback** option is an exception.
   private refresh log. Private logs/reports can contain server details and must
   be reviewed separately before sharing.
 
+### Data sent to TuneIn
+
+The only account detail the plugin sends is your TuneIn username, and only for
+your favorites (My Favorites). No password is requested or sent. Stations,
+categories and streams are read from TuneIn's API. Requests to that API also
+include:
+
+- your Emby server ID (`serial`), on catalog browsing and refresh requests;
+- the coordinates you enter, only when Local radio uses them;
+- the selected language, the accepted formats (MP3 and AAC), a fixed partner ID
+  and the IDs of the items being browsed or played.
+
+As with any web request, TuneIn and stream hosts see the server's public IP
+address. The plugin sends nothing to GitHub by itself; a diagnostic issue draft
+is shared only when you open and submit it.
+
+### Reporting a security problem
+
+Please [report it privately](https://github.com/oconnoradv/EmbyTuneIn/security/advisories/new)
+rather than in a public issue. See [SECURITY.md](SECURITY.md).
+
 ### Security review and dependency checks
 
 On November 25, 2026, a code review identified a DNS-rebinding risk when
@@ -1167,7 +1188,7 @@ draft catalogs for Dutch, French, Hindi, Italian, Korean, Portuguese
 (Portugal), Russian, Simplified Chinese, Spanish, Swedish, Traditional Chinese
 and Turkish. German was previously human-verified, according to the user;
 its newer additions, Japanese and the new catalogs still require human review.
-Each of the twelve new language drafts covers all 875 current English catalog
+Each of the twelve new language drafts covers all 886 current English catalog
 keys. Chinese catalogs are provided
 under both region and explicit script names. Portuguese (Portugal) does not
 act as a fallback for Portuguese (Brazil). The dashboard
@@ -1291,11 +1312,11 @@ Translation downloads remain deferred to the local
 
 ### Live-server and accessibility checks
 
-The user reports the following manual testing of RC5.11 and has also tested
-the diagnostics selector and stale-tab fix in build `1.2.10.14`. The matrix
-below is not established for that build, and the subsequent UI changes have
-not been reported as live-host tested. These results do not establish complete
-scenario coverage.
+Manual testing, including Windows screen-reader and touch testing, was
+completed on RC5.11. The diagnostics selector and stale-tab fix were also tested
+in build `1.2.10.14`. Later UI changes have not been reported as live-host
+tested beyond the RC6.0 checks below, and these results do not establish
+complete scenario coverage.
 
 **RC6.0 checks (Emby Server 4.11.0.28, Linux/QNAP, small Talk and Sports
 categories, Music disabled)**
@@ -1312,7 +1333,7 @@ Not verified live: diagnostic recordings, two simultaneous single-category
 (scoped) recovery records, unknown-scope or legacy records, large catalogs, and
 cancellation or failure during overlapped discovery.
 
-The remaining lists describe earlier builds.
+#### Earlier manual testing (RC5.11)
 
 **Tested — browsing and playback**
 
@@ -1330,15 +1351,14 @@ The remaining lists describe earlier builds.
 **Not yet tested**
 
 - Desktop Safari and Android TV.
-- Administration in the Android and iOS native apps. The iOS administration
-  menu entry was reported missing; see [#27](https://github.com/oconnoradv/EmbyTuneIn/issues/27).
 
 Automated tests don't prove live Emby behavior. Before release, validate the
 relevant build on a backed-up server: settings and selectors, full and
 single-category refreshes, schedules, interrupted imports, cleanup and stop,
 and playback (including introductions and changing settings during playback).
 
-Accessibility review is not a WCAG 2.2 AA conformance claim. The periodic banner
+This manual testing is not a WCAG certification or a WCAG 2.2 AA conformance
+claim. The periodic banner
 honors reduced-motion preferences and a browser-local animation toggle in
 Advanced Settings. Record any remaining keyboard, screen-reader, touch and theme
 checks and the environments used.
