@@ -75,6 +75,7 @@ Accessibility review is not a WCAG conformance claim.
   says so in a note at the top. Commit 6 also contains non-translation changes,
   so commit 5 cannot simply be dropped.
 - Discovery-time imports are experimental and off by default.
+- Artwork packs are optional. Without them, the plugin uses its bundled artwork.
 - Downgrading while recovery state exists is not fully supported. Running the
   **All categories** cleanup first clears that state (and removes TuneIn entries
   from Emby); downgrading after cleanup has not been tested.
