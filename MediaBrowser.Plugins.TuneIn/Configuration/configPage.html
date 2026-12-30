@@ -1609,6 +1609,14 @@
                             <input id="tuneInImportDeadline" type="number" class="importDeadlineHours" min="1" max="100" step="1" aria-describedby="tuneInImportDeadlineHint" required disabled />
                         </div>
                         <div class="tuneInFieldHeading"><label class="emby-checkbox-label">
+                            <input type="checkbox" is="emby-checkbox" class="enableOverlappedCategoryDiscovery" aria-describedby="tuneInOverlapDiscoveryHint" disabled />
+                            <span data-tunein-l10n="[[&quot;text&quot;,0,&quot;overlap.label&quot;]]">Overlap next-category discovery and import</span>
+                        </label>
+                        <details class="tuneInHelp"><summary aria-label="Help: overlapping discovery" data-tunein-l10n="[[&quot;attr&quot;,&quot;aria-label&quot;,&quot;overlap.help&quot;]]">?</summary>
+                            <p id="tuneInOverlapDiscoveryHint" class="fieldDescription" data-tunein-l10n="[[&quot;text&quot;,0,&quot;overlap.hint&quot;]]">Experimental and off by default. With a complete baseline and no outstanding recovery, discover the next category while the current category imports. Imports remain serialized. Overlap is skipped during discovery imports and falls back to serial discovery if its additional memory budget is exceeded.</p>
+                        </details>
+                        </div>
+                        <div class="tuneInFieldHeading"><label class="emby-checkbox-label">
                             <input type="checkbox" is="emby-checkbox" class="enableDiscoveryProgressiveImport" aria-describedby="tuneInDiscoveryImportWarning tuneInDiscoveryImportHint" disabled />
                             <span data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.73a09e744fd50350c71a&quot;]]">Import during category discovery</span>
                         </label>
@@ -1734,6 +1742,8 @@
                         <dl>
                             <dt data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.71a2d23938dc7453b3ea&quot;]]">Import deadline</dt>
                             <dd data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.09b6faa7e6f3b3e4be57&quot;]]">Sets how long each transfer of discovered entries into Emby may take, including preparation and checks. The default is 24 hours. <strong class="tuneInImportDeadlineWarning" data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.5db46dc87bcd5451aed6&quot;]]">If it expires, the refresh stops; a manual retry starts the transfer from the beginning.</strong></dd>
+                            <dt data-tunein-l10n="[[&quot;text&quot;,0,&quot;overlap.label&quot;]]">Overlap next-category discovery and import</dt>
+                            <dd data-tunein-l10n="[[&quot;text&quot;,0,&quot;overlap.guide&quot;]]">Experimental and off by default. It applies only during Refresh all, after a complete earlier refresh, when no recovery is outstanding, discovery-time imports are off, and the current category needs importing and did not reach a limit. Otherwise categories are processed one at a time. Imports never run at the same time.</dd>
                             <dt data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.73a09e744fd50350c71a&quot;]]">Import during category discovery</dt>
                             <dd data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.69aecf1ce004e504d985&quot;]]">Off by default. This experimental option can make stations appear before the search finishes, but extra transfers can slow the refresh. Early imports require “Import Valid Results when catalog entries are skipped” and the current safety acknowledgement. If that setting is off, the notice offers to enable both; accepting also allows ordinary refreshes to import valid results when entries are skipped. Skipped entries can include whole branches and results remain Partial. Save settings to apply the choice. If you later turn Import Valid Results off, early imports stop, but the acknowledged experimental bridge remains enabled until you turn off discovery imports. A traversal guard only counts staged folders reached through an already-served parent and declines out-of-order reads to the normal browsing path. This reduces false completion but is not reliable request identity: unrelated parent-first reads can still be counted, while legitimate out-of-order reads can fail verification. TuneIn items and references such as playlists, favorites and history may be affected. Database and server compatibility are unverified.
                                 <p class="tuneInDiscoveryBackupWarning"><strong data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.d75a26df2616019cddd2&quot;]]">Back up Emby, including library metadata and TuneIn configuration, before testing.</strong></p>
@@ -1748,6 +1758,17 @@
                             <dd data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.761b4e1c9a10d99af52b&quot;]]">Also requires this much time to pass after the preceding transfer. Default: 45 seconds. Increasing it reduces repeated work.</dd>
                             <dt data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.31c8112831af06ce15f3&quot;]]">Maximum discovery-time passes per category</dt>
                             <dd data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.cdf033db7abcb28811f2&quot;]]">Limits the number of early transfers for each main category. Default: 100. The normal final transfer is separate.</dd>
+                        </dl>
+                        <h3 data-tunein-l10n="[[&quot;text&quot;,0,&quot;changes.title&quot;]]">Changes, cancellation and recovery</h3>
+                        <dl>
+                            <dt data-tunein-l10n="[[&quot;text&quot;,0,&quot;changes.selections.label&quot;]]">Changing topics or filters</dt>
+                            <dd data-tunein-l10n="[[&quot;text&quot;,0,&quot;changes.selections.text&quot;]]">Items in a changed category get new IDs, so return to the TuneIn channel root after saving. The next refresh imports the changed category. Unchanged categories keep their saved results.</dd>
+                            <dt data-tunein-l10n="[[&quot;text&quot;,0,&quot;changes.names.label&quot;]]">Your station names and locks</dt>
+                            <dd data-tunein-l10n="[[&quot;text&quot;,0,&quot;changes.names.text&quot;]]">A name or lock applies only to the folder where you set it. Conflicting edits to the same stored item stop the refresh instead of choosing one. Folders that TuneIn does not distinguish are kept separately so no edit is lost.</dd>
+                            <dt data-tunein-l10n="[[&quot;text&quot;,0,&quot;changes.cancel.label&quot;]]">Cancelling a search</dt>
+                            <dd data-tunein-l10n="[[&quot;text&quot;,0,&quot;changes.cancel.text&quot;]]">Cancel stops after active work finishes. With unchanged selections, the search can resume later. If nothing was imported and you save different selections, the unfinished search record is set aside, not deleted.</dd>
+                            <dt data-tunein-l10n="[[&quot;text&quot;,0,&quot;changes.recovery.label&quot;]]">Interrupted imports</dt>
+                            <dd data-tunein-l10n="[[&quot;text&quot;,0,&quot;changes.recovery.text&quot;]]">If an import is interrupted or fails verification, TuneIn keeps a recovery record until the affected category is refreshed successfully. Some actions may be blocked or need your choice. Do not delete TuneIn state files by hand.</dd>
                         </dl>
                         <h3 data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.831b57cf0d44d0b388ae&quot;]]">Playback &amp; diagnostics</h3>
                         <dl>
@@ -1837,6 +1858,7 @@
             <section class="tuneInLibraryRefresh" aria-labelledby="tuneInLibraryRefreshTitle">
                 <h3 class="libraryRefreshTitle" id="tuneInLibraryRefreshTitle" data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.6ddc588f8dd1b5d725b5&quot;]]">Category Refresh</h3>
                 <p class="refreshCategoryNote tuneInDynamicNotice" role="status"></p>
+                <details class="recoveryPreview" hidden><summary class="recoveryPreviewSummary"></summary><ul class="recoveryPreviewList"></ul></details>
                 <ul class="tuneInRefreshCategories" aria-label="Category refresh status" data-tunein-l10n="[[&quot;attr&quot;,&quot;aria-label&quot;,&quot;ui.61889709199622ffeeb8&quot;]]"></ul>
                 <p class="scheduleChanges tuneInDynamicNotice" role="status" aria-live="polite" hidden data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.df2a86bdbd69e7df3575&quot;]]">Unsaved schedule changes.</p>
                 <p class="scheduleCheckStatus tuneInDynamicNotice" role="status" aria-live="polite" hidden></p>

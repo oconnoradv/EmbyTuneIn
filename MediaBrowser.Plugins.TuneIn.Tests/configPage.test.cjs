@@ -68,7 +68,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.progressiveFirstEntries': new Element('input'), '.progressiveMinimumNewEntries': new Element('input'),
         '.progressiveMinimumGrowthPercent': new Element('input'), '.progressiveMinimumIntervalSeconds': new Element('input'),
         '.progressiveMaximumPasses': new Element('input'), '.storedLibraryObservationSeconds': new Element('input') };
-    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.includeMusicSubgenres', '.allowPartialCatalogImport', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
+    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.includeMusicSubgenres', '.allowPartialCatalogImport', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableOverlappedCategoryDiscovery', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
         '.loginFields', '.globalFields', '.advancedFields', '.configurationFields', '.button-submit', '.status', '.refreshStatus', '.refreshAnnouncement', '.refreshError',
         '.catalogRefreshPrompt', '.settingsChangeNotice', '.stationDeletionNotice', '.libraryLanguageRefreshNotice', '.playbackSecurityWarning', '.channelScheduleDialog', '.channelScheduleText',
         '.scheduleChanges', '.scheduleCheckStatus', '.scheduleSaveStatus', '.scheduleSaveControls', '.scheduleSettingsSave',
@@ -104,7 +104,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
             'Message', 'DraftLink', 'DeleteDialog', 'DeleteTitle', 'DeleteCancel', 'DeleteConfirm',
             'Destination', 'CustomContainer', 'CustomRepository', 'DestinationStatus', 'RepositorySave',
             'RepositorySaveStatus', 'PackWarning', 'Recording', 'RecordingHelp', 'RecordingStatus', 'Start', 'Stop', 'DeleteRecording', 'DeleteAllRecordings'].map(name => `.diagnostics${name}`),
-        '.tuneInRefreshCategories', '.refreshCategoryNote', '.settingsLocked',
+        '.tuneInRefreshCategories', '.refreshCategoryNote', '.recoveryPreview', '.recoveryPreviewSummary', '.recoveryPreviewList', '.settingsLocked',
         '.settingsLockState', '.settingsLockStatus', '.refreshQueueNote', '.tuneInRefreshRecoveryDialog', '.refreshRecoveryText',
         '.refreshResumeFirst', '.refreshNewFirst', '.cleanupStatus', '.cleanupError', '.cleanupPreview',
         '.cleanupConfirm', '.cleanupCancel', '.cleanupBack', '.cleanupConfirmation', '.cleanupPreviewText', '.cleanupScope', '.backupStart',
@@ -245,9 +245,11 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
             else if (options.url.route.startsWith('TuneIn/Localization/')) {
                 localizationRequests.push({ options, ...request });
                 if (localizationFixture && !localizationFixture.manual) {
-                    const name = options.url.route.split('/').pop().split('-')[0].toLowerCase();
-                    let file = path.join(configDir, '..', 'Localization', name + '.json');
-                    if (!fs.existsSync(file)) file = path.join(configDir, '..', 'Localization', 'en.json');
+                    const directory = path.join(configDir, '..', 'Localization');
+                    const available = fs.readdirSync(directory).filter(name => name.endsWith('.json'))
+                        .map(name => name.slice(0, -5));
+                    const name = localization.resolveLocale(options.url.route.split('/').pop(), available);
+                    const file = path.join(directory, name + '.json');
                     request.resolve(JSON.parse(fs.readFileSync(file, 'utf8')));
                 }
             }
@@ -397,11 +399,11 @@ test('dashboard loads the current user locale before rendering dynamic category 
     await visit;
     const japanese = JSON.parse(fs.readFileSync(path.join(configDir, '..', 'Localization', 'ja.json'), 'utf8'));
     assert.equal(app.elements['.categories'].childNodes[0].textContent, japanese.strings['categoryLabels.My Favorites']);
-    assert.equal(app.elements['.tuneInLocalizationNotice'].hidden, true);
+    assert.equal(app.elements['.tuneInLocalizationNotice'].textContent, japanese.strings['localization.missingTranslation']);
+    assert.equal(app.elements['.tuneInLocalizationNotice'].hidden, false);
 });
 
-for (const [locale, expected] of [['de-CH', null], ['en-GB', null], ['fr-CA', /anglais/],
-    ['zh-TW', /英文/], ['xx', /not available.*English/]]) {
+for (const [locale, expected] of [['de-CH', null], ['en-GB', null], ['xx', /not available.*English/]]) {
     test(`translation fallback notice reflects availability for ${locale}`, async () => {
         const app = harness(false, false, false, false, false, false, undefined, { locale });
         const visit = app.instance.onResume();
@@ -412,11 +414,37 @@ for (const [locale, expected] of [['de-CH', null], ['en-GB', null], ['fr-CA', /a
         assert.equal(notice.hidden, !expected);
         if (expected) {
             assert.match(notice.textContent, expected);
-            assert.equal(app.elements['.categories'].childNodes[0].textContent, 'My Favorites');
+            const names = { 'fr-CA': 'Mes favoris', 'zh-TW': '我的最愛', xx: 'My Favorites' };
+            assert.equal(app.elements['.categories'].childNodes[0].textContent, names[locale]);
         }
         app.instance.onPause();
     });
 }
+
+test('current draft catalogs show their review notice at the top of the dashboard', async () => {
+    const catalogDir = path.join(configDir, '..', 'Localization');
+    const catalogLocales = fs.readdirSync(catalogDir).filter(name => name.endsWith('.json')
+        && !['en.json', 'de.json'].includes(name)).map(name => name.slice(0, -5)).sort();
+    assert.equal(catalogLocales.length, 15);
+    const localeCases = [
+        ['es-ES', 'es'], ['fr-CA', 'fr'], ['hi-IN', 'hi'], ['it-IT', 'it'], ['ja-JP', 'ja'],
+        ['ko-KR', 'ko'], ['nl-NL', 'nl'], ['pt-PT', 'pt-pt'], ['ru-RU', 'ru'], ['sv-SE', 'sv'],
+        ['tr-TR', 'tr'], ['zh-CN', 'zh-cn'], ['zh-Hans-CN', 'zh-hans'], ['zh-TW', 'zh-tw'],
+        ['zh-Hant-TW', 'zh-hant']
+    ];
+    for (const [locale, catalogLocale] of localeCases) {
+        const app = harness(false, false, false, false, false, false, undefined, { locale });
+        const visit = app.instance.onResume();
+        await settle();
+        app.reads[0].resolve({ SchemaVersion: 1 });
+        await visit;
+        const notice = app.elements['.tuneInLocalizationNotice'];
+        const catalog = JSON.parse(fs.readFileSync(path.join(catalogDir, catalogLocale + '.json'), 'utf8'));
+        assert.equal(notice.hidden, false, locale);
+        assert.equal(notice.textContent, catalog.strings['localization.missingTranslation'], locale);
+        app.instance.onPause();
+    }
+});
 
 test('generated dashboard controls translate without changing values or provider text', async () => {
     const app = harness(true, false, false, false, false, false, undefined, { locale: 'ja' });
@@ -481,7 +509,7 @@ test('partial installed translations retain bundled translations for missing key
     assert.equal(app.elements['.refreshStatus'].textContent, german.strings['inline.d7ac61bc85dba7788671']);
 });
 
-test('a non-English installed catalog suppresses the missing-translation notice', async () => {
+test('a partial non-English installed catalog shows an accurate notice', async () => {
     const app = harness(false, false, false, false, false, false, undefined, { locale: 'fr', manual: true });
     const visit = app.instance.onResume();
     const english = JSON.parse(fs.readFileSync(path.join(configDir, '..', 'Localization', 'en.json'), 'utf8'));
@@ -492,7 +520,28 @@ test('a non-English installed catalog suppresses the missing-translation notice'
     app.reads[0].resolve({ SchemaVersion: 1 });
     await visit;
     assert.equal(app.elements['.categories'].childNodes[0].textContent, 'Mes favoris');
+    assert.equal(app.elements['.tuneInLocalizationNotice'].hidden, false);
+    assert.match(app.elements['.tuneInLocalizationNotice'].textContent, /incomplète.*anglais/);
+    app.instance.onPause();
+});
+
+test('installed translations can complete a partial bundled catalog', async () => {
+    const app = harness(false, false, false, false, false, false, undefined, { locale: 'de', manual: true });
+    const visit = app.instance.onResume();
+    const directory = path.join(configDir, '..', 'Localization');
+    const english = JSON.parse(fs.readFileSync(path.join(directory, 'en.json'), 'utf8'));
+    const german = JSON.parse(fs.readFileSync(path.join(directory, 'de.json'), 'utf8'));
+    const missing = 'categoryLabels.My Favorites';
+    const translated = german.strings[missing];
+    delete german.strings[missing];
+    app.localizationRequests[0].resolve(english);
+    app.localizationRequests[1].resolve(german);
+    app.localizationRequests[2].resolve({ schemaVersion: 1, locale: 'de', strings: { [missing]: translated } });
+    await settle();
+    app.reads[0].resolve({ SchemaVersion: 1 });
+    await visit;
     assert.equal(app.elements['.tuneInLocalizationNotice'].hidden, true);
+    assert.equal(app.elements['.categories'].childNodes[0].textContent, translated);
     app.instance.onPause();
 });
 
@@ -2202,6 +2251,27 @@ test('stored-library observation is opt-in and follows the settings lock', async
     assert.match(html, /class="verifyStoredLibraryAfterImport" aria-describedby="tuneInStoredLibraryVerificationHint" disabled/);
     assert.match(html, /id="tuneInStoredLibraryObservationSeconds"[^>]*min="5" max="600"/);
     assert.match(html, /id="tuneInStoredLibraryVerificationHint"[^>]*>Off by default/);
+});
+
+test('overlapped discovery is opt-in, saved, restored and locked', async () => {
+    const app = harness();
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    await visit;
+    const control = app.elements['.enableOverlappedCategoryDiscovery'];
+    assert.equal(control.checked, false);
+    assert.equal(control.disabled, false);
+    control.checked = true;
+    app.formHandlers.submit({ preventDefault() {} });
+    assert.equal(app.writes[0].config.EnableOverlappedCategoryDiscovery, true);
+    await settle();
+    assert.equal(control.disabled, true);
+    app.instance.onPause();
+    const reopened = app.instance.onResume();
+    app.reads[1].resolve({ EnableOverlappedCategoryDiscovery: true });
+    await reopened;
+    assert.equal(control.checked, true);
+    assert.match(readDashboardHtml(), /class="enableOverlappedCategoryDiscovery" aria-describedby="tuneInOverlapDiscoveryHint" disabled/);
 });
 
 test('direct HLS playback is off by default and loads, saves and locks with advanced settings', async () => {
@@ -4468,6 +4538,23 @@ test('cleanup preview uses the right plural forms for each count', async () => {
     }
 });
 
+test('cleanup preview uses translated mixed plural forms', async () => {
+    const app = harness(true, false, false, false, false, false, undefined, { locale: 'ru-RU' });
+    const visit = app.instance.onResume();
+    await settle();
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, EnableTalk: true });
+    app.refresh[0].resolve({ SettingsLocked: false, Categories: [{ Category: 'talk', Name: 'Talk' }] });
+    await visit;
+    await open(app.elements['.maintenanceSection']);
+    app.elements['.cleanupScope'].value = 'talk';
+    app.elements['.cleanupScope'].handlers.change();
+    const preview = app.elements['.cleanupPreview'].handlers.click();
+    app.cleanup[0].resolve({ Token: 'preview', Scope: 'Talk', Folders: 2, Stations: 5 });
+    await preview;
+    assert.match(app.elements['.cleanupPreviewText'].textContent, /папок — 2, записей станций — 5/);
+    app.instance.onPause();
+});
+
 test('maintenance previews before confirming and blocks settings and refresh until cleanup stops', async () => {
     const app = harness(true);
     const visit = app.instance.onResume();
@@ -5433,6 +5520,114 @@ test('scoped reconciliation highlights only the affected category and overall re
     assert.equal(app.instance.refreshCategoryRows.get('sports').row.attributes['data-outcome'], 'Completed');
     assert.equal(app.elements['.tuneInRefresh'].attributes['data-outcome'], 'NeedsRefresh');
     assert.equal(app.elements['.refreshOverall'].textContent, ' - Overall: refresh needed');
+});
+
+test('recovery preview shows each outstanding scope including disabled categories', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+    app.refresh[0].resolve({ State: 'Completed', SettingsLocked: true, HasCompleteBaseline: true,
+        DirtyCategory: 'talk', DirtyImportWasScoped: true,
+        RecoveryDebts: [
+            { Category: 'talk', Name: 'Talk', ImportWasScoped: true, CategoryEnabled: true },
+            { Category: 'talk', Name: 'Talk', ImportWasScoped: true, CategoryEnabled: true },
+            { Category: 'sports', Name: 'Sports', ImportWasScoped: true, CategoryEnabled: true },
+            { Category: 'music', Name: 'Music', ImportWasScoped: true, CategoryEnabled: false }
+        ],
+        HasUnassociatedRecovery: true,
+        Categories: [{ Category: 'talk', Name: 'Talk', State: 'Imported' },
+            { Category: 'sports', Name: 'Sports', State: 'Imported' }] });
+    await visit;
+    assert.match(app.instance.refreshCategoryRows.get('sports').caption.textContent, /reconciliation needed/);
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /Outstanding recovery debts: 4\./);
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /Talk was interrupted/);
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /Sports was interrupted/);
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /Music is disabled/);
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /recovery record from an interrupted refresh is not linked/);
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /normal Emby import, not TuneIn cleanup/);
+    const control = app.instance.refreshCategoryRows.get('sports').control;
+    assert.equal(control.textContent, 'Reconcile');
+    assert.equal(control.attributes['aria-label'], 'Reconcile Sports');
+    const action = control.handlers.click();
+    assert.equal(app.refresh[1].options.url.route, 'TuneIn/Refresh/Start');
+    assert.equal(app.refresh[1].options.url.params.Category, 'sports');
+    app.refresh[1].resolve({ State: 'Running', Busy: true, ActiveRequest: 'sports' });
+    await action;
+});
+
+test('unknown channel-wide recovery is not presented as cleared by refreshing enabled categories', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+    app.refresh[0].resolve({ State: 'Completed', HasCompleteBaseline: true,
+        RecoveryDebts: [{ Category: 'talk', Name: 'Talk', ImportWasScoped: false,
+            CategoryEnabled: true, AffectedCategories: [] }],
+        Categories: [{ Category: 'talk', Name: 'Talk', State: 'Imported' }] });
+    await visit;
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /unknown scope/i);
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /remains outstanding/i);
+    assert.equal(app.elements['.recoveryPreview'].hidden, false);
+    assert.match(app.elements['.recoveryPreviewList'].textContent, /unknown scope/i);
+});
+
+test('unreadable identity state leaves guidance visible and blocks refresh and cleanup', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+    app.refresh[0].resolve({ State: 'NeverRun', IdentityStateUnavailable: true,
+        Categories: [{ Category: 'talk', Name: 'Talk', State: 'Status unavailable' }] });
+    await visit;
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /Preserve the state files/);
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /restore a matching backup/i);
+    assert.equal(app.elements['.refreshStart'].disabled, true);
+    assert.equal(app.elements['.cleanupScope'].disabled, true);
+});
+
+test('channel-wide recovery preview lists affected and disabled categories', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+    app.refresh[0].resolve({ State: 'Completed', HasCompleteBaseline: true,
+        RecoveryDebts: [{ Category: 'talk', Name: 'Talk', ImportWasScoped: false,
+            CategoryEnabled: true, AffectedCategories: ['talk', 'sports'] }],
+        Categories: [{ Category: 'talk', Name: 'Talk', State: 'Imported' }] });
+    await visit;
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /Affected categories: Talk, Sports/);
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /Sports is disabled/);
+    assert.doesNotMatch(app.elements['.refreshCategoryNote'].textContent, /unknown scope/i);
+    assert.match(app.elements['.recoveryPreviewList'].textContent, /Affected categories: Talk, Sports/);
+    assert.match(app.elements['.recoveryPreviewList'].textContent, /Sports is disabled/);
+});
+
+test('configuration-mismatched recovery is visible and prevents refresh', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+    app.refresh[0].resolve({ State: 'Completed', HasCompleteBaseline: true,
+        RecoveryConfigurationMismatch: true,
+        RecoveryDebts: [{ Category: 'talk', Name: 'Talk', ImportWasScoped: true, CategoryEnabled: false }],
+        Categories: [{ Category: 'sports', Name: 'Sports', State: 'Imported' }] });
+    await visit;
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /different saved configuration/);
+    assert.equal(app.elements['.refreshStart'].disabled, true);
+    assert.equal(app.instance.refreshCategoryRows.get('sports').control.disabled, true);
+});
+
+test('interrupted settings migration explains how to restore browsing', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+    app.refresh[0].resolve({ State: 'Completed', RecoveryConfigurationMismatch: true,
+        ConfigurationChangeInterrupted: true, Categories: [] });
+    await visit;
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /Restore and save the previous settings/);
+    assert.equal(app.elements['.refreshStart'].disabled, true);
 });
 
 test('Catalog Refresh aggregates category outcomes even while collapsed', async () => {

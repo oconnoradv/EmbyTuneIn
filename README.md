@@ -12,17 +12,18 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> [RC5.20 (build `1.2.10.36`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.5.20)
+> [RC6.0 (build `1.2.10.37`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.6.0)
 > is an experimental fork prerelease. A complete test matrix has not been
 > established. Back up Emby, including library metadata and TuneIn configuration,
 > before installing.
 > Reload the dashboard without its browser cache after updating.
-> This candidate fixes catalog client-timeout classification, restores the
-> discovery phase after provisional imports, and lets image-pack installation
-> reapply artwork to existing library folders without catalog discovery or
-> channel imports. Automated tests pass; regression testing on Emby is pending
-> ([#32](https://github.com/oconnoradv/EmbyTuneIn/issues/32),
-> [#33](https://github.com/oconnoradv/EmbyTuneIn/issues/33)).
+> This candidate keeps several interrupted-import recovery records at once, adds
+> opt-in overlapped category discovery and draft control-panel translations for
+> twelve more languages, and fixes refresh failures caused by ambiguous station
+> names, stuck recovery and cancelled discovery. Selected scenarios were tested
+> with small categories on Emby 4.11.0.28; see
+> [Live-server and accessibility checks](#live-server-and-accessibility-checks).
+> Downgrading with outstanding recovery state is unsupported.
 >
 > Discovery-time imports remain experimental and off by default. Their optional
 > changed-token bridge still cannot reliably identify import requests, despite
@@ -75,26 +76,22 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 
 ### Open issues and future enhancements
 
-Recommended triage order as of **2026-12-23**, not a committed delivery schedule
-or an implementation dependency order. Reported defects still need diagnosis;
-research items remain evidence-gated. A demonstrated data-integrity problem or
-core playback/refresh blocker takes precedence regardless of rank.
+Open items, not a committed delivery schedule. A demonstrated data-integrity
+problem or core playback/refresh blocker takes precedence.
 
-| Rank | Follow-up | Priority and reason |
-| --- | --- | --- |
-| 1 | [Missing iOS administration menu (#27)](https://github.com/oconnoradv/EmbyTuneIn/issues/27) | Medium: restore native-app administration access; browser settings remain a workaround. |
-| 2 | [Emby transport failure recovery (#25)](https://github.com/oconnoradv/EmbyTuneIn/issues/25) | Medium, evidence-gated: verify transient exception handling; elevate if a normal refresh is blocked. |
-| 3 | [Verifiable changed-token import identity (#11)](https://github.com/oconnoradv/EmbyTuneIn/issues/11) | Medium, research: preserve safety gates on experimental imports until identity is verifiable. |
-| 4 | [Additive import inventory verification (#21)](https://github.com/oconnoradv/EmbyTuneIn/issues/21) | Deferred design: supplement, never replace, strict traversal and folder-placement verification. |
-| 5 | [Multiple refresh recovery debts (#22)](https://github.com/oconnoradv/EmbyTuneIn/issues/22) | Deferred design: substantial durable-state redesign; retain current reconciliation-first safeguards. |
-| 6 | [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | In progress: English, German and Japanese catalogs are implemented; review and additional language coverage remain open. |
-| 7 | [Overlap next-category discovery and import (#15)](https://github.com/oconnoradv/EmbyTuneIn/issues/15) | Deferred optimization: preserve import isolation and recovery before pursuing throughput. |
+| Follow-up | Status in RC6.0 |
+| --- | --- |
+| [Multiple refresh recovery debts (#22)](https://github.com/oconnoradv/EmbyTuneIn/issues/22) | Implemented; preservation, restart and reconciliation checked on Emby 4.11.0.28. Some cases have automated coverage only. |
+| [Additive import inventory verification (#21)](https://github.com/oconnoradv/EmbyTuneIn/issues/21) | Optional membership observation supplements strict traversal; import attribution and host validation remain open. |
+| [Overlap next-category discovery and import (#15)](https://github.com/oconnoradv/EmbyTuneIn/issues/15) | Experimental opt-in; a successful run was verified on Emby 4.11.0.28 with imports serialized. Overlapped cancellation and failure recovery have automated coverage only. |
+| [Control Panel localization (#10)](https://github.com/oconnoradv/EmbyTuneIn/issues/10) | English, German and Japanese catalogs plus drafts for twelve more languages; human review remains open. |
 
 Enriched live now-playing metadata is tracked separately in
 [oconnoradv/EmbyMusicVisualizer#1](https://github.com/oconnoradv/EmbyMusicVisualizer/issues/1).
-Scoped artwork, playback and dashboard diagnostic recordings are included in
-RC5.18 ([#20](https://github.com/oconnoradv/EmbyTuneIn/issues/20)); live Emby
-verification remains outstanding.
+Scoped artwork, playback and dashboard diagnostic recordings were added in
+RC5.18 ([#20](https://github.com/oconnoradv/EmbyTuneIn/issues/20)). They have
+not been verified on a live server: the test server's storage did not pass the
+[private storage checks](#storage-and-deletion).
 The browser-local **Animate the TuneIn logo** checkbox is in Advanced Settings
 and was verified in RC5.15; issue #28 is closed.
 
@@ -306,6 +303,21 @@ corrected before refreshing or saving. They are not silently changed.
 Reaching the station count or depth limit produces a **Limited** result that
 can still be imported.
 
+#### Overlapping category discovery (experimental)
+
+**Overlap next-category discovery and import** is off by default. With a
+compatible complete baseline and no outstanding recovery, a full refresh can
+discover the next category while the current category imports. Imports remain
+serialized; the shared request pacing and retry limits still apply. The
+prefetched snapshot has a 64 MiB estimated-size limit; discovery also falls
+back to serial processing if it encounters a skipped link. Actual memory use can
+be higher. Overlap is skipped when discovery-time imports are enabled.
+
+Cancellation drains both operations, and failed imports retain their recovery
+debt. A successful overlapped run has been verified on Emby Server 4.11.0.28;
+cancelled and failed overlapped imports are covered only by automated tests.
+Back up Emby and its metadata before testing.
+
 #### Discovery-time imports (experimental)
 
 By default, staged imports require the exact import cancellation token. If Emby
@@ -344,9 +356,10 @@ and references such as playlists, favorites, history and other library links
 may still be affected. Emby writes library changes to its database; corruption
 has not been demonstrated, but database and broader server compatibility are
 unverified. Additional import passes can increase shared server load. The
-bridge may still fail if context is not carried. This revision has not
-been validated against a live Emby server; changed-token behavior and traversal
-ordering remain to be verified on a real host.
+bridge may still fail if context is not carried. One run with early imports
+completed on Emby 4.11.0.28, using a small category and a lowered first-pass
+threshold. Changed-token and traversal-order edge cases have not been verified
+on a real host.
 
 #### Catalog identity diagnostics
 
@@ -365,6 +378,22 @@ on Emby honoring cancellation for its inventory queries. Missing, delayed, unsup
 or ambiguous inventory remains **unconfirmed**; it does not trigger a repair
 or fail an otherwise successful import. The result is shown for the current
 refresh and is not retained across restart.
+
+When preserving existing library entries, a user name or lock applies only to
+the folder placement where you made it; other folders listing the same station
+keep their own. Conflicting user names or locks for the same stored item are
+rejected rather than choosing one. TuneIn can list one
+station under different names in different places; each placement keeps the
+name its identity was issued with, and these provider variants are refreshed
+rather than treated as user edits. A discovered item also cannot replace a
+retained folder with media, or vice versa, for the same membership identity.
+If several saved folders, or several discovered folders without a saved match,
+share a membership identity, each is kept separately so no name or lock is
+silently discarded.
+
+After a refresh stops, a recovery record not linked to a category is retained,
+and a matching refresh may resume it. The failure report distinguishes the HTTP
+status that stopped a run from an earlier one, such as a 429, that was retried.
 
 #### Direct HLS playback
 
@@ -403,13 +432,46 @@ remain subject to import verification and recovery.
   missing from a discovery is not deleted; removing a saved filter does
   remove entries outside the new scope.
 - Unchanged catalogs skip import unless reconciliation is needed.
+- With a compatible complete baseline, a category scope change preserves
+  unrelated categories' identities and marks the changed category for import.
+  Some changes still require a shared import.
 
 ### Queue and recovery
 
 - One refresh runs at a time, with up to two waiting. **Cancel refresh**
-  stops the run and clears the queue.
+  stops the run after active work finishes and clears the queue. With unchanged
+  selections, unfinished discovery can resume later. If nothing was imported and
+  you save different selections, the unfinished discovery record is retired: it
+  is kept beside the refresh state rather than deleted, and the server log notes
+  it.
 - Emby imports are not transactional. After an interrupted import, the next
-  refresh supplies the complete catalog for reconciliation.
+  refresh can supply the affected catalog for reconciliation. Open the recovery
+  records in Category Refresh to review each outstanding scope, including disabled
+  categories, then use **Reconcile** or refresh all enabled categories. Reconciliation uses
+  the normal Emby import, not TuneIn cleanup; Emby may update existing items.
+  A successful traversal does not prove Emby's final database state.
+- Incomplete or limited discovery does not clear an older recovery debt merely
+  because an import finished. Unknown-scope legacy and unassociated recovery
+  records remain outstanding rather than being silently discarded.
+  New recovery records identify their import operation and track revisions;
+  matching checkpoint and sidecar records can resume the newer non-regressing
+  state. An exact recorded predecessor also identifies an interruption between
+  checkpoint and sidecar writes. Conflicting records remain for review.
+- Downgrading to an older plugin version with recovery state is unsupported.
+  A full refresh might help after a downgrade, but recovery is not guaranteed.
+- If saved configuration and recovery state no longer match, refresh is blocked
+  and the recovery record remains visible. Restore the matching settings or a
+  matching backup, or consult the maintainer; do not delete recovery files to
+  bypass the warning. Changing category scope while recovery is outstanding can
+  produce this warning.
+- Settings saves mark the existing checkpoint before changing catalog identity.
+  If the save is interrupted before the updated checkpoint is committed,
+  browsing, refresh and cleanup are blocked until the previous settings are
+  restored and saved. Do not remove the checkpoint to bypass this safeguard.
+- If refresh state cannot be read, the dashboard remains available but catalog
+  identity-dependent operations are blocked. Preserve the state files, restore
+  a matching backup, and restart Emby; consult the maintainer if no matching
+  backup exists. Do not delete the files to bypass the warning.
 
 ### Schedules
 
@@ -425,10 +487,10 @@ task also has triggers, a dialog warns that both will run. To adjust that task,
 use **Advanced > Scheduled Tasks**; it can also refresh other Internet Channels.
 If the plugin cannot check the task, it reports that overlap is unknown.
 Due dates survive a restart; an overdue schedule runs once when eligible.
-Removing a schedule removes its saved due date. While an interrupted import
-or recovery marker remains unresolved, other due schedules wait without losing
-their due dates. Retry the interrupted category or refresh all to reconcile it;
-a scheduled refresh for that same category can also reconcile it when eligible.
+Removing a schedule removes its saved due date. With a compatible baseline and
+only scoped recovery debts, unrelated due categories may run sequentially;
+eligible recovery categories take priority. Unscoped or unassociated recovery
+can defer other schedules without losing their due dates.
 Each category row also shows its last refresh date. Older checkpoints without a
 recorded category timestamp display "Not recorded" until that category refreshes.
 
@@ -1113,12 +1175,21 @@ execution.
 
 ### Control panel translations
 
-The plugin includes plugin-owned English, German and Japanese catalogs.
-German and Japanese are drafts requiring human review. The dashboard
+The plugin includes plugin-owned English, German and Japanese catalogs, and
+draft catalogs for Dutch, French, Hindi, Italian, Korean, Portuguese
+(Portugal), Russian, Simplified Chinese, Spanish, Swedish, Traditional Chinese
+and Turkish. German was previously human-verified, according to the user;
+its newer additions, Japanese and the new catalogs still require human review.
+Each of the twelve new language drafts covers all 875 current English catalog
+keys. Chinese catalogs are provided
+under both region and explicit script names. Portuguese (Portugal) does not
+act as a fallback for Portuguese (Brazil). The dashboard
 uses the current Emby display locale where available, then falls back through
 compatible less-specific locales to English. An explicit script is not dropped
 to select an ambiguous base-language catalog. If no translation exists, a
-notice appears at the top of the panel. Translation coverage is incomplete; server
+notice appears at the top of the panel. A separate notice identifies partial
+catalogs and says that missing text is shown in English. Coverage is based on
+catalog keys, not a guarantee of linguistic quality or full UI coverage; server
 diagnostic messages and some dashboard text can remain in English. Translations
 do not modify Emby core.
 The missing-translation notice has its own plugin-bundled draft translations
@@ -1215,8 +1286,10 @@ On the dedicated Emby 4.11.0.28 test server, a scoped Favorites refresh using
 the installed plugin (`v1.2.9.0`, commit `5eb1390`) overwrote both an unlocked
 edited station name and a locked edited station name; the test data was restored.
 Emby locks alone are therefore not a verified safeguard for channel imports.
-The new preservation and root-title update mechanisms have automated coverage
-but have not yet been verified on a live server.
+With the new preservation mechanism, a renamed and locked station was kept
+through a live refresh on Emby 4.11.0.28. Changing the shared library language
+from English to German and back also updated root and folder titles on that
+server.
 
 TuneIn should continue using its own catalogs unless a supported Emby resource
 provides the same meaning and requested language. Using such a resource will
@@ -1236,6 +1309,22 @@ the diagnostics selector and stale-tab fix in build `1.2.10.14`. The matrix
 below is not established for that build, and the subsequent UI changes have
 not been reported as live-host tested. These results do not establish complete
 scenario coverage.
+
+**RC6.0 checks (Emby Server 4.11.0.28, Linux/QNAP, small Talk and Sports
+categories, Music disabled)**
+
+- Overlapped discovery, one successful run.
+- Settings guide and translated text in the Control Panel.
+- An interrupted import: its recovery record, the block on changed settings and
+  recovery after restoring selections.
+- Two interrupted imports: both records survived an Emby restart and one full
+  refresh reconciled them.
+- A discovery-time import run and a shared library language change.
+
+Not verified live: diagnostic recordings, two simultaneous single-category
+(scoped) recovery records, unknown-scope or legacy records, and large catalogs.
+
+The remaining lists describe earlier builds.
 
 **Tested — browsing and playback**
 

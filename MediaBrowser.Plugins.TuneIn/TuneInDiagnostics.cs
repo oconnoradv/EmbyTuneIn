@@ -66,6 +66,7 @@ namespace MediaBrowser.Plugins.TuneIn
         [DataMember] public bool EnableForbiddenRetries { get; set; }
         [DataMember] public int MaximumForbiddenRetries { get; set; }
         [DataMember] public bool AllowPartialCatalogImport { get; set; }
+        [DataMember] public bool EnableOverlappedCategoryDiscovery { get; set; }
         [DataMember] public bool EnableDiscoveryProgressiveImport { get; set; }
         [DataMember] public int ProgressiveFirstEntries { get; set; }
         [DataMember] public int ProgressiveMinimumNewEntries { get; set; }
@@ -81,7 +82,9 @@ namespace MediaBrowser.Plugins.TuneIn
             MaximumSimultaneousCatalogRequests = c.MaximumSimultaneousCatalogRequests,
             MaximumConsecutiveRateLimitRetries = c.MaximumConsecutiveRateLimitRetries,
             EnableForbiddenRetries = c.EnableForbiddenRetries, MaximumForbiddenRetries = c.MaximumForbiddenRetries,
-            AllowPartialCatalogImport = c.AllowPartialCatalogImport, EnableDiscoveryProgressiveImport = c.EnableDiscoveryProgressiveImport,
+            AllowPartialCatalogImport = c.AllowPartialCatalogImport,
+            EnableOverlappedCategoryDiscovery = c.EnableOverlappedCategoryDiscovery,
+            EnableDiscoveryProgressiveImport = c.EnableDiscoveryProgressiveImport,
             ProgressiveFirstEntries = c.ProgressiveFirstEntries, ProgressiveMinimumNewEntries = c.ProgressiveMinimumNewEntries,
             ProgressiveMinimumGrowthPercent = c.ProgressiveMinimumGrowthPercent,
             ProgressiveMinimumIntervalSeconds = c.ProgressiveMinimumIntervalSeconds, ProgressiveMaximumPasses = c.ProgressiveMaximumPasses

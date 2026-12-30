@@ -31,7 +31,9 @@ namespace MediaBrowser.Plugins.TuneIn
         internal static TuneInDirectory Directory(IHttpClient client, IApplicationHost host)
         {
             lock (Gate)
-                return directory ?? (directory = new TuneInDirectory(() => Plugin.Instance.Configuration, async (request, token, timings) =>
+            {
+                if (directory != null) return directory;
+                var created = new TuneInDirectory(() => Plugin.Instance.Configuration, async (request, token, timings) =>
                 {
                     var outbound = request.Copy();
                     outbound.Parameters["partnerid"] = "uD1X52pA";
@@ -43,7 +45,10 @@ namespace MediaBrowser.Plugins.TuneIn
                         CatalogResponseTimeout, timings,
                         timings != null && Plugin.Instance.Configuration.CaptureCatalogErrorResponse,
                         outbound.Parameters.Values, outbound.Url).ConfigureAwait(false);
-                }));
+                });
+                created.LoadItemKeys(new TuneInRefreshStore(Plugin.Instance.RefreshStatePath));
+                return directory = created;
+            }
         }
 
         internal static HttpRequestOptions CreateCatalogRequest(string url, CancellationToken token) => new HttpRequestOptions

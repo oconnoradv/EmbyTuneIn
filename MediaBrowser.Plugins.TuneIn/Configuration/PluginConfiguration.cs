@@ -53,6 +53,7 @@ namespace MediaBrowser.Plugins.TuneIn.Configuration
         public bool IncludeMusicSubgenres { get; set; } = true;
         public string LibraryLanguage { get; set; } = "en";
         public bool AllowPartialCatalogImport { get; set; } = true;
+        public bool EnableOverlappedCategoryDiscovery { get; set; }
         public bool EnableDiscoveryProgressiveImport { get; set; }
         public int DiscoveryImportRiskVersion { get; set; }
         public DateTime? DiscoveryImportRiskAcceptedUtc { get; set; }

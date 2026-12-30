@@ -1,6 +1,10 @@
 define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-checkbox', 'emby-scroller', 'emby-select', 'globalize', 'configurationpage?name=tuneinlocalization'], function (BaseView, loading, $, input, button, checkboxControl, scroller, selectControl, globalize, localization) {
     'use strict';
     var pluginId = '10b82431-f939-4507-a8e2-9509dd3fd6ae';
+    var aiReviewPendingLocales = [
+        'es', 'fr', 'hi', 'it', 'ja', 'ko', 'nl', 'pt-pt', 'ru', 'sv', 'tr',
+        'zh-cn', 'zh-hans', 'zh-hant', 'zh-tw'
+    ];
     var categories = [
         ['EnableFavorites', 'My Favorites'],
         ['EnableLocalRadio', 'Local Radio'], ['EnableMusic', 'Music'],
@@ -45,6 +49,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         addChoice: 'Add {choice}',
         browseChoices: 'Browse {category}',
         refreshCategory: 'Refresh {category}',
+        reconcileCategory: 'Reconcile {category}',
+        reconcileAction: 'Reconcile',
         categoryCounts: '{category} station counts',
         categoryInterval: '{category} refresh interval',
         categoryStatus: '{category}: {state}',
@@ -77,6 +83,14 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         queue: 'Waiting to refresh ({count}/2): {categories}',
         resultCategory: '{category} was interrupted. You can retry it or prioritize another category.',
         resultUnscoped: 'A channel-wide import was interrupted. Any category may need reconciliation; refresh all enabled categories.',
+        recoveryDisabled: '{category} is disabled; its recovery remains outstanding.',
+        recoveryUnassociated: 'A recovery record from an interrupted refresh is not linked to a category. It is retained; a matching refresh may resume it.',
+        recoveryImportNote: 'Reconciliation runs a normal Emby import, not TuneIn cleanup. Emby may update existing items.',
+        recoveryRecords: 'Outstanding recovery debts: {count}.',
+        recoveryUnknownScope: 'An older channel-wide import has unknown scope. Its recovery record remains outstanding even after refreshing enabled categories.',
+        recoveryConfigurationMismatch: 'Recovery belongs to a different saved configuration. Its records are preserved; refresh is unavailable until they are reviewed.',
+        identityMigrationInterrupted: 'TuneIn kept the previous catalog identity because an unfinished import or settings save must be completed first. Browsing, refresh and cleanup are blocked. Restore and save the previous settings to continue; the existing checkpoint is preserved.',
+        recoveryAffected: 'Affected categories: {categories}.',
         scheduleWaitingForRecovery: 'Scheduled refreshes are waiting for interrupted work to be reconciled. Retry the interrupted refresh, or refresh all enabled categories.',
         providerRequests: 'Provider requests: {started} attempts, {completed} successful',
         cacheHits: { one: '{count} cached page replay', other: '{count} cached page replays' },
@@ -198,6 +212,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         'Correct Max Station Count to blank or a value from 5 to 100000 before refreshing': 'Correct Max Station Count to blank or a value from 5 to 100000 before refreshing',
         'Correct consecutive HTTP 429 retries to a value from 0 to 10 before refreshing': 'Correct consecutive HTTP 429 retries to a value from 0 to 10 before refreshing',
         'Needs refresh (music subgenre setting changed)': 'Needs refresh (music subgenre setting changed)',
+        'Needs refresh (category settings changed)': 'Needs refresh (category settings changed)',
         'Incomplete (language unchanged)': 'Incomplete (language unchanged)',
         'Correct maximum simultaneous catalog requests to a value from 1 to 4 before refreshing': 'Correct maximum simultaneous catalog requests to a value from 1 to 4 before refreshing',
         'Correct HTTP 403 retries to a value from 1 to 20 before refreshing': 'Correct HTTP 403 retries to a value from 1 to 20 before refreshing',
@@ -319,8 +334,19 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             if (skipped.length) console.error('TuneIn could not localize some changed dashboard labels.', skipped);
             var notice = instance.view.querySelector('.tuneInLocalizationNotice');
             var resolved = override && override.locale || catalogs[1].locale;
-            var noticeText = !/^en(?:-|$)/i.test(locale) && /^en(?:-|$)/i.test(resolved || '')
+            var reviewLocale = localization.resolveLocale(catalogs[1].locale || '', aiReviewPendingLocales);
+            var noticeText = !/^en(?:-|$)/i.test(locale) && reviewLocale
+                ? context.text('localization.missingTranslation')
+                : !/^en(?:-|$)/i.test(locale) && /^en(?:-|$)/i.test(resolved || '')
                 ? localization.missingTranslationNotice(locale, context.text('localization.missingTranslation')) : '';
+            if (!/^en(?:-|$)/i.test(locale) && !reviewLocale && !noticeText) {
+                var covered = Object.assign({},
+                    /^en(?:-|$)/i.test(catalogs[1].locale || '') ? {} : catalogs[1].strings,
+                    override && !/^en(?:-|$)/i.test(override.locale || '') ? override.strings : {});
+                if (Object.keys(englishCatalog).some(function (key) {
+                    return !Object.prototype.hasOwnProperty.call(covered, key);
+                })) noticeText = localization.partialTranslationNotice(locale);
+            }
             if (overrideError) {
                 console.error('Unable to load installed TuneIn translations; using bundled translations.', overrideError);
                 noticeText += (noticeText ? ' ' : '') + context.text('localization.overrideUnavailable');
@@ -475,6 +501,10 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
     }
     function categoryLabel(value) {
         return value && (Object.prototype.hasOwnProperty.call(categoryLabels, value) ? categoryLabels[value] : value);
+    }
+    function categoryName(key) {
+        return categoryLabel(({ local: 'Local Radio', music: 'Music', language: 'By Language', location: 'By Location',
+            talk: 'Talk', sports: 'Sports', podcast: 'Podcasts', presets: 'My Favorites' })[key] || key);
     }
     function activityLabel(value) {
         if (!value) return value;
@@ -1733,6 +1763,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.view.querySelector('.hideRegionalGenres').disabled = catalogDisabled;
         instance.view.querySelector('.includeMusicSubgenres').disabled = catalogDisabled;
         instance.view.querySelector('.allowPartialCatalogImport').disabled = catalogDisabled;
+        instance.view.querySelector('.enableOverlappedCategoryDiscovery').disabled = catalogDisabled;
         instance.view.querySelector('.apiRequestIntervalSeconds').disabled = catalogDisabled;
         instance.view.querySelector('.maximumSimultaneousCatalogRequests').disabled = catalogDisabled;
         instance.view.querySelector('.maximumRateLimitWaitMinutes').disabled = catalogDisabled;
@@ -1983,10 +2014,19 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             : /^(Failed|Error|Timed out|TimedOut)$/.test(state) ? 'Error' : '';
     }
 
+    function recoveryAffectsCategory(status, category) {
+        if (status.Busy) return false;
+        if (status.HasUnassociatedRecovery) return true;
+        var debts = status.RecoveryDebts || [];
+        if (debts.length) return debts.some(function (debt) {
+            return !debt.ImportWasScoped || debt.Category === category;
+        });
+        return !!status.DirtyCategory && (!status.DirtyImportWasScoped || category === status.DirtyCategory);
+    }
+
     function categoryStatusOutcome(status, category, state) {
         var outcome = categoryOutcome(state);
-        var needsReconciliation = !status.Busy && status.DirtyCategory &&
-            (!status.DirtyImportWasScoped || category.Category === status.DirtyCategory);
+        var needsReconciliation = recoveryAffectsCategory(status, category.Category);
         return needsReconciliation && outcome !== 'Error' && outcome !== 'Partial' ? 'NeedsRefresh' : outcome;
     }
 
@@ -2529,8 +2569,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         renderOptionalChecks(instance, status);
         renderCatalogRefreshPrompt(instance);
         renderReadiness(instance);
-        var category = categoryLabel(({ local: 'Local Radio', music: 'Music', language: 'By Language', location: 'By Location',
-            talk: 'Talk', sports: 'Sports', podcast: 'Podcasts', presets: 'My Favorites' })[status.Category]);
+        var category = categoryName(status.Category);
         var elapsed = formatDuration(elapsedSeconds(status));
         var progressAge = formatDuration(progressAgeSeconds(status));
         var pages = typeof status.CatalogPagesCached === 'number' ? formattedNumber(status.CatalogPagesCached) : null;
@@ -2697,14 +2736,84 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             note = localizedText("inline.e755d5c278534c249bd8", 'TuneIn channel not registered yet. Restart Emby and check that the plugin is installed.');
         else if (categories.length > 1 && status.HasCompleteBaseline === false)
             note = localizedText("inline.6530b23ae5ab2b0f848b", 'Run Refresh all enabled categories to complete the initial baseline before refreshing a single category.');
+        if (!status.Busy && (status.RecoveryDebts || []).length) {
+            var debts = status.RecoveryDebts;
+            var names = new Set();
+            note += (note ? ' ' : '') + formatMessage('recoveryRecords', { count: debts.length });
+            if (debts.some(function (debt) { return !debt.ImportWasScoped && (debt.AffectedCategories || []).length; }))
+                note += (note ? ' ' : '') + messages.resultUnscoped;
+            if (debts.some(function (debt) { return !debt.ImportWasScoped && !(debt.AffectedCategories || []).length; }))
+                note += (note ? ' ' : '') + messages.recoveryUnknownScope;
+            var affected = Array.from(new Set(debts.filter(function (debt) { return !debt.ImportWasScoped; })
+                .reduce(function (all, debt) { return all.concat(debt.AffectedCategories || []); }, [])));
+            if (affected.length)
+                note += (note ? ' ' : '') + formatMessage('recoveryAffected', {
+                    categories: affected.map(categoryName).join(', ')
+                });
+            affected.forEach(function (category) {
+                if (!categories.some(function (item) { return item.Category === category; })) {
+                    names.add(category);
+                    note += (note ? ' ' : '') + formatMessage('recoveryDisabled', { category: categoryName(category) });
+                }
+            });
+            debts.forEach(function (debt) {
+                if (names.has(debt.Category)) return;
+                names.add(debt.Category);
+                var name = categoryLabel(debt.Name || debt.Category);
+                var message = debt.CategoryEnabled
+                    ? (debt.ImportWasScoped ? formatMessage('resultCategory', { category: name }) : '')
+                    : formatMessage('recoveryDisabled', { category: name });
+                if (message) note += (note ? ' ' : '') + message;
+            });
+        }
         else if (status.DirtyCategory && !status.Busy) {
             var dirty = categories.find(function (category) { return category.Category === status.DirtyCategory; });
-            if (!status.DirtyImportWasScoped) note = messages.resultUnscoped;
-            else if (dirty) note = formatMessage('resultCategory', { category: categoryLabel(dirty.Name) });
+            if (!status.DirtyImportWasScoped) note += (note ? ' ' : '') + messages.resultUnscoped;
+            else if (dirty) note += (note ? ' ' : '') + formatMessage('resultCategory', { category: categoryLabel(dirty.Name) });
         }
+        if (status.HasUnassociatedRecovery && !status.Busy)
+            note += (note ? ' ' : '') + messages.recoveryUnassociated;
+        if (status.IdentityStateUnavailable)
+            note += (note ? ' ' : '') + localizedText('recovery.stateUnavailable', 'TuneIn cannot read its refresh state. Catalog operations are blocked. Preserve the state files, restore a matching backup, and restart Emby. Contact the maintainer if no matching backup is available.');
+        if (status.ConfigurationChangeInterrupted && !status.Busy)
+            note += (note ? ' ' : '') + messages.identityMigrationInterrupted;
+        else if (status.RecoveryConfigurationMismatch && !status.Busy)
+            note += (note ? ' ' : '') + messages.recoveryConfigurationMismatch;
+        if (!status.Busy && (status.RecoveryDebts || []).length)
+            note += (note ? ' ' : '') + messages.recoveryImportNote;
         if (status.ScheduleWaitingForRecovery && !status.Busy)
             note += (note ? ' ' : '') + messages.scheduleWaitingForRecovery;
         instance.view.querySelector('.refreshCategoryNote').textContent = note;
+        var records = status.RecoveryDebts || [];
+        var preview = instance.view.querySelector('.recoveryPreview');
+        var previewList = instance.view.querySelector('.recoveryPreviewList');
+        preview.hidden = status.Busy || (!records.length && !status.HasUnassociatedRecovery);
+        instance.view.querySelector('.recoveryPreviewSummary').textContent =
+            formatMessage('recoveryRecords', { count: records.length });
+        previewList.textContent = '';
+        records.forEach(function (debt) {
+            var item = document.createElement('li');
+            var name = categoryLabel(debt.Name || debt.Category);
+            var affected = debt.AffectedCategories || [];
+            var text = debt.ImportWasScoped ? formatMessage('resultCategory', { category: name }) :
+                affected.length ? messages.resultUnscoped + ' ' + formatMessage('recoveryAffected', {
+                    categories: affected.map(categoryName).join(', ')
+                }) : messages.recoveryUnknownScope;
+            var disabled = affected.filter(function (category) {
+                return !categories.some(function (item) { return item.Category === category; });
+            });
+            if (!debt.CategoryEnabled && !disabled.includes(debt.Category)) disabled.push(debt.Category);
+            disabled.forEach(function (category) {
+                text += ' ' + formatMessage('recoveryDisabled', { category: categoryName(category) });
+            });
+            item.textContent = text;
+            previewList.appendChild(item);
+        });
+        if (status.HasUnassociatedRecovery) {
+            var unassociated = document.createElement('li');
+            unassociated.textContent = messages.recoveryUnassociated;
+            previewList.appendChild(unassociated);
+        }
         var rows = instance.refreshCategoryRows;
         if (Array.from(rows.keys()).join(',') !== categories.map(function (item) { return item.Category; }).join(',')) {
             instance.channelScheduleChecks.forEach(function (check, category) {
@@ -2788,6 +2897,12 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             var active = status.Busy && status.State === 'Running' && !status.SharedImport && status.Category === item.Category;
             var state = !active && (status.QueuedRequests || []).includes(item.Category) ? 'Queued' : item.State;
             var row = rows.get(item.Category);
+            var reconcile = !status.Busy && (status.RecoveryDebts || []).some(function (debt) {
+                return debt.ImportWasScoped && debt.Category === item.Category;
+            });
+            row.control.textContent = reconcile ? messages.reconcileAction : displayText('Refresh');
+            row.control.setAttribute('aria-label', formatMessage(reconcile ? 'reconcileCategory' : 'refreshCategory',
+                { category: categoryLabel(item.Name) }));
             row.row.setAttribute('data-outcome', categoryStatusOutcome(status, item, state));
             row.row.setAttribute('data-refreshing', String(!!active));
             row.indicator.hidden = !active;
@@ -2797,7 +2912,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             if (item.LimitReason && /^Limited\b/.test(state)) text += ' - ' + limitReasonLabel(item.LimitReason, item.Limits);
             var observed = storedLibraryLabel(item.StoredLibraryVerification);
             if (observed) text += ' - ' + observed;
-            if (!status.Busy && status.DirtyCategory && (!status.DirtyImportWasScoped || item.Category === status.DirtyCategory))
+            if (recoveryAffectsCategory(status, item.Category))
                 text = formatMessage('categoryNeedsReconciliation', { status: text });
             var metrics = item.StationCounts || {};
             if (item.Category === 'language' && state === 'Imported' && metrics.AvailableStations === 0 && !metrics.AvailablePartial)
@@ -3081,7 +3196,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var cannotStart = !available || !instance.config || !!instance.refreshAction || instance.saving ||
             maintenanceInProgress(instance) || instance.optionalSaving;
         var status = instance.refreshStatus;
-        cannotStart = cannotStart || !!(status && status.ChannelRegistered === false);
+        cannotStart = cannotStart || !!(status && (status.ChannelRegistered === false || status.RecoveryConfigurationMismatch || status.IdentityStateUnavailable));
         instance.refreshAvailable = available;
         var queued = status && status.QueuedRequests || [];
         function blocked(key) {
@@ -3104,6 +3219,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         });
         var cannotClean = !available || !!instance.refreshBusy || !!instance.refreshAction || !!instance.saving ||
             !!instance.lockChanging || !!maintenanceInProgress(instance) || !!instance.optionalSaving;
+        cannotClean = cannotClean || !!(status && status.IdentityStateUnavailable);
         instance.view.querySelector('.backupStart').disabled = !available || !!instance.refreshBusy || !!instance.refreshAction ||
             !!instance.saving || !!instance.lockChanging || !!instance.optionalSaving || !!instance.maintenanceBusy ||
             !!instance.cleanupBusy || !!instance.cleanupAction || !!instance.artworkInstalling || !!instance.artworkApplying ||
@@ -3512,6 +3628,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         config.HideRegionalGenres = instance.view.querySelector('.hideRegionalGenres').checked;
         config.IncludeMusicSubgenres = instance.view.querySelector('.includeMusicSubgenres').checked;
         config.AllowPartialCatalogImport = instance.view.querySelector('.allowPartialCatalogImport').checked;
+        config.EnableOverlappedCategoryDiscovery = instance.view.querySelector('.enableOverlappedCategoryDiscovery').checked;
         config.EnableDiscoveryProgressiveImport = instance.view.querySelector('.enableDiscoveryProgressiveImport').checked;
         config.DiscoveryImportRiskToken = null;
         config.RefreshSchedules = Array.from(instance.refreshSchedules)
@@ -4255,6 +4372,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             view.querySelector('.hideRegionalGenres').checked = config.HideRegionalGenres !== false;
             view.querySelector('.includeMusicSubgenres').checked = config.IncludeMusicSubgenres !== false;
             view.querySelector('.allowPartialCatalogImport').checked = config.AllowPartialCatalogImport !== false;
+            view.querySelector('.enableOverlappedCategoryDiscovery').checked = config.EnableOverlappedCategoryDiscovery === true;
             instance.discoveryRiskAccepted = config.EnableDiscoveryProgressiveImport === true &&
                 config.DiscoveryImportRiskVersion === 2 && !!config.DiscoveryImportRiskAcceptedUtc;
             view.querySelector('.discoveryRiskUpgradeNotice').hidden =
