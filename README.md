@@ -12,7 +12,7 @@ settings page or the channel root never crawls the TuneIn catalog by itself.
 > copy dependency DLLs into Emby's plugin folder.
 
 > [!WARNING]
-> [RC6.0 (build `1.2.10.37`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.6.0)
+> [RC6.1 (build `1.2.10.38`)](https://github.com/oconnoradv/EmbyTuneIn/releases/tag/v1.2.10-music-refresh-resilience-rc.6.1)
 > is an experimental fork prerelease. A complete test matrix has not been
 > established. Back up Emby, including library metadata and TuneIn configuration,
 > before installing.
@@ -1316,7 +1316,7 @@ Manual testing, including Windows screen-reader and touch testing, was
 completed on RC5.11. The diagnostics selector and stale-tab fix were also tested
 in build `1.2.10.14`. Later UI changes have not been reported as live-host
 tested beyond the RC6.0 checks below, and these results do not establish
-complete scenario coverage.
+complete scenario coverage. RC6.1 has not yet been run on a live server.
 
 **RC6.0 checks (Emby Server 4.11.0.28, Linux/QNAP, small Talk and Sports
 categories, Music disabled)**
