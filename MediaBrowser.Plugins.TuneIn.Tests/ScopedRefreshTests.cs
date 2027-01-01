@@ -6823,7 +6823,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                         { ConfigurationKey = snapshot.Key, RequestedCategory = "talk", DebtId = id, Phase = "import" }
                 } }
             });
-            foreach (var category in new[] { "talk", "sports" })
+            foreach (var category in new[] { "talk", "sports", null })
                 store.WriteDiscovery(new TuneInDiscoveryCheckpoint
                 {
                     ConfigurationKey = snapshot.DiscoveryKey, RequestedCategory = category, CurrentCategory = category,
@@ -6834,6 +6834,14 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                         Bytes = Encoding.UTF8.GetBytes("<opml><body/></opml>")
                     } }
                 });
+            store.WriteRecovery(new TuneInRefreshRecovery
+            {
+                ConfigurationKey = snapshot.Key, RequestedCategory = "sports",
+                Phase = "discovery", Retries = 2
+            });
+            var otherRetry = File.ReadAllBytes(path + ".recovery");
+            var sportsCheckpoint = File.ReadAllBytes(path + ".discovery.sports");
+            var allCheckpoint = File.ReadAllBytes(path + ".discovery.all");
             var channel = new TuneInChannel(directory);
             try
             {
@@ -6845,26 +6853,40 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 refresh.DiscardDiscovery("talk", saved.Token);
                 Assert.Null(store.ReadDiscovery(snapshot.DiscoveryKey, "talk", now, TimeSpan.FromHours(48)));
                 Assert.NotNull(store.ReadDiscovery(snapshot.DiscoveryKey, "sports", now, TimeSpan.FromHours(48)));
+                Assert.NotNull(store.ReadDiscovery(snapshot.DiscoveryKey, null, now, TimeSpan.FromHours(48)));
+                Assert.Equal(otherRetry, File.ReadAllBytes(path + ".recovery"));
+                Assert.Equal(sportsCheckpoint, File.ReadAllBytes(path + ".discovery.sports"));
+                Assert.Equal(allCheckpoint, File.ReadAllBytes(path + ".discovery.all"));
                 Assert.Equal(id, Assert.Single(store.Read().RecoveryDebts).Id);
             }
             finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
         }
 
         [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public async Task LimitedScopedReconciliationRetainsAnActuallyInterruptedImport(bool rejected)
+        [InlineData(false, false, false)]
+        [InlineData(true, false, false)]
+        [InlineData(false, true, false)]
+        [InlineData(false, true, true)]
+        public async Task LimitedScopedReconciliationRetainsAnActuallyInterruptedImport(bool rejected, bool sixDebts, bool allCategoryPreview)
         {
+            var category = sixDebts ? "local" : "talk";
+            var categoryName = sixDebts ? "Local Radio" : "Talk";
             var config = new PluginConfiguration
-                { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true, TraversalDepthLimit = 3 };
+            {
+                SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = !sixDebts,
+                EnableLocalRadio = sixDebts, LocalRadioSource = "coordinates", UseCoordinates = true,
+                LatLon = "40.7,-74.0", TraversalDepthLimit = sixDebts ? 12 : 3
+            };
             var stage = 0;
+            var requests = new List<string>();
             var directory = new TuneInDirectory(() => config, (request, _) =>
             {
                 var id = request.Parameters.GetValueOrDefault("id");
+                if (stage == 2) requests.Add(id ?? "root");
                 var body = stage < 2
                     ? $"<outline type='audio' guide_id='s{stage + 1}' text='Radio {stage + 1}'/>"
                     : "<outline type='link' URL='https://opml.radiotime.com/Browse.ashx?id="
-                        + (id == null ? "c1" : "c" + (int.Parse(id.Substring(1)) + 1)) + "'/>"
+                        + (sixDebts ? "r" : "c") + (id == null ? 1 : int.Parse(id.Substring(1)) + 1) + "'/>"
                         + (rejected && id == "c1"
                             ? "<outline type='link' URL='https://opml.radiotime.com/Browse.ashx?id=c9&amp;filter=bad%20value'/>"
                             : "");
@@ -6874,8 +6896,8 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             var library = (ExactInventoryLibrary)api;
             library.Items.Add(1, new Channel { InternalId = 1, Name = "TuneIn" });
             var channel = new TuneInChannel(directory, library: api);
-            var root = channel.GetCategoryRoot(directory.Snapshot(), "talk").Id;
-            library.Items.Add(2, new Folder { InternalId = 2, ParentId = 1, ExternalId = root, Name = "Talk" });
+            var root = channel.GetCategoryRoot(directory.Snapshot(), category).Id;
+            library.Items.Add(2, new Folder { InternalId = 2, ParentId = 1, ExternalId = root, Name = categoryName });
             var path = Path.Combine(Path.GetTempPath(), $"tunein-limited-interrupted-{Guid.NewGuid():N}.xml");
             var store = new TuneInRefreshStore(path);
             string interruptedId = null;
@@ -6884,7 +6906,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
                 (_, staged, __, token) =>
                 {
-                    var ids = ReadStagedTree(staged, token)["Talk"];
+                    var ids = ReadStagedTree(staged, token)[categoryName];
                     if (stage == 1)
                     {
                         interruptedId = ids.Single(id => directory.Resolve(directory.Snapshot(), id).StationId == "s2");
@@ -6894,12 +6916,14 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                                 InternalId = 3, ParentId = 2, ExternalId = interruptedId, Name = "My station",
                                 LockedFields = new[] { MetadataFields.Name }
                             });
-                        throw new IOException("Import interrupted after applying a station.");
+                        throw new InvalidDataException("Import interrupted after applying a station.");
                     }
                     if (stage == 2)
                     {
                         Assert.Contains(interruptedId, ids);
-                        finalNames = ReadStagedTree(staged, token, names: true)["Talk"];
+                        finalNames = ReadStagedTree(staged, token, names: true)[categoryName];
+                        Assert.Contains(staged.Read(root, token).Items,
+                            item => item.Id == interruptedId && item.LockedFields.Contains(MetadataFields.Name));
                     }
                     return Task.CompletedTask;
                 }, null, allowScopedImport: true, countStations: (_, __, ___) => 0);
@@ -6907,18 +6931,43 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             {
                 using (var refresh = NewRefresh())
                 {
-                    refresh.Start("talk");
+                    refresh.Start(category);
                     await WaitUntilIdle(refresh);
                     Assert.Equal("Completed", refresh.Status().State);
                     stage = 1;
-                    refresh.Start("talk");
+                    refresh.Start(category);
                     await WaitUntilIdle(refresh, TimeSpan.FromSeconds(30));
-                    Assert.NotEmpty(store.Read().RecoveryDebts);
+                    var checkpoint = store.Read();
+                    var interrupted = Assert.Single(checkpoint.RecoveryDebts);
+                    Assert.True(interrupted.ImportWasScoped);
+                    Assert.False(interrupted.DiscoveryPreview);
+                    Assert.Equal("import", interrupted.Recovery.Phase);
+                    if (sixDebts)
+                    {
+                        for (var i = 0; i < 5; i++)
+                        {
+                            var debtId = Guid.NewGuid().ToString("N");
+                            checkpoint.RecoveryDebts.Insert(i, new TuneInRefreshDebt
+                            {
+                                Id = debtId, Category = category, ImportWasScoped = true, DiscoveryPreview = true,
+                                AffectedCategories = new List<string> { category },
+                                Recovery = new TuneInRefreshRecovery
+                                {
+                                    ConfigurationKey = checkpoint.ConfigurationKey,
+                                    RequestedCategory = allCategoryPreview ? null : category,
+                                    DebtId = debtId, Phase = "import"
+                                }
+                            });
+                        }
+                        checkpoint.DirtyDiscoveryPreview = true;
+                        store.Write(checkpoint);
+                        Assert.Equal(6, store.Read().RecoveryDebts.Count);
+                    }
                 }
                 stage = 2;
                 using (var refresh = NewRefresh())
                 {
-                    refresh.Start("talk");
+                    refresh.Start(category);
                     await WaitUntilIdle(refresh, TimeSpan.FromSeconds(30));
                     if (rejected)
                     {
@@ -6929,7 +6978,10 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                     }
                     else
                     {
-                        Assert.Equal("Limited", refresh.Status().State);
+                        Assert.True(refresh.Status().State == "Limited",
+                            $"{refresh.Status().State}: {string.Join(",", requests)}");
+                        if (sixDebts)
+                            Assert.Contains("depth limit 12", Assert.Single(refresh.Status().Categories).LimitReason);
                         Assert.Empty(store.Read().RecoveryDebts);
                         Assert.Contains("My station", finalNames);
                     }
