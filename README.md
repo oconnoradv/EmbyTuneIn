@@ -2,7 +2,8 @@
 
 ![TuneIn Control Panel artwork, Powered by TuneIn](MediaBrowser.Plugins.TuneIn/Images/tunein-panel.png)
 
-TuneIn adds an audio channel to Emby with administrator-configured browsing,
+TuneIn for Emby is an independent integration, not endorsed by TuneIn or Emby.
+It adds an audio channel to Emby with administrator-configured browsing,
 scheduled category refreshes, station counts and live playback. Opening the
 settings page or the channel root never crawls the TuneIn catalog by itself.
 
@@ -593,7 +594,7 @@ restart.
 
 ### Shareable diagnostic packs (Option 1)
 
-1. In **Catalog Refresh > TuneIn plugin support (GitHub)**, select a scope.
+1. In **Catalog Refresh > TuneIn for Emby plugin support (GitHub)**, select a scope.
    For discovery, refresh and imports, optionally include public navigation
    details and select **Capture redacted pack**. Only the latest refresh is
    available; an active run produces a point-in-time snapshot without stopping it.
@@ -1023,7 +1024,7 @@ The explicit **Allow direct HLS playback** option is an exception.
   If connection pinning cannot be initialized on the server runtime, relayed
   playback fails instead of connecting without this protection. The server log
   and TuneIn Control Panel explain the failure; update Emby Server or contact
-  the TuneIn plugin maintainer.
+  the TuneIn for Emby plugin maintainer.
 - **Redirects** are followed manually (up to four). HTTPS can't downgrade to
   HTTP, and TuneIn API requests can't leave their origin.
 - **Direct HLS playback** lets Emby fetch HLS streams without these checks.

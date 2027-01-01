@@ -130,7 +130,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         partialImportOff: 'Import valid results with exclusions: off',
         resumedCheckpoint: 'Resumed from checkpoint saved at {time}',
         resumed: 'Resumed from checkpoint',
-        pluginVersion: 'TuneIn plugin {version}',
+        pluginVersion: 'TuneIn for Emby plugin {version}',
         artworkError: 'Artwork upload failed: {error}',
         artworkConfirmError: 'Could not confirm artwork installation: {error}',
         artworkAffected: 'Affected enabled categories: {categories}.',

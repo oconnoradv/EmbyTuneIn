@@ -1020,10 +1020,14 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         {
             var plugin = new Plugin(Mock.Of<MediaBrowser.Common.Configuration.IApplicationPaths>(),
                 Mock.Of<MediaBrowser.Model.Serialization.IXmlSerializer>());
+            plugin.SetAttributes(Path.Combine("Plugins", "MediaBrowser.Plugins.TuneIn.dll"),
+                Path.Combine("Plugins", "Data"), new Version(1, 0));
+            Assert.Equal("MediaBrowser.Plugins.TuneIn.xml", plugin.ConfigurationFileName);
+            Assert.Equal("TuneIn for Emby", plugin.Name);
             var pages = plugin.GetPages().ToList();
             var settings = Assert.Single(pages, page => page.EnableInMainMenu);
             Assert.Equal("tunein", settings.Name);
-            Assert.Equal("TuneIn", settings.DisplayName);
+            Assert.Equal("TuneIn for Emby", settings.DisplayName);
             Assert.Null(settings.MenuSection);
             Assert.True(settings.IsMainConfigPage);
             Assert.False(settings.EnableInUserMenu);

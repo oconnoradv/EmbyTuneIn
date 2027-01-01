@@ -2744,7 +2744,7 @@ test('refresh keeps status and actions visible before collapsed details and shar
         'refreshLogButton', 'refreshLogMessage', 'tuneInReportHint', 'refreshFailureLog'])
         assert.ok(secondary.includes(control), control);
     assert.match(secondary, /<summary>Refresh details and private log<\/summary>/);
-    assert.match(html.slice(shareable), /<summary>TuneIn plugin support \(GitHub\)<\/summary>/);
+    assert.match(html.slice(shareable), /<summary>TuneIn for Emby plugin support \(GitHub\)<\/summary>/);
     assert.match(html.slice(shareable), /not official TuneIn support/);
 });
 
@@ -6000,7 +6000,7 @@ test('plugin version label shows the running build reported by refresh status', 
     app.refresh[0].resolve({ State: 'NeverRun', PluginVersion: 'v1.2.8.0 (e045a80)' });
     await visit;
     assert.equal(label.hidden, false);
-    assert.equal(label.textContent, 'TuneIn plugin v1.2.8.0 (e045a80)');
+    assert.equal(label.textContent, 'TuneIn for Emby plugin v1.2.8.0 (e045a80)');
     app.instance.onPause();
 });
 

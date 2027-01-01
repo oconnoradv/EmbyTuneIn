@@ -56,7 +56,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 new PluginPageInfo
                 {
                     Name = "tunein",
-                    DisplayName = "TuneIn",
+                    DisplayName = "TuneIn for Emby",
                     EmbeddedResourcePath = GetType().Namespace + ".Configuration.configPage.html",
                     IsMainConfigPage = true,
                     EnableInMainMenu = true,
@@ -235,7 +235,7 @@ namespace MediaBrowser.Plugins.TuneIn
         /// <value>The name.</value>
         public override string Name
         {
-            get { return "TuneIn"; }
+            get { return "TuneIn for Emby"; }
         }
 
         /// <summary>
@@ -246,7 +246,7 @@ namespace MediaBrowser.Plugins.TuneIn
         {
             get
             {
-                return "TuneIn streams in your collection.";
+                return "TuneIn for Emby adds TuneIn streams to your collection.";
             }
         }
 
