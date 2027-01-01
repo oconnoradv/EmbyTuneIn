@@ -1851,8 +1851,11 @@
                 </dl>
                 <div class="tuneInRefreshActions">
                     <button is="emby-button" type="button" class="raised button-submit refreshStart" disabled data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.c65659c06e0a0c6d1dc0&quot;]]">Refresh all enabled categories</button>
+                    <button is="emby-button" type="button" class="raised button-submit discoveryFreshAll" hidden></button>
                     <button is="emby-button" type="button" class="raised button-submit refreshCancel" disabled data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.37c951113bbaa8180f10&quot;]]">Cancel refresh</button>
                 </div>
+                <p class="discoveryAllStatus" role="status" hidden></p>
+                <p class="discoveryFreshMessage" role="status"></p>
                 <p class="refreshQueueNote" role="status" hidden></p>
                 <p class="refreshError" role="alert"></p>
             <section class="tuneInLibraryRefresh" aria-labelledby="tuneInLibraryRefreshTitle">
@@ -1999,6 +2002,14 @@
                     <button is="emby-button" type="button" class="raised button-submit refreshNewFirst" data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.a59402857b965317006c&quot;]]">Prioritize new refresh</button>
                     <button is="emby-button" type="submit" class="raised button-submit refreshDismiss" autofocus data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.76900f1bfd16c8d4dd3d&quot;]]">Back</button>
                 </form>
+            </dialog>
+            <dialog class="tuneInRecoveryDialog discoveryFreshDialog" aria-labelledby="discoveryFreshTitle" aria-describedby="discoveryFreshText">
+                <h3 id="discoveryFreshTitle" class="discoveryFreshTitle"></h3>
+                <p id="discoveryFreshText" class="discoveryFreshText"></p>
+                <div class="tuneInRecoveryActions">
+                    <button is="emby-button" type="button" class="raised button-submit discoveryFreshCancel" autofocus></button>
+                    <button is="emby-button" type="button" class="raised button-submit discoveryFreshConfirm"></button>
+                </div>
             </dialog>
             <dialog class="tuneInRecoveryDialog channelScheduleDialog" aria-labelledby="tuneInChannelScheduleTitle" aria-describedby="tuneInChannelScheduleText">
                 <h3 id="tuneInChannelScheduleTitle" data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.2fecb80180ee0d786c3e&quot;]]">Emby's channel refresh is also scheduled</h3>

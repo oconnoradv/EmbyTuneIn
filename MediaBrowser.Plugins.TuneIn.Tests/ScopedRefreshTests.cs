@@ -884,6 +884,71 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
         }
 
+        [Fact]
+        public async Task LimitedFinalImportRetiresAssociatedPreviewDebt()
+        {
+            var config = new PluginConfiguration
+            {
+                SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true,
+                EnableDiscoveryProgressiveImport = true, ProgressiveFirstEntries = 1, TraversalDepthLimit = 3
+            };
+            var cancel = true;
+            var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var directory = new TuneInDirectory(() => config, async (request, token) =>
+            {
+                var id = request.Parameters.GetValueOrDefault("id");
+                if (id == "c1" && cancel)
+                {
+                    entered.TrySetResult(true);
+                    await Task.Delay(Timeout.Infinite, token);
+                }
+                var body = id == null
+                    ? "<outline type='audio' guide_id='s1' text='First'/><outline type='link' URL='https://opml.radiotime.com/Browse.ashx?id=c1'/>"
+                    : "<outline type='link' URL='https://opml.radiotime.com/Browse.ashx?id=c"
+                        + (int.Parse(id.Substring(1)) + 1) + "'/>";
+                return XDocument.Parse("<opml><body>" + body + "</body></opml>");
+            });
+            var api = DispatchProxy.Create<ILibraryManager, ExactInventoryLibrary>();
+            var library = (ExactInventoryLibrary)api;
+            library.Items.Add(1, new Channel { InternalId = 1, Name = "TuneIn" });
+            var channel = new TuneInChannel(directory, library: api);
+            var root = channel.GetCategoryRoot(directory.Snapshot(), "talk").Id;
+            library.Items.Add(2, new Folder { InternalId = 2, ParentId = 1, ExternalId = root, Name = "Talk" });
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-limited-preview-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            TuneInRefresh NewRefresh() => new TuneInRefresh(directory, store, () => channel,
+                (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                (_, staged, __, token) =>
+                {
+                    var ids = ReadStagedTree(staged, token)["Talk"];
+                    var station = ids.FirstOrDefault(id => directory.Resolve(directory.Snapshot(), id).StationId == "s1");
+                    if (station != null && !library.Items.ContainsKey(3))
+                        library.Items.Add(3, new MediaBrowser.Controller.Entities.Audio.Audio
+                            { InternalId = 3, ParentId = 2, ExternalId = station, Name = "First" });
+                    return Task.CompletedTask;
+                }, null, allowScopedImport: true, countStations: (_, __, ___) => 0);
+            try
+            {
+                using (var refresh = NewRefresh())
+                {
+                    refresh.Start();
+                    await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    refresh.Cancel();
+                    await WaitUntilIdle(refresh);
+                    Assert.Contains(store.Read().RecoveryDebts, debt => debt.DiscoveryPreview);
+                }
+                cancel = false;
+                using (var refresh = NewRefresh())
+                {
+                    refresh.Start();
+                    await WaitUntilIdle(refresh);
+                    Assert.Equal("Limited", refresh.Status().State);
+                    Assert.Empty(store.Read().RecoveryDebts);
+                }
+            }
+            finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
@@ -6667,11 +6732,248 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
         }
 
+        [Fact]
+        public void DiscoveryCheckpointsMigrateAndRemainIsolatedAcrossScopes()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-discovery-scopes-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            var now = DateTime.UtcNow;
+            var key = new string('A', 64);
+            TuneInDiscoveryCheckpoint Checkpoint(string category) => new TuneInDiscoveryCheckpoint
+            {
+                ConfigurationKey = key, RequestedCategory = category, CurrentCategory = category,
+                StartedUtc = now.AddHours(-2), SavedUtc = now,
+                Pages = new List<TuneInCachedPage> { new TuneInCachedPage
+                {
+                    Key = new string('B', 64), SavedUtc = now,
+                    Bytes = Encoding.UTF8.GetBytes("<opml><body/></opml>")
+                } }
+            };
+            try
+            {
+                store.WriteDiscovery(Checkpoint("talk"));
+                File.Move(path + ".discovery.talk", path + ".discovery");
+                store.WriteDiscovery(Checkpoint("music"));
+                store.WriteDiscovery(Checkpoint(null));
+                Assert.NotNull(store.ReadDiscovery(key, "talk", now, TimeSpan.FromHours(48)));
+                Assert.NotNull(store.ReadDiscovery(key, "music", now, TimeSpan.FromHours(48)));
+                Assert.NotNull(store.ReadDiscovery(key, null, now, TimeSpan.FromHours(48)));
+                File.WriteAllText(path + ".discovery.talk.summary", "<broken");
+                Assert.NotNull(store.DiscoveryStatus(key, "talk", now, out var warning));
+                Assert.Equal("invalid summary encountered", warning);
+                store.ClearDiscovery("music");
+                Assert.Null(store.ReadDiscovery(key, "music", now, TimeSpan.FromHours(48)));
+                Assert.NotNull(store.ReadDiscovery(key, "talk", now, TimeSpan.FromHours(48)));
+                Assert.NotNull(store.ReadDiscovery(key, null, now, TimeSpan.FromHours(48)));
+            }
+            finally { store.ClearDiscovery(); }
+        }
+
+        [Fact]
+        public void DiscoveryExpiryUsesLastSaveAndSevenDayHardCap()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-discovery-expiry-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            var now = DateTime.UtcNow;
+            var key = new string('A', 64);
+            var checkpoint = new TuneInDiscoveryCheckpoint
+            {
+                ConfigurationKey = key, RequestedCategory = "talk", CurrentCategory = "talk",
+                StartedUtc = now.AddDays(-6), SavedUtc = now.AddHours(-47),
+                Pages = new List<TuneInCachedPage> { new TuneInCachedPage
+                {
+                    Key = new string('B', 64), SavedUtc = now.AddDays(-6),
+                    Bytes = Encoding.UTF8.GetBytes("<opml><body/></opml>")
+                } }
+            };
+            try
+            {
+                store.WriteDiscovery(checkpoint);
+                Assert.NotNull(store.ReadDiscovery(key, "talk", now, TimeSpan.FromHours(48)));
+                Assert.Null(store.ReadDiscovery(key, "talk", now.AddHours(1), TimeSpan.FromHours(48), out var stale));
+                Assert.Equal("48-hour inactivity", stale);
+                checkpoint.SavedUtc = now;
+                store.WriteDiscovery(checkpoint);
+                Assert.Null(store.ReadDiscovery(key, "talk", now.AddDays(1), TimeSpan.FromHours(48), out var hardCap));
+                Assert.Equal("seven-day maximum age", hardCap);
+            }
+            finally { store.ClearDiscovery(); }
+        }
+
+        [Fact]
+        public void StartFreshDiscardsOnlySelectedDiscoveryAndPreservesDebt()
+        {
+            var config = new PluginConfiguration
+                { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true, EnableSports = true };
+            var now = DateTime.UtcNow;
+            var directory = new TuneInDirectory(() => config, (_, __) =>
+                Task.FromResult(XDocument.Parse("<opml><body/></opml>")));
+            var snapshot = directory.Snapshot();
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-discard-discovery-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            var id = Guid.NewGuid().ToString("N");
+            store.Write(new TuneInRefreshCheckpoint
+            {
+                ConfigurationKey = snapshot.Key, DirtyCategory = "talk", DirtyImportWasScoped = true,
+                RecoveryDebts = new List<TuneInRefreshDebt> { new TuneInRefreshDebt
+                {
+                    Id = id, Category = "talk", ImportWasScoped = true,
+                    AffectedCategories = new List<string> { "talk" },
+                    Recovery = new TuneInRefreshRecovery
+                        { ConfigurationKey = snapshot.Key, RequestedCategory = "talk", DebtId = id, Phase = "import" }
+                } }
+            });
+            foreach (var category in new[] { "talk", "sports" })
+                store.WriteDiscovery(new TuneInDiscoveryCheckpoint
+                {
+                    ConfigurationKey = snapshot.DiscoveryKey, RequestedCategory = category, CurrentCategory = category,
+                    StartedUtc = now.AddHours(-2), SavedUtc = now,
+                    Pages = new List<TuneInCachedPage> { new TuneInCachedPage
+                    {
+                        Key = new string('B', 64), SavedUtc = now,
+                        Bytes = Encoding.UTF8.GetBytes("<opml><body/></opml>")
+                    } }
+                });
+            var channel = new TuneInChannel(directory);
+            try
+            {
+                using var refresh = new TuneInRefresh(directory, store, () => channel,
+                    (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                    (_, __, ___, ____) => throw new Exception("Discard must not import."), null, clock: () => now);
+                var saved = refresh.Status().DiscoveryCheckpoints.Single(item => item.Category == "talk");
+                Assert.Throws<InvalidOperationException>(() => refresh.DiscardDiscovery("talk", "stale"));
+                refresh.DiscardDiscovery("talk", saved.Token);
+                Assert.Null(store.ReadDiscovery(snapshot.DiscoveryKey, "talk", now, TimeSpan.FromHours(48)));
+                Assert.NotNull(store.ReadDiscovery(snapshot.DiscoveryKey, "sports", now, TimeSpan.FromHours(48)));
+                Assert.Equal(id, Assert.Single(store.Read().RecoveryDebts).Id);
+            }
+            finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task LimitedScopedReconciliationRetainsAnActuallyInterruptedImport(bool rejected)
+        {
+            var config = new PluginConfiguration
+                { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true, TraversalDepthLimit = 3 };
+            var stage = 0;
+            var directory = new TuneInDirectory(() => config, (request, _) =>
+            {
+                var id = request.Parameters.GetValueOrDefault("id");
+                var body = stage < 2
+                    ? $"<outline type='audio' guide_id='s{stage + 1}' text='Radio {stage + 1}'/>"
+                    : "<outline type='link' URL='https://opml.radiotime.com/Browse.ashx?id="
+                        + (id == null ? "c1" : "c" + (int.Parse(id.Substring(1)) + 1)) + "'/>"
+                        + (rejected && id == "c1"
+                            ? "<outline type='link' URL='https://opml.radiotime.com/Browse.ashx?id=c9&amp;filter=bad%20value'/>"
+                            : "");
+                return Task.FromResult(XDocument.Parse("<opml><body>" + body + "</body></opml>"));
+            });
+            var api = DispatchProxy.Create<ILibraryManager, ExactInventoryLibrary>();
+            var library = (ExactInventoryLibrary)api;
+            library.Items.Add(1, new Channel { InternalId = 1, Name = "TuneIn" });
+            var channel = new TuneInChannel(directory, library: api);
+            var root = channel.GetCategoryRoot(directory.Snapshot(), "talk").Id;
+            library.Items.Add(2, new Folder { InternalId = 2, ParentId = 1, ExternalId = root, Name = "Talk" });
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-limited-interrupted-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            string interruptedId = null;
+            string[] finalNames = null;
+            TuneInRefresh NewRefresh() => new TuneInRefresh(directory, store, () => channel,
+                (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                (_, staged, __, token) =>
+                {
+                    var ids = ReadStagedTree(staged, token)["Talk"];
+                    if (stage == 1)
+                    {
+                        interruptedId = ids.Single(id => directory.Resolve(directory.Snapshot(), id).StationId == "s2");
+                        if (!library.Items.ContainsKey(3))
+                            library.Items.Add(3, new MediaBrowser.Controller.Entities.Audio.Audio
+                            {
+                                InternalId = 3, ParentId = 2, ExternalId = interruptedId, Name = "My station",
+                                LockedFields = new[] { MetadataFields.Name }
+                            });
+                        throw new IOException("Import interrupted after applying a station.");
+                    }
+                    if (stage == 2)
+                    {
+                        Assert.Contains(interruptedId, ids);
+                        finalNames = ReadStagedTree(staged, token, names: true)["Talk"];
+                    }
+                    return Task.CompletedTask;
+                }, null, allowScopedImport: true, countStations: (_, __, ___) => 0);
+            try
+            {
+                using (var refresh = NewRefresh())
+                {
+                    refresh.Start("talk");
+                    await WaitUntilIdle(refresh);
+                    Assert.Equal("Completed", refresh.Status().State);
+                    stage = 1;
+                    refresh.Start("talk");
+                    await WaitUntilIdle(refresh, TimeSpan.FromSeconds(30));
+                    Assert.NotEmpty(store.Read().RecoveryDebts);
+                }
+                stage = 2;
+                using (var refresh = NewRefresh())
+                {
+                    refresh.Start("talk");
+                    await WaitUntilIdle(refresh, TimeSpan.FromSeconds(30));
+                    if (rejected)
+                    {
+                        Assert.Equal("Error", refresh.Status().State);
+                        Assert.Contains("Skipped malformed catalog links: 1", refresh.GetFailureLog().Text);
+                        Assert.NotEmpty(store.Read().RecoveryDebts);
+                        Assert.Null(finalNames);
+                    }
+                    else
+                    {
+                        Assert.Equal("Limited", refresh.Status().State);
+                        Assert.Empty(store.Read().RecoveryDebts);
+                        Assert.Contains("My station", finalNames);
+                    }
+                }
+            }
+            finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
+        }
+
+        public class ExactInventoryLibrary : DispatchProxy
+        {
+            private static readonly Guid ChannelId = new Guid("8222eaab-c887-4fc6-9bd3-6cd8f0d7b920");
+            internal readonly Dictionary<long, BaseItem> Items = new Dictionary<long, BaseItem>();
+
+            protected override object Invoke(MethodInfo method, object[] args)
+            {
+                if (method.Name == nameof(ILibraryManager.GetNewItemId)) return ChannelId;
+                if (method.Name == nameof(ILibraryManager.GetItemById))
+                    return args[0] is Guid ? Items.GetValueOrDefault(1) : Items.GetValueOrDefault((long)args[0]);
+                if (method.Name == nameof(ILibraryManager.GetItemList))
+                {
+                    var query = (InternalItemsQuery)args[0];
+                    bool Included(BaseItem item)
+                    {
+                        var parent = item.ParentId;
+                        while (parent != 0)
+                        {
+                            if (query.ParentIds.Contains(parent)) return true;
+                            if (!query.Recursive || !Items.TryGetValue(parent, out var ancestor)) break;
+                            parent = ancestor.ParentId;
+                        }
+                        return false;
+                    }
+                    return Items.Values.Where(item => Included(item) && (query.IsFolder != true || item is Folder))
+                        .Take(query.Limit.GetValueOrDefault(int.MaxValue)).ToArray();
+                }
+                throw new NotSupportedException(method.Name);
+            }
+        }
+
         [Theory]
         [InlineData(false, true, 12, 47)]
         [InlineData(true, true, 12, 47)]
         [InlineData(false, false, 12, 47)]
-        [InlineData(true, true, 48, 70)]
+        [InlineData(true, true, 48, 47)]
         public async Task DiscoveryReusesCheckpointOnTimeoutOrRestart(bool restart, bool periodic, int deadlineHours, int resumeHours)
         {
             var config = new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true,
@@ -6695,13 +6997,13 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 }
                 if (id == "c1")
                 {
-                    Assert.False(File.Exists(path + ".discovery"));
+                    Assert.False(File.Exists(path + ".discovery.talk"));
                     now = initial.AddMinutes(periodic ? 5 : 4);
                     return XDocument.Parse("<opml><body><outline type='link' URL='https://opml.radiotime.com/Browse.ashx?id=c2'/></body></opml>");
                 }
                 if (++childAttempts == 1)
                 {
-                    Assert.Equal(periodic, File.Exists(path + ".discovery"));
+                    Assert.Equal(periodic, File.Exists(path + ".discovery.talk"));
                     Assert.False(File.Exists(path));
                     blocked.TrySetResult(true);
                     await Task.Delay(Timeout.Infinite, token);
@@ -6728,7 +7030,6 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                     Assert.Equal(periodic, store.ReadDiscovery(key, "talk", now, TimeSpan.FromHours(48)) != null);
                     Assert.Null(store.ReadDiscovery(key, null, now, TimeSpan.FromHours(48)));
                     Assert.Null(store.ReadDiscovery(new string('0', 64), "talk", now, TimeSpan.FromHours(48)));
-                    Assert.Null(store.ReadDiscovery(key, "talk", initial.AddHours(48), TimeSpan.FromHours(48)));
                     if (restart) refresh.Dispose();
                     await WaitUntilIdle(refresh);
                     if (restart)
@@ -6759,7 +7060,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 Assert.Equal(new[] { "talk", "c1", "c2", "c2" }, requests);
                 Assert.Equal(1, imports);
                 Assert.True(File.Exists(path));
-                Assert.False(File.Exists(path + ".discovery"));
+                Assert.False(File.Exists(path + ".discovery.talk"));
             }
             finally
             {
@@ -7438,7 +7739,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                     refresh.Start("talk");
                     await WaitUntilIdle(refresh);
                     Assert.Equal(reason == "other" ? "Error" : "Cancelled", refresh.Status().State);
-                    Assert.False(File.Exists(path + ".discovery"));
+                    Assert.False(File.Exists(path + ".discovery.talk"));
                 }
             }
             finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
@@ -7460,7 +7761,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             {
                 if (!request.Parameters.ContainsKey("id"))
                     return Task.FromResult(XDocument.Parse("<opml><body><outline type='link' URL='https://opml.radiotime.com/Browse.ashx?id=c1'/></body></opml>"));
-                Directory.CreateDirectory(path + ".discovery.tmp");
+                Directory.CreateDirectory(path + ".discovery.talk.tmp");
                 if (code == 0) throw new TuneInRateLimitWaitExceededException();
                 throw new TuneInProviderResponseException(code);
             });
@@ -7478,7 +7779,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                         Bytes = System.Text.Encoding.UTF8.GetBytes("<opml><body/></opml>")
                     } }
                 });
-                var original = File.ReadAllText(path + ".discovery");
+                var original = File.ReadAllText(path + ".discovery.talk");
                 using var refresh = new TuneInRefresh(directory, store, () => channel,
                     (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
                     (_, __, ___, ____) => throw new Exception("Incomplete discovery must not import."), null);
@@ -7488,12 +7789,12 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 Assert.Equal(code == 0 ? "TuneInRateLimitWaitExceededException" : "TuneInProviderResponseException",
                     refresh.Status().ErrorCode);
                 if (code != 0) Assert.Contains("HTTP " + code, refresh.GetFailureLog().Text);
-                Assert.Equal(original, File.ReadAllText(path + ".discovery"));
+                Assert.Equal(original, File.ReadAllText(path + ".discovery.talk"));
             }
             finally
             {
                 store.Clear(); store.ClearDiscovery(); store.ClearRecovery();
-                if (Directory.Exists(path + ".discovery.tmp")) Directory.Delete(path + ".discovery.tmp");
+                if (Directory.Exists(path + ".discovery.talk.tmp")) Directory.Delete(path + ".discovery.talk.tmp");
             }
         }
 
@@ -7541,7 +7842,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 refresh.Start("talk");
                 await forbidden.Task.WaitAsync(TimeSpan.FromSeconds(5));
                 await thirdCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                Assert.False(File.Exists(path + ".discovery"));
+                Assert.False(File.Exists(path + ".discovery.talk"));
                 release.TrySetResult(true);
                 await WaitUntilIdle(refresh);
                 Assert.Equal("Error", refresh.Status().State);

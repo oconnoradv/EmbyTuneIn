@@ -33,6 +33,24 @@ namespace MediaBrowser.Plugins.TuneIn
         public List<TuneInCachedPage> Pages { get; set; } = new List<TuneInCachedPage>();
     }
 
+    public sealed class TuneInDiscoveryStatus
+    {
+        public string Category { get; set; }
+        public string Token { get; set; }
+        public DateTime StartedUtc { get; set; }
+        public DateTime SavedUtc { get; set; }
+        public DateTime ExpiresUtc { get; set; }
+        public int PageCount { get; set; }
+    }
+
+    public sealed class TuneInDiscoverySummary
+    {
+        public string ConfigurationKey { get; set; }
+        public long FileLength { get; set; }
+        public long LastWriteTicks { get; set; }
+        public TuneInDiscoveryStatus Status { get; set; }
+    }
+
     public sealed class TuneInRefreshRecovery
     {
         public string ConfigurationKey { get; set; }
@@ -179,9 +197,16 @@ namespace MediaBrowser.Plugins.TuneIn
         private readonly string path;
         private static readonly XmlSerializer Serializer = new XmlSerializer(typeof(TuneInRefreshCheckpoint));
         private static readonly XmlSerializer DiscoverySerializer = new XmlSerializer(typeof(TuneInDiscoveryCheckpoint));
+        private static readonly XmlSerializer DiscoverySummarySerializer = new XmlSerializer(typeof(TuneInDiscoverySummary));
         private static readonly XmlSerializer RecoverySerializer = new XmlSerializer(typeof(TuneInRefreshRecovery));
         private static readonly XmlSerializer ScheduleSerializer = new XmlSerializer(typeof(TuneInScheduleState));
         private string DiscoveryPath => string.IsNullOrEmpty(path) ? null : path + ".discovery";
+        private string DiscoveryPathFor(string category)
+        {
+            if (category != null && !ConfigurationSnapshot.CategoryKeys.Contains(category))
+                throw new ArgumentException("Invalid discovery category.", nameof(category));
+            return DiscoveryPath == null ? null : DiscoveryPath + "." + (category ?? "all");
+        }
         private string RecoveryPath => string.IsNullOrEmpty(path) ? null : path + ".recovery";
         private string SchedulePath => string.IsNullOrEmpty(path) ? null : path + ".schedule";
 
@@ -248,12 +273,27 @@ namespace MediaBrowser.Plugins.TuneIn
 
         internal TuneInDiscoveryCheckpoint ReadDiscovery(string configurationKey, string requestedCategory,
             DateTime now, TimeSpan maxAge)
+            => ReadDiscovery(configurationKey, requestedCategory, now, maxAge, out _);
+
+        internal TuneInDiscoveryCheckpoint ReadDiscovery(string configurationKey, string requestedCategory,
+            DateTime now, TimeSpan maxAge, out string discarded)
         {
-            var checkpoint = ReadState<TuneInDiscoveryCheckpoint>(DiscoveryPath, DiscoverySerializer, MaxDiscoveryStateBytes);
+            discarded = null;
+            MigrateDiscovery();
+            var file = DiscoveryPathFor(requestedCategory);
+            var checkpoint = ReadState<TuneInDiscoveryCheckpoint>(file, DiscoverySerializer, MaxDiscoveryStateBytes);
             if (checkpoint == null || checkpoint.ConfigurationKey != configurationKey
                 || checkpoint.RequestedCategory != requestedCategory || checkpoint.StartedUtc > checkpoint.SavedUtc
-                || checkpoint.SavedUtc > now || now - checkpoint.StartedUtc >= maxAge)
+                || checkpoint.SavedUtc > now)
                 return null;
+            if (now - checkpoint.StartedUtc >= TimeSpan.FromDays(7) || now - checkpoint.SavedUtc >= maxAge)
+            {
+                discarded = now - checkpoint.StartedUtc >= TimeSpan.FromDays(7)
+                    ? "seven-day maximum age" : "48-hour inactivity";
+                File.Delete(file);
+                File.Delete(file + ".summary");
+                return null;
+            }
             if (checkpoint.Pages == null || checkpoint.Pages.Count == 0
                 || checkpoint.Pages.Count > TuneInCatalogueSession.MaxRefreshPages
                 || checkpoint.Pages.Any(page => page?.Key == null || page.Key.Length != 64
@@ -266,12 +306,117 @@ namespace MediaBrowser.Plugins.TuneIn
             return checkpoint;
         }
 
-        internal void WriteDiscovery(TuneInDiscoveryCheckpoint checkpoint) =>
-            WriteState(DiscoveryPath, DiscoverySerializer, checkpoint, MaxDiscoveryStateBytes);
+        private void MigrateDiscovery()
+        {
+            if (DiscoveryPath == null || !File.Exists(DiscoveryPath)) return;
+            var legacy = ReadState<TuneInDiscoveryCheckpoint>(DiscoveryPath, DiscoverySerializer, MaxDiscoveryStateBytes);
+            var target = DiscoveryPathFor(legacy.RequestedCategory);
+            if (!File.Exists(target)) File.Move(DiscoveryPath, target);
+        }
+
+        internal void WriteDiscovery(TuneInDiscoveryCheckpoint checkpoint)
+        {
+            MigrateDiscovery();
+            foreach (var category in ConfigurationSnapshot.CategoryKeys.Concat(new string[] { null }))
+            {
+                var previousTemporary = DiscoveryPathFor(category);
+                if (previousTemporary != null) File.Delete(previousTemporary + ".tmp");
+            }
+            var target = DiscoveryPathFor(checkpoint.RequestedCategory);
+            long otherBytes = 0;
+            if (DiscoveryPath != null && File.Exists(DiscoveryPath))
+                otherBytes += new FileInfo(DiscoveryPath).Length;
+            foreach (var category in ConfigurationSnapshot.CategoryKeys.Concat(new string[] { null }))
+            {
+                var file = DiscoveryPathFor(category);
+                if (file != target && file != null && File.Exists(file)) otherBytes += new FileInfo(file).Length;
+            }
+            if (otherBytes >= MaxDiscoveryStateBytes)
+                throw new InvalidDataException("TuneIn discovery checkpoints exceed their total limit.");
+            WriteState(target, DiscoverySerializer, checkpoint, (int)(MaxDiscoveryStateBytes - otherBytes));
+            WriteDiscoverySummary(target, checkpoint);
+        }
+
+        private void WriteDiscoverySummary(string file, TuneInDiscoveryCheckpoint checkpoint)
+        {
+            var info = new FileInfo(file);
+            WriteState(file + ".summary", DiscoverySummarySerializer, new TuneInDiscoverySummary
+            {
+                ConfigurationKey = checkpoint.ConfigurationKey,
+                FileLength = info.Length,
+                LastWriteTicks = info.LastWriteTimeUtc.Ticks,
+                Status = new TuneInDiscoveryStatus
+                {
+                    Category = checkpoint.RequestedCategory,
+                    Token = Guid.NewGuid().ToString("N"),
+                    StartedUtc = checkpoint.StartedUtc,
+                    SavedUtc = checkpoint.SavedUtc,
+                    ExpiresUtc = new[] { checkpoint.SavedUtc.AddHours(48), checkpoint.StartedUtc.AddDays(7) }.Min(),
+                    PageCount = checkpoint.Pages.Count
+                }
+            }, 16384);
+        }
+
+        internal TuneInDiscoveryStatus DiscoveryStatus(string configurationKey, string category, DateTime now,
+            out string discarded)
+        {
+            discarded = null;
+            MigrateDiscovery();
+            var file = DiscoveryPathFor(category);
+            if (file == null || !File.Exists(file)) return null;
+            var info = new FileInfo(file);
+            TuneInDiscoverySummary summary;
+            try { summary = ReadState<TuneInDiscoverySummary>(file + ".summary", DiscoverySummarySerializer, 16384); }
+            catch (Exception error) when (error is InvalidOperationException || error is InvalidDataException || error is XmlException)
+            {
+                summary = null;
+                discarded = "invalid summary encountered";
+            }
+            if (summary == null || summary.Status == null || summary.FileLength != info.Length
+                || summary.LastWriteTicks != info.LastWriteTimeUtc.Ticks)
+            {
+                var checkpoint = ReadDiscovery(configurationKey, category, now, TimeSpan.FromHours(48), out var expiry);
+                if (expiry != null) discarded = expiry;
+                if (checkpoint == null) return null;
+                WriteDiscoverySummary(file, checkpoint);
+                summary = ReadState<TuneInDiscoverySummary>(file + ".summary", DiscoverySummarySerializer, 16384);
+            }
+            var status = summary.Status;
+            if (summary.ConfigurationKey != configurationKey || status.Category != category
+                || !Guid.TryParseExact(status.Token, "N", out _) || status.StartedUtc > status.SavedUtc
+                || status.SavedUtc > now || status.PageCount < 1 || status.PageCount > TuneInCatalogueSession.MaxRefreshPages
+                || status.ExpiresUtc != new[] { status.SavedUtc.AddHours(48), status.StartedUtc.AddDays(7) }.Min())
+                return null;
+            if (now >= status.ExpiresUtc)
+            {
+                discarded = now - status.StartedUtc >= TimeSpan.FromDays(7)
+                    ? "seven-day maximum age" : "48-hour inactivity";
+                ClearDiscovery(category);
+                return null;
+            }
+            return status;
+        }
+
+        internal void ClearDiscovery(string category)
+        {
+            MigrateDiscovery();
+            var file = DiscoveryPathFor(category);
+            if (file != null) { File.Delete(file); File.Delete(file + ".summary"); }
+            if (DiscoveryPath != null && File.Exists(DiscoveryPath))
+            {
+                var legacy = ReadState<TuneInDiscoveryCheckpoint>(DiscoveryPath, DiscoverySerializer, MaxDiscoveryStateBytes);
+                if (legacy.RequestedCategory == category) File.Delete(DiscoveryPath);
+            }
+        }
 
         internal void ClearDiscovery()
         {
             if (DiscoveryPath != null) File.Delete(DiscoveryPath);
+            foreach (var category in ConfigurationSnapshot.CategoryKeys.Concat(new string[] { null }))
+            {
+                var file = DiscoveryPathFor(category);
+                if (file != null) { File.Delete(file); File.Delete(file + ".summary"); }
+            }
         }
 
         internal TuneInRefreshRecovery ReadRecovery()
@@ -345,15 +490,36 @@ namespace MediaBrowser.Plugins.TuneIn
             {
                 using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    serializer.Serialize(stream, checkpoint);
+                    serializer.Serialize(new BoundedWriteStream(stream, maxBytes), checkpoint);
                     stream.Flush(true);
-                    if (stream.Length > maxBytes)
-                        throw new InvalidDataException("TuneIn refresh state exceeds its limit.");
                 }
                 if (File.Exists(path)) File.Replace(temporary, path, null);
                 else File.Move(temporary, path);
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        }
+
+        private sealed class BoundedWriteStream : Stream
+        {
+            private readonly Stream stream;
+            private readonly long maximum;
+
+            internal BoundedWriteStream(Stream stream, long maximum) { this.stream = stream; this.maximum = maximum; }
+            public override bool CanRead => false;
+            public override bool CanSeek => false;
+            public override bool CanWrite => true;
+            public override long Length => stream.Length;
+            public override long Position { get => stream.Position; set => throw new NotSupportedException(); }
+            public override void Flush() => stream.Flush();
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                if (count > maximum - stream.Position)
+                    throw new InvalidDataException("TuneIn refresh state exceeds its limit.");
+                stream.Write(buffer, offset, count);
+            }
         }
 
         internal void Clear()
@@ -495,6 +661,7 @@ namespace MediaBrowser.Plugins.TuneIn
         private static readonly AsyncLocal<RequestAttempt> currentRequest = new AsyncLocal<RequestAttempt>();
         private readonly Func<DateTime> clock;
         private readonly TimeSpan lifetime;
+        private readonly DateTime? cacheExpiresUtc;
         private readonly Action<bool> requested;
         private readonly Action completed;
         private readonly Action<int> received;
@@ -554,10 +721,12 @@ namespace MediaBrowser.Plugins.TuneIn
             int maxPages = MaxPages, TuneInRefreshTimings timings = null, int maxBytes = MaxBytes,
             Action rateLimitRetry = null, IEnumerable<TuneInCachedPage> recentPages = null, int maxRateLimitRetries = 6,
             Action<string, string, string, string, bool> diagnosticLink = null,
-            int maxForbiddenRetries = 0, Func<TimeSpan, CancellationToken, Task> forbiddenDelay = null)
+            int maxForbiddenRetries = 0, Func<TimeSpan, CancellationToken, Task> forbiddenDelay = null,
+            DateTime? cacheExpiresUtc = null)
         {
             this.clock = clock ?? (() => DateTime.UtcNow);
             this.lifetime = lifetime;
+            this.cacheExpiresUtc = cacheExpiresUtc;
             this.requested = requested;
             this.completed = completed;
             this.received = received;
@@ -631,7 +800,8 @@ namespace MediaBrowser.Plugins.TuneIn
         }
 
         private bool Fresh(TuneInCachedPage page) =>
-            page != null && page.SavedUtc <= clock() && clock() - page.SavedUtc < lifetime;
+            page != null && page.SavedUtc <= clock() && clock() - page.SavedUtc < lifetime
+                && (!cacheExpiresUtc.HasValue || clock() < cacheExpiresUtc.Value);
 
         internal async Task<XDocument> FetchAsync(DirectoryRequest request, Func<Task<XDocument>> fetch, CancellationToken token,
             bool liveOnly = false)

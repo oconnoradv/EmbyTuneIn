@@ -2722,8 +2722,49 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         refreshControls(instance, true);
     }
 
+    function savedDiscovery(status, category) {
+        return !status.Busy && (status.DiscoveryCheckpoints || []).find(function (item) {
+            return (item.Category || null) === (category || null);
+        });
+    }
+
+    function discoveryDetails(saved) {
+        return {
+            age: formatDuration(Math.max(0, (Date.now() - new Date(saved.StartedUtc).getTime()) / 1000)),
+            pages: formattedNumber(saved.PageCount),
+            expires: localDate(saved.ExpiresUtc)
+        };
+    }
+
+    function openFreshDiscovery(instance, category, saved) {
+        if (!saved || instance.refreshBusy || instance.refreshAction) return;
+        var view = instance.view, dialog = view.querySelector('.discoveryFreshDialog');
+        instance.freshDiscovery = { category: category, token: saved.Token };
+        view.querySelector('.discoveryFreshTitle').textContent = localizedText('discovery.fresh', 'Start fresh');
+        var details = discoveryDetails(saved);
+        details.category = category ? categoryName(category) : localizedText('inline.b64a83d75d2d3378858a', 'All enabled categories');
+        view.querySelector('.discoveryFreshText').textContent = localizedText('discovery.confirm',
+            'Discard {pages} saved pages for {category}, started {age} ago? Recovery records and library entries are not deleted.',
+            details);
+        view.querySelector('.discoveryFreshConfirm').textContent = localizedText('discovery.fresh', 'Start fresh');
+        view.querySelector('.discoveryFreshCancel').textContent = displayText('Cancel');
+        dialog.showModal();
+    }
+
     function renderCategoryRefresh(instance, status) {
         var list = instance.view.querySelector('.tuneInRefreshCategories');
+        var all = savedDiscovery(status, null);
+        var allFresh = instance.view.querySelector('.discoveryFreshAll');
+        var allStatus = instance.view.querySelector('.discoveryAllStatus');
+        allFresh.hidden = !all;
+        allFresh.textContent = localizedText('discovery.fresh', 'Start fresh');
+        allFresh.setAttribute('aria-label', localizedText('discovery.freshAll', 'Start fresh for all categories'));
+        allStatus.hidden = !all;
+        allStatus.textContent = all ? localizedText('discovery.saved',
+            '{pages} saved pages; started {age} ago; expires {expires}.', discoveryDetails(all)) : '';
+        instance.view.querySelector('.refreshStart').textContent = all
+            ? localizedText('discovery.resumeAll', 'Resume all categories')
+            : localizedText('ui.c65659c06e0a0c6d1dc0', 'Refresh all enabled categories');
         var categories = (status.Categories || []).slice().sort(function (a, b) {
             var left = refreshCategoryOrder.indexOf(a.Category);
             var right = refreshCategoryOrder.indexOf(b.Category);
@@ -2839,6 +2880,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 caption.appendChild(indicator);
                 var control = button('Refresh', function () { return doRefresh(instance, 'Start', item.Category); });
                 control.setAttribute('aria-label', formatMessage('refreshCategory', { category: categoryLabel(item.Name) }));
+                var fresh = button('Refresh', function () {
+                    openFreshDiscovery(instance, item.Category, savedDiscovery(instance.refreshStatus, item.Category));
+                });
+                var savedStatus = document.createElement('span');
+                savedStatus.setAttribute('role', 'status');
                 var actions = document.createElement('div');
                 actions.className = 'tuneInRefreshCategoryActions';
                 var counts = document.createElement('dl');
@@ -2886,10 +2932,13 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 actions.appendChild(counts);
                 actions.appendChild(control);
                 actions.appendChild(schedule);
+                actions.appendChild(fresh);
+                actions.appendChild(savedStatus);
                 row.appendChild(actions);
                 list.appendChild(row);
                 rows.set(item.Category, { row: row, caption: captionText, indicator: indicator,
-                    lastRefresh: lastRefresh, control: control, schedule: schedule, counts: countValues });
+                    lastRefresh: lastRefresh, control: control, fresh: fresh, savedStatus: savedStatus,
+                    schedule: schedule, counts: countValues });
             });
             $(list).trigger('create');
         }
@@ -2897,13 +2946,23 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             var active = status.Busy && status.State === 'Running' && !status.SharedImport && status.Category === item.Category;
             var state = !active && (status.QueuedRequests || []).includes(item.Category) ? 'Queued' : item.State;
             var row = rows.get(item.Category);
+            var saved = savedDiscovery(status, item.Category);
             var debts = status.RecoveryDebts || [];
             var reconcile = !status.Busy && (debts.length ? debts.some(function (debt) {
                 return debt.ImportWasScoped && debt.Category === item.Category;
             }) : status.DirtyImportWasScoped && status.DirtyCategory === item.Category);
-            row.control.textContent = reconcile ? messages.reconcileAction : displayText('Refresh');
-            row.control.setAttribute('aria-label', formatMessage(reconcile ? 'reconcileCategory' : 'refreshCategory',
+            row.control.textContent = saved ? localizedText('discovery.resume', 'Resume')
+                : reconcile ? messages.reconcileAction : displayText('Refresh');
+            row.control.setAttribute('aria-label', saved
+                ? localizedText('discovery.resumeCategory', 'Resume {category}', { category: categoryLabel(item.Name) })
+                : formatMessage(reconcile ? 'reconcileCategory' : 'refreshCategory', { category: categoryLabel(item.Name) }));
+            row.fresh.hidden = !saved;
+            row.fresh.textContent = localizedText('discovery.fresh', 'Start fresh');
+            row.fresh.setAttribute('aria-label', localizedText('discovery.freshCategory', 'Start fresh for {category}',
                 { category: categoryLabel(item.Name) }));
+            row.savedStatus.hidden = !saved;
+            row.savedStatus.textContent = saved ? localizedText('discovery.saved',
+                '{pages} saved pages; started {age} ago; expires {expires}.', discoveryDetails(saved)) : '';
             row.row.setAttribute('data-outcome', categoryStatusOutcome(status, item, state));
             row.row.setAttribute('data-refreshing', String(!!active));
             row.indicator.hidden = !active;
@@ -3205,6 +3264,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 status.ActiveRequest === key || queued.includes(key);
         }
         instance.view.querySelector('.refreshStart').disabled = blocked('all') || !(status.Categories || []).length;
+        instance.view.querySelector('.discoveryFreshAll').disabled = cannotStart || !status || status.Busy;
         instance.view.querySelector('.refreshCancel').disabled = !available || !instance.refreshBusy || !!instance.refreshAction;
         instance.view.querySelector('.refreshLogButton').disabled = !available || !hasRefreshReport(status)
             || status.Busy || !status.FinishedUtc || !!instance.refreshAction || !!instance.refreshLogAction;
@@ -3217,6 +3277,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         instance.refreshCategoryRows.forEach(function (row, category) {
             row.control.disabled = blocked(category) || !!(status && status.HasCompleteBaseline === false
                 && (status.Categories || []).length > 1);
+            row.fresh.disabled = cannotStart || !status || status.Busy;
         });
         var cannotClean = !available || !!instance.refreshBusy || !!instance.refreshAction || !!instance.saving ||
             !!instance.lockChanging || !!maintenanceInProgress(instance) || !!instance.optionalSaving;
@@ -3998,6 +4059,42 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             feedbackMessage(view.querySelector('.artworkUploadMessage'), localizedText("inline.9eb789c3c607c8209372", 'Pack installed. No artwork was reapplied.'));
         });
         view.querySelector('.refreshStart').addEventListener('click', function () { return doRefresh(instance, 'Start'); });
+        view.querySelector('.discoveryFreshAll').addEventListener('click', function () {
+            openFreshDiscovery(instance, null, savedDiscovery(instance.refreshStatus, null));
+        });
+        view.querySelector('.discoveryFreshCancel').addEventListener('click', function () {
+            view.querySelector('.discoveryFreshDialog').close();
+        });
+        view.querySelector('.discoveryFreshConfirm').addEventListener('click', function () {
+            var fresh = instance.freshDiscovery;
+            if (!fresh || instance.refreshBusy || instance.refreshAction) return;
+            var epoch = instance.viewEpoch;
+            instance.refreshGeneration = (instance.refreshGeneration || 0) + 1;
+            instance.refreshAction = true;
+            view.querySelector('.discoveryFreshMessage').textContent = '';
+            view.querySelector('.discoveryFreshDialog').close();
+            refreshControls(instance, false);
+            return ApiClient.ajax({
+                type: 'POST', dataType: 'json',
+                url: ApiClient.getUrl('TuneIn/Refresh/DiscardDiscovery',
+                    { Category: fresh.category, ExpectedToken: fresh.token })
+            }).then(function (status) {
+                if (epoch === instance.viewEpoch) {
+                    renderRefresh(instance, status);
+                    view.querySelector('.discoveryFreshMessage').textContent = localizedText('discovery.discarded',
+                        'Saved discovery discarded. Select Refresh to begin a new discovery.');
+                }
+            }, function () {
+                if (epoch === instance.viewEpoch)
+                    view.querySelector('.refreshError').textContent = localizedText('discovery.failed',
+                        'Could not discard saved discovery. Check the current status and try again.');
+            }).then(function () {
+                instance.freshDiscovery = null;
+                instance.refreshAction = false;
+                if (epoch === instance.viewEpoch) refreshControls(instance, instance.refreshAvailable);
+                if (instance.refreshVisible) pollStatus(instance, instance.viewEpoch);
+            });
+        });
         view.querySelector('.refreshCancel').addEventListener('click', function () { return doRefresh(instance, 'Cancel'); });
         view.querySelector('.refreshLogButton').addEventListener('click', function () { return retrieveRefreshLog(instance); });
         view.querySelector('.refreshResponseButton').addEventListener('click', function () { return retrieveResponsePreview(instance); });

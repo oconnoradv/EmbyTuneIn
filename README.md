@@ -99,7 +99,8 @@ A locally built Release DLL is written to
 `MediaBrowser.Plugins.TuneIn\bin\Release\netstandard2.0\MediaBrowser.Plugins.TuneIn.dll`.
 
 1. Stop Emby. Back up the plugin DLL, the TuneIn configuration,
-   `TuneIn.refresh.xml` (with its `.discovery`, `.recovery` and `.schedule` sidecars) and
+   `TuneIn.refresh.xml` (with its `.discovery.*`, `.recovery` and `.schedule` sidecars,
+   including any legacy `.discovery` file) and
    `tunein-fork-settings-lock.xml` if present. A full server backup also
    preserves library metadata for rollback.
 2. Copy `MediaBrowser.Plugins.TuneIn.dll` into the plugins folder, replacing
@@ -437,9 +438,11 @@ remain subject to import verification and recovery.
   categories, then use **Reconcile** or refresh all enabled categories. Reconciliation uses
   the normal Emby import, not TuneIn cleanup; Emby may update existing items.
   A successful traversal does not prove Emby's final database state.
-- Incomplete or limited discovery does not clear an older recovery debt merely
-  because an import finished. Unknown-scope legacy and unassociated recovery
-  records remain outstanding rather than being silently discarded.
+- A successful limited category import can retire associated preview records and
+  reconcile an interrupted scoped import when its configuration still matches,
+  no links were rejected, and the existing in-scope inventory can be retained
+  exactly. Limited and skipped-link warnings remain visible. Incomplete results,
+  unknown-scope legacy and unassociated recovery records remain conservative.
   New recovery records identify their import operation and track revisions;
   matching checkpoint and sidecar records can resume the newer non-regressing
   state. An exact recorded predecessor also identifies an interruption between
@@ -1138,7 +1141,7 @@ traversal verification. See [Stored library observation](#stored-library-observa
 | Consecutive HTTP 429 retries | 0–10, default 6; resets after a successful catalog page (cooldowns of 30, 60 and then 120 seconds) |
 | Rate-limit wait per refresh | 5–60 minutes, default 15 |
 | Automatic interruption retries | 3 per refresh |
-| Checkpoint resume window | Greater of 48 hours or the discovery deadline plus 24 hours, measured from discovery start |
+| Discovery resume window | Less than 48 hours since the last save, with a hard limit of 7 days from the original start |
 | Playlist | 256 KiB, 8 entries, 4 nested levels |
 | Playback resolution | 30 seconds each for queueing, opening and playlist reads |
 
@@ -1148,6 +1151,11 @@ traversal verification. See [Stored library observation](#stored-library-observa
   rather than retrying early.
 - **Timeouts** drain active work and stop without retrying. A manual refresh
   can reuse saved discovery pages within the checkpoint resume window.
+- **Saved discovery** is kept separately for each category and for all-category
+  refreshes. When idle, the dashboard shows the saved page count and expiration;
+  Resume reuses the saved pages. Start fresh asks for confirmation, then discards
+  only that scope's discovery pages and retry state. Select Refresh afterwards
+  to start again. It does not remove recovery debts, catalog items or library entries.
 - **Interruptions** (I/O failures, HTTP 5xx other than 504) are retried up to
   three times with fresh deadlines. Invalid data, scope changes and manual
   cancellation are not retried.
@@ -1156,8 +1164,10 @@ traversal verification. See [Stored library observation](#stored-library-observa
 - **Import recovery replays the full category.** Emby's
   `IChannelManager.RefreshChannelContent`
   gives no per-folder commit acknowledgement, so imports can't resume halfway.
-- Large refreshes can need substantial memory and disk: checkpoints up to
-  900 MiB and saved catalog state up to 1 GiB.
+- Large refreshes can need substantial memory and disk: discovery checkpoints
+  total up to 900 MiB, with additional temporary space for atomic writes, and
+  saved catalog state up to 1 GiB. Keep discovery sidecars with refresh state
+  when backing up or restoring.
 
 ## Build and test
 

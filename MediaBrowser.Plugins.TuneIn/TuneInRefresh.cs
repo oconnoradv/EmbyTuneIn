@@ -50,6 +50,7 @@ namespace MediaBrowser.Plugins.TuneIn
         public string AutomaticRetryPhase { get; set; }
         public string AutomaticRetryReason { get; set; }
         public DateTime? DiscoveryCheckpointUtc { get; set; }
+        public TuneInDiscoveryStatus[] DiscoveryCheckpoints { get; set; }
         public double Progress { get; set; }
         public string ErrorCode { get; set; }
         public DateTime? StartedUtc { get; set; }
@@ -251,6 +252,7 @@ namespace MediaBrowser.Plugins.TuneIn
             internal string RequestedCategory;
             internal bool AllowPartial;
             internal DateTime DiscoveryStarted;
+            internal DateTime SavedUtc;
             internal TuneInCategorySnapshot[] Listings;
             internal HashSet<string> Partial;
             internal TuneInRefreshStatus DiscoveryStatus;
@@ -331,6 +333,18 @@ namespace MediaBrowser.Plugins.TuneIn
                 copy.HasSuccessfulCategoryRefresh = hasSuccessfulCategoryRefresh;
                 copy.Cleanup = cleanup.Copy();
                 copy.Busy = work != null && !work.IsCompleted;
+                if (!copy.Busy)
+                {
+                    var discoveries = new List<TuneInDiscoveryStatus>();
+                    foreach (var category in ConfigurationSnapshot.CategoryKeys.Concat(new string[] { null }))
+                    {
+                        var discovery = store.DiscoveryStatus(snapshot.DiscoveryKey, category, clock(), out var discarded);
+                        if (discarded != null)
+                            logger?.Info("TuneIn discovery checkpoint for {0}: {1}.", category ?? "all", discarded);
+                        if (discovery != null) discoveries.Add(discovery);
+                    }
+                    copy.DiscoveryCheckpoints = discoveries.ToArray();
+                }
                 copy.ReportAvailable = !copy.Busy && failureLog != null;
                 if (!copy.Busy && copy.DiscoveryTimeouts > 0)
                     copy.Phase += copy.DiscoveryTimeouts == 1
@@ -399,6 +413,39 @@ namespace MediaBrowser.Plugins.TuneIn
         }
 
         internal bool ChannelRegistered() => getChannel() != null;
+
+        internal TuneInRefreshStatus DiscardDiscovery(string category, string expectedToken)
+        {
+            lock (gate)
+            {
+                if (disposed) throw new ObjectDisposedException(nameof(TuneInRefresh));
+                EnsureNoCleanup();
+                if (maintenanceActive || backupBusy() || work != null && !work.IsCompleted)
+                    throw new InvalidOperationException("Wait for active work before discarding discovery.");
+                var snapshot = directory.Snapshot();
+                if (category != null && !snapshot.Enabled(category))
+                    throw new ArgumentException("Choose a category enabled by the saved TuneIn configuration.", nameof(category));
+                var saved = store.DiscoveryStatus(snapshot.DiscoveryKey, category, clock(), out var discarded);
+                if (discarded != null)
+                    logger?.Info("TuneIn discovery checkpoint for {0}: {1}.", category ?? "all", discarded);
+                if (saved == null || saved.Token != expectedToken)
+                    throw new InvalidOperationException("Discovery status changed. Review it before starting fresh.");
+                var recovery = store.ReadRecovery();
+                var checkpoint = store.Read();
+                store.ClearDiscovery(category);
+                if (recovery != null && recovery.ConfigurationKey == snapshot.Key
+                    && recovery.RequestedCategory == category && HoldsNoImportState(recovery)
+                    && !RecoveryIsRecorded(checkpoint, recovery))
+                    store.ClearRecovery();
+                if (recentPagesCategory == category)
+                {
+                    recentPages.Clear();
+                    recentPagesKey = null;
+                    recentPagesCategory = null;
+                }
+                return Status();
+            }
+        }
 
         internal TuneInRefreshStatus Start(string category = null, string expectedRecoveryId = null, bool? resumeFirst = null)
         {
@@ -1769,7 +1816,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     ConfigurationSnapshot.ValidateProgressiveSettings(snapshot.Value);
                     ConfigurationSnapshot.ValidateStoredLibraryObservation(snapshot.Value);
                     discoveryDeadline = timeoutOverride ?? TimeSpan.FromHours(snapshot.Value.DiscoveryDeadlineHours);
-                    checkpointMaxAge = TimeSpan.FromHours(Math.Max(48, snapshot.Value.DiscoveryDeadlineHours + 24));
+                    checkpointMaxAge = TimeSpan.FromDays(7);
                     if (!snapshot.Ready) throw new InvalidOperationException("TuneIn settings are not complete.");
                     directory.CheckCurrent(snapshot, linked.Token);
                     var enabled = snapshot.Categories.ToArray();
@@ -1813,7 +1860,9 @@ namespace MediaBrowser.Plugins.TuneIn
                     if (replay != null && (dirtyAtStart == null || !compatible ||
                         replay.DiscoveryKey != snapshot.DiscoveryKey || replay.RequestedCategory != requestedCategory ||
                         replay.AllowPartial != snapshot.Value.AllowPartialCatalogImport ||
-                        now < replay.DiscoveryStarted || now - replay.DiscoveryStarted >= checkpointMaxAge))
+                        now < replay.DiscoveryStarted || now < replay.SavedUtc
+                        || now - replay.DiscoveryStarted >= checkpointMaxAge
+                        || now - replay.SavedUtc >= TimeSpan.FromHours(48)))
                         replay = null;
                     if (requestedCategory != null && ((!HasCompleteBaseline(checkpoint) && enabled.Length > 1)
                         || replay == null && (needsRebuild && enabled.Length > 1 ||
@@ -1862,6 +1911,7 @@ namespace MediaBrowser.Plugins.TuneIn
                             + "Complete the interrupted category or explicitly refresh all enabled categories.");
                     var partial = replay?.Partial ?? new HashSet<string>(StringComparer.Ordinal);
                     var limited = new HashSet<string>(StringComparer.Ordinal);
+                    var exactLimitedInventory = new HashSet<string>(StringComparer.Ordinal);
                     var didImport = true;
                     var progressivelyApplied = new HashSet<string>(StringComparer.Ordinal);
                     var previewedCategories = new HashSet<string>(StringComparer.Ordinal);
@@ -1880,7 +1930,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     }
                     else
                     {
-                        var savedDiscovery = LoadDiscovery(snapshot.DiscoveryKey, requestedCategory, now, checkpointMaxAge);
+                        var savedDiscovery = LoadDiscovery(snapshot.DiscoveryKey, requestedCategory, now, TimeSpan.FromHours(48));
                         List<TuneInCachedPage> reusablePages;
                         lock (gate)
                             reusablePages = savedDiscovery == null && requestedCategory != null
@@ -1888,7 +1938,8 @@ namespace MediaBrowser.Plugins.TuneIn
                                 && !needsRebuild && !checkpoint.NeedsImport && activeRecovery.Retries == 0
                                 && recentPagesCategory != null && recentPagesCategory != requestedCategory
                                 && recentPagesKey == snapshot.DiscoveryKey
-                                ? recentPages.Values.ToList() : null;
+                                ? recentPages.Values.Where(page => page.SavedUtc <= now
+                                    && now - page.SavedUtc < TimeSpan.FromHours(48)).ToList() : null;
                         discoveryStarted = savedDiscovery?.StartedUtc ?? now;
                         nextCheckpoint = now + DiscoveryCheckpointInterval;
                         savedPageCount = savedDiscovery?.Pages.Count ?? 0;
@@ -1904,8 +1955,8 @@ namespace MediaBrowser.Plugins.TuneIn
                                 status.DiscoveryCheckpointUtc = savedDiscovery.SavedUtc;
                             });
                         }
-                        // Admitted pages must stay cached for the entire attempt, including near the resume age limit.
-                        session = new TuneInCatalogueSession(savedDiscovery?.Pages, checkpointMaxAge + discoveryDeadline, clock,
+                        // A recent checkpoint can contain pages from throughout the same discovery.
+                        session = new TuneInCatalogueSession(savedDiscovery?.Pages, checkpointMaxAge, clock,
                             hit => Update(() => { if (hit) status.CacheHits++; else status.RequestsStarted++; }),
                             () => Update(() =>
                             {
@@ -1938,6 +1989,7 @@ namespace MediaBrowser.Plugins.TuneIn
                             rateLimitRetry: () => Update(() => status.RateLimitRetries++), recentPages: reusablePages,
                             maxRateLimitRetries: snapshot.Value.MaximumConsecutiveRateLimitRetries,
                             maxForbiddenRetries: snapshot.Value.EnableForbiddenRetries ? snapshot.Value.MaximumForbiddenRetries : 0,
+                            cacheExpiresUtc: discoveryStarted + checkpointMaxAge,
                             diagnosticLink: (category, reason, source, target, station) =>
                                 diagnostics.Record(category, reason, source, target, station));
                         Update(() =>
@@ -2073,6 +2125,24 @@ namespace MediaBrowser.Plugins.TuneIn
                                 limited.Add(category);
                                 logger?.Warn("TuneIn discovery for {0}: {1}. Retaining existing in-scope entries.",
                                     category, staged.DiscoveryLimitReason);
+                                if (checkpoint.RecoveryDebts.Any(debt => debt.Category == category && debt.ImportWasScoped))
+                                {
+                                    try
+                                    {
+                                        var exact = channel.ReadCategorySnapshot(snapshot, category, linked.Token, previous,
+                                            requireExactInventory: true);
+                                        if (exact != null)
+                                        {
+                                            previous = exact;
+                                            exactLimitedInventory.Add(category);
+                                        }
+                                    }
+                                    catch (InvalidOperationException error)
+                                    {
+                                        logger?.Warn("TuneIn could not prove exact inventory for limited {0} reconciliation; recovery remains ({1}).",
+                                            category, error.Message);
+                                    }
+                                }
                             }
                             if (previous != null
                                 && (previous.LibraryLanguage ?? "en") != (snapshot.Value.LibraryLanguage ?? "en")
@@ -2300,7 +2370,7 @@ namespace MediaBrowser.Plugins.TuneIn
                             directory.CheckCurrent(snapshot, linked.Token);
                             if (checkpoint.DirtyCategory == null)
                             {
-                                store.ClearDiscovery();
+                                store.ClearDiscovery(requestedCategory);
                                 store.ClearRecovery();
                             }
                             Update(() =>
@@ -2431,7 +2501,7 @@ namespace MediaBrowser.Plugins.TuneIn
                                 SyncLegacyDirty(checkpoint);
                                 Persist(snapshot, checkpoint, started);
                                 activeDebtId = importDebtId;
-                                if (progressiveCategory == null) store.ClearDiscovery();
+                                if (progressiveCategory == null) store.ClearDiscovery(requestedCategory);
                                 pendingImport = progressiveCategory != null ? null : new PendingImport
                                 {
                                     DebtId = importDebtId,
@@ -2439,6 +2509,7 @@ namespace MediaBrowser.Plugins.TuneIn
                                     RequestedCategory = requestedCategory,
                                     AllowPartial = snapshot.Value.AllowPartialCatalogImport,
                                     DiscoveryStarted = discoveryStarted,
+                                    SavedUtc = clock(),
                                     Listings = importedListings,
                                     Partial = partial,
                                     DiscoveryStatus = status.Copy(),
@@ -2520,10 +2591,24 @@ namespace MediaBrowser.Plugins.TuneIn
                             bool Covered(string category) => appliedCategories.Contains(category)
                                 && completed.Contains(category) && !listings[category].DiscoveryPartial
                                 && listings[category].DiscoveryLimitReason == null;
+                            bool LimitedCovered(TuneInRefreshDebt debt) => debt.ImportWasScoped
+                                && debt.Recovery != null && debt.Recovery.ConfigurationKey == snapshot.Key
+                                && exactLimitedInventory.Contains(debt.Category)
+                                && appliedCategories.Contains(debt.Category) && completed.Contains(debt.Category)
+                                && !listings[debt.Category].DiscoveryPartial
+                                && listings[debt.Category].DiscoveryLimitReason != null
+                                && debt.AffectedCategories.Count == 1 && debt.AffectedCategories[0] == debt.Category
+                                && (debt.DiscoveryPreview
+                                    ? debt.Recovery.RequestedCategory == null || debt.Recovery.RequestedCategory == debt.Category
+                                    : requestedCategory == debt.Category && debt.Recovery.RequestedCategory == debt.Category
+                                        && debt.Recovery.Phase == "import");
                             checkpoint.RecoveryDebts.RemoveAll(debt => debt.Id == importDebtId
                                 || (replay != null && replay.DebtId == debt.Id
                                     && debt.AffectedCategories.Count != 0
-                                    && debt.AffectedCategories.All(appliedCategories.Contains))
+                                    && debt.AffectedCategories.All(appliedCategories.Contains)
+                                    && debt.AffectedCategories.All(category => listings[category].DiscoveryLimitReason == null
+                                        || !listings[category].DiscoveryPartial && replay.DiscoveryStatus.SkippedBrowseLinks == 0))
+                                || LimitedCovered(debt)
                                 || (debt.ImportWasScoped ? Covered(debt.Category)
                                     : debt.AffectedCategories.Count != 0 && debt.AffectedCategories.All(Covered)));
                             SyncLegacyDirty(checkpoint);
@@ -2577,7 +2662,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     else
                     {
                         discovering = false;
-                        store.ClearDiscovery();
+                        store.ClearDiscovery(requestedCategory);
                         Update(() => status.Phase = "Finishing refresh");
                         foreach (var category in categories.Where(category => !progressive
                             || completed.Contains(category) && !progressivelyApplied.Contains(category)))
@@ -2800,7 +2885,13 @@ namespace MediaBrowser.Plugins.TuneIn
 
         private TuneInDiscoveryCheckpoint LoadDiscovery(string configurationKey, string requestedCategory, DateTime now, TimeSpan maxAge)
         {
-            try { return store.ReadDiscovery(configurationKey, requestedCategory, now, maxAge); }
+            try
+            {
+                var checkpoint = store.ReadDiscovery(configurationKey, requestedCategory, now, maxAge, out var discarded);
+                if (discarded != null)
+                    logger?.Info("TuneIn discarded discovery checkpoint for {0}: {1}.", requestedCategory ?? "all", discarded);
+                return checkpoint;
+            }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException
                 || error is InvalidOperationException || error is InvalidDataException || error is XmlException)
             {

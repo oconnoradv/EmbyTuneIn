@@ -98,6 +98,8 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.refreshElapsed', '.refreshWork', '.refreshLastProgress', '.refreshDiagnosticsText',
         '.refreshImportContents', '.refreshPendingFolders', '.refreshPendingFolderText',
         '.refreshStart', '.refreshCancel', '.refreshLogButton', '.refreshLogMessage', '.refreshFailureLog',
+        '.discoveryFreshAll', '.discoveryAllStatus', '.discoveryFreshMessage', '.discoveryFreshDialog',
+        '.discoveryFreshTitle', '.discoveryFreshText', '.discoveryFreshConfirm', '.discoveryFreshCancel',
         '.refreshResponseButton', '.refreshResponseCompareButton', '.refreshResponseMessage', '.refreshResponsePreview',
         ...['Latest', 'Public', 'PublicLabel', 'Capture', 'Packs', 'PackHint', 'PreviewDetails', 'Preview', 'Download',
             'Delete', 'DeleteAll', 'Repository', 'DraftDetails', 'DraftTitle', 'DraftBody', 'Reviewed', 'Open',
@@ -5523,6 +5525,38 @@ test('scoped reconciliation highlights only the affected category and overall re
     assert.equal(app.instance.refreshCategoryRows.get('sports').control.textContent, 'Refresh');
     assert.equal(app.elements['.tuneInRefresh'].attributes['data-outcome'], 'NeedsRefresh');
     assert.equal(app.elements['.refreshOverall'].textContent, ' - Overall: refresh needed');
+});
+
+test('saved discovery offers resume or confirmed scope-specific discard', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+    const started = new Date(Date.now() - 7200000).toISOString();
+    const expires = new Date(Date.now() + 86400000).toISOString();
+    const category = { Category: 'talk', Name: 'Talk', State: 'Failed' };
+    const status = { State: 'Error', SettingsLocked: true, HasCompleteBaseline: true,
+        Categories: [category], DiscoveryCheckpoints: [{ Category: 'talk', Token: 'abc',
+            StartedUtc: started, SavedUtc: started, ExpiresUtc: expires, PageCount: 123 }] };
+    app.refresh[0].resolve(status);
+    await visit;
+    const row = app.instance.refreshCategoryRows.get('talk');
+    assert.equal(row.control.textContent, 'Resume');
+    assert.match(row.savedStatus.textContent, /123 saved pages/);
+    assert.equal(row.fresh.hidden, false);
+    row.fresh.click();
+    assert.equal(app.elements['.discoveryFreshDialog'].open, true);
+    assert.match(app.elements['.discoveryFreshText'].textContent, /123 saved pages for Talk/);
+    assert.match(app.elements['.discoveryFreshText'].textContent, /2 hr/);
+    const discard = app.elements['.discoveryFreshConfirm'].click();
+    assert.equal(app.refresh.at(-1).options.url.route, 'TuneIn/Refresh/DiscardDiscovery');
+    assert.equal(app.refresh.at(-1).options.url.params.Category, 'talk');
+    assert.equal(app.refresh.at(-1).options.url.params.ExpectedToken, 'abc');
+    app.refresh.at(-1).resolve({ ...status, DiscoveryCheckpoints: [] });
+    await discard;
+    assert.equal(row.fresh.hidden, true);
+    assert.match(app.elements['.discoveryFreshMessage'].textContent, /Select Refresh/);
+    app.instance.onPause();
 });
 
 test('category action tracks recovery status changes without reloading', async () => {
