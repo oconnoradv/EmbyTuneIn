@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "en",
   "strings": {
+    "identity.rootConflict": "Category folder names or locks cannot be safely preserved. TuneIn stopped this import. Review the folders and recovery records.",
     "discovery.fresh": "Start fresh",
     "discovery.freshAll": "Start fresh for all categories",
     "discovery.resume": "Resume",

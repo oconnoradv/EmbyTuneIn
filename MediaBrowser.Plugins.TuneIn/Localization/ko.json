@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "ko",
   "strings": {
+    "identity.rootConflict": "카테고리 폴더의 이름 또는 잠금을 안전하게 보존할 수 없습니다. TuneIn이 이번 가져오기를 중지했습니다. 폴더와 복구 기록을 확인하세요.",
     "discovery.fresh": "새로 시작",
     "discovery.freshAll": "모든 카테고리 새로 시작",
     "discovery.resume": "계속",

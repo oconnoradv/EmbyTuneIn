@@ -20,6 +20,12 @@ using MediaBrowser.Model.Logging;
 
 namespace MediaBrowser.Plugins.TuneIn
 {
+    internal sealed class TuneInRootIdentityConflictException : InvalidOperationException
+    {
+        internal TuneInRootIdentityConflictException()
+            : base("Multiple TuneIn category roots have names or locks that cannot be safely preserved; import cannot proceed.") { }
+    }
+
     public class TuneInChannel : IChannel, IRequiresMediaInfoCallback, IHasChannelFeatures
     {
         private static readonly ImageType[] ChannelImageTypes = { ImageType.Thumb, ImageType.Backdrop, ImageType.Primary };
@@ -279,6 +285,14 @@ namespace MediaBrowser.Plugins.TuneIn
             if (requireExactInventory && (roots.Length != 1 || !(roots[0] is Folder)
                 || roots[0].ParentId != channel.InternalId || roots[0].ExternalId != rootId))
                 throw new InvalidOperationException("The stored TuneIn category root is ambiguous.");
+            if (roots.Length > 1)
+            {
+                var conflicts = roots.Skip(1).Any(root => !SameStoredNameAndLocks(root, roots[0]));
+                var unpreserved = exactRoots.Length == 0 && roots.Any(root => root.IsLocked
+                    || (root.LockedFields?.Length ?? 0) != 0
+                    || (root.Name ?? "") != (directory.Resolve(snapshot, rootId).Name ?? ""));
+                if (conflicts || unpreserved) throw new TuneInRootIdentityConflictException();
+            }
             var items = library.GetItemList(new InternalItemsQuery
             { ParentIds = roots.Select(item => item.InternalId).ToArray(), Recursive = true, Limit = TuneInStagedImport.MaxItems + 1 }, token);
             if (items.Length > TuneInStagedImport.MaxItems)
@@ -429,7 +443,10 @@ namespace MediaBrowser.Plugins.TuneIn
         }
 
         private static bool SameStoredMetadata(BaseItem left, BaseItem right) =>
-            left.GetType() == right.GetType() && (left.Name ?? "") == (right.Name ?? "")
+            left.GetType() == right.GetType() && SameStoredNameAndLocks(left, right);
+
+        private static bool SameStoredNameAndLocks(BaseItem left, BaseItem right) =>
+            (left.Name ?? "") == (right.Name ?? "")
             && left.IsLocked == right.IsLocked
             && new HashSet<MetadataFields>(left.LockedFields ?? Array.Empty<MetadataFields>())
                 .SetEquals(right.LockedFields ?? Array.Empty<MetadataFields>());

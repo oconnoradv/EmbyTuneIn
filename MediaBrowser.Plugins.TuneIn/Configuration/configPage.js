@@ -494,6 +494,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         });
         return result;
     }
+    function refreshErrorLabel(code) {
+        return code === 'TuneInRootIdentityConflictException'
+            ? localizedText('identity.rootConflict', 'Category folder names or locks cannot be safely preserved. TuneIn stopped this import. Review the folders and recovery records.')
+            : code;
+    }
     function storedLibraryLabel(value) {
         return value === 'matched' ? messages.storedLibraryMatched :
             value === 'unconfirmed' ? messages.storedLibraryUnconfirmed :
@@ -2679,7 +2684,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             var label = httpStatusLabel(status.LastHttpStatus);
             description += formatMessage('httpResult', { code: status.LastHttpStatus, reason: label });
         }
-        else if (status.ErrorCode) description += '. ' + status.ErrorCode;
+        else if (status.ErrorCode) description += '. ' + refreshErrorLabel(status.ErrorCode);
         if (status.ImportMayHavePartiallyApplied && status.Phase !== 'Importing')
             description += localizedText("inline.30a0297564bf59820396", '. An interrupted import may have changed Emby metadata.');
         var storedLibrarySummary = !status.Busy ? (status.Categories || []).map(function (item) {
@@ -2699,7 +2704,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             if (status.LastHttpStatus) announcement += formatMessage('httpResult', {
                 code: status.LastHttpStatus, reason: httpStatusLabel(status.LastHttpStatus)
             });
-            else if (status.ErrorCode) announcement += '. ' + status.ErrorCode;
+            else if (status.ErrorCode) announcement += '. ' + refreshErrorLabel(status.ErrorCode);
             if (status.ImportMayHavePartiallyApplied && status.Phase !== 'Importing')
                 announcement += localizedText("inline.30a0297564bf59820396", '. An interrupted import may have changed Emby metadata.');
             if (storedLibrarySummary) announcement += '. ' + storedLibrarySummary;

@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "zh-hant",
   "strings": {
+    "identity.rootConflict": "無法安全保留類別資料夾的名稱或鎖定狀態。TuneIn 已停止這次匯入。請檢查資料夾和復原記錄。",
     "discovery.fresh": "重新開始",
     "discovery.freshAll": "重新開始所有類別",
     "discovery.resume": "繼續",

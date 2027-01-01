@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "ja",
   "strings": {
+    "identity.rootConflict": "カテゴリフォルダーの名前またはロックを安全に保持できません。TuneInは今回のインポートを停止しました。フォルダーと復旧記録を確認してください。",
     "discovery.fresh": "最初から開始",
     "discovery.freshAll": "すべてのカテゴリを最初から開始",
     "discovery.resume": "再開",

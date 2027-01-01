@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "ru",
   "strings": {
+    "identity.rootConflict": "Не удаётся безопасно сохранить названия или блокировки папок категории. TuneIn остановил этот импорт. Проверьте папки и записи восстановления.",
     "discovery.fresh": "Начать заново",
     "discovery.freshAll": "Начать заново все категории",
     "discovery.resume": "Продолжить",

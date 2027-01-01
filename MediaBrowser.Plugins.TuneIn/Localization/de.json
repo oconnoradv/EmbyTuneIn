@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "de",
   "strings": {
+    "identity.rootConflict": "Namen oder Sperren der Kategorieordner können nicht sicher erhalten werden. TuneIn hat diesen Import gestoppt. Überprüfen Sie die Ordner und Wiederherstellungseinträge.",
     "discovery.fresh": "Neu beginnen",
     "discovery.freshAll": "Alle Kategorien neu beginnen",
     "discovery.resume": "Fortsetzen",

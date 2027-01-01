@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "it",
   "strings": {
+    "identity.rootConflict": "Non è possibile conservare in sicurezza i nomi o i blocchi delle cartelle della categoria. TuneIn ha interrotto questa importazione. Controlla le cartelle e i record di recupero.",
     "discovery.fresh": "Ricomincia",
     "discovery.freshAll": "Ricomincia tutte le categorie",
     "discovery.resume": "Riprendi",

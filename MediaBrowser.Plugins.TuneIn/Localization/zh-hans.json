@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "zh-hans",
   "strings": {
+    "identity.rootConflict": "无法安全保留类别文件夹的名称或锁定状态。TuneIn 已停止此次导入。请检查文件夹和恢复记录。",
     "discovery.fresh": "重新开始",
     "discovery.freshAll": "重新开始所有类别",
     "discovery.resume": "继续",

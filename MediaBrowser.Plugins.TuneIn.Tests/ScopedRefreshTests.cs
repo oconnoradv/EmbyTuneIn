@@ -1341,9 +1341,17 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public async Task ScopeRoundTripMergesRootsUnlessItemMetadataConflicts(bool conflictingStationMetadata)
+        [InlineData("none", false, false)]
+        [InlineData("name", false, false)]
+        [InlineData("lock", false, false)]
+        [InlineData("name", false, true)]
+        [InlineData("same-edit", false, false)]
+        [InlineData("same-edit", false, true)]
+        [InlineData("islocked", false, false)]
+        [InlineData("lock-bit", false, true)]
+        [InlineData("none", true, false)]
+        public async Task ScopeRoundTripStopsOnConflictingRootOrStationMetadata(
+            string rootConflict, bool conflictingStationMetadata, bool currentRootExists)
         {
             using var fixture = new ExperimentalImportFixture(includeMusic: true);
             fixture.Config.Music.Add(new CatalogSelection { Id = "g2", Name = "Other genre" });
@@ -1370,15 +1378,22 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 new CatalogSelection { Id = "g2", Name = "Other genre" }));
             Assert.Equal(new[] { "g1", "g2" }, fixture.Config.Music.Select(item => item.Id));
 
+            var currentRoot = fixture.Channel.GetCategoryRoot(fixture.Directory.Snapshot(), "music").Id;
+            var normalName = rootConflict == "none" || rootConflict == "islocked" || rootConflict == "lock-bit";
+            var hasFieldLock = rootConflict == "name" || rootConflict == "lock" || rootConflict == "same-edit";
             var oldFolder = new Folder
             {
-                InternalId = 2, ParentId = 1, ExternalId = originalRoot, Name = "Old edited name",
-                LockedFields = new[] { MetadataFields.Name }
+                InternalId = 2, ParentId = 1, ExternalId = originalRoot,
+                Name = normalName ? "Music" : "Edited name",
+                IsLocked = rootConflict == "islocked" || rootConflict == "lock-bit",
+                LockedFields = hasFieldLock ? new[] { MetadataFields.Name } : Array.Empty<MetadataFields>()
             };
             var newFolder = new Folder
             {
-                InternalId = 3, ParentId = 1, ExternalId = changedRoot, Name = "New edited name",
-                LockedFields = new[] { MetadataFields.Overview }
+                InternalId = 3, ParentId = 1, ExternalId = currentRootExists ? currentRoot : changedRoot,
+                Name = rootConflict == "name" ? "Other edited name" : oldFolder.Name,
+                IsLocked = rootConflict == "islocked",
+                LockedFields = rootConflict == "lock" ? new[] { MetadataFields.Overview } : oldFolder.LockedFields.ToArray()
             };
             var oldStation = new MediaBrowser.Controller.Entities.Audio.Audio
                 { InternalId = 4, ParentId = 2, ExternalId = originalStation, Name = "Radio" };
@@ -1397,7 +1412,13 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             var exactError = Assert.Throws<InvalidOperationException>(() =>
                 channel.ReadCategorySnapshot(snapshot, "music", CancellationToken.None, requireExactInventory: true));
             Assert.Contains("ambiguous", exactError.Message);
-            if (conflictingStationMetadata)
+            var rootBlocked = rootConflict != "none" && (rootConflict != "same-edit" || !currentRootExists);
+            if (rootBlocked)
+            {
+                Assert.Throws<TuneInRootIdentityConflictException>(() => channel.ReadCategorySnapshot(
+                    snapshot, "music", CancellationToken.None));
+            }
+            else if (conflictingStationMetadata)
             {
                 var error = Assert.Throws<InvalidOperationException>(() => channel.ReadCategorySnapshot(
                     snapshot, "music", CancellationToken.None));
@@ -1408,12 +1429,49 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 var inventory = channel.ReadCategorySnapshot(snapshot, "music", CancellationToken.None);
                 var station = Assert.Single(Assert.Single(inventory.Folders).Items);
                 Assert.Equal("Radio", station.Name);
-                Assert.Null(inventory.RootName);
-                Assert.Null(inventory.RootLockedFields);
+                if (currentRootExists)
+                {
+                    Assert.Equal(newFolder.Name, inventory.RootName);
+                    Assert.Equal(newFolder.LockedFields, inventory.RootLockedFields);
+                }
+                else
+                {
+                    Assert.Null(inventory.RootName);
+                    Assert.Null(inventory.RootLockedFields);
+                }
             }
             refresh.Dispose();
             var imported = false;
-            using (var guarded = new TuneInRefresh(fixture.Directory, fixture.Store, () => channel,
+            string debtId = null;
+            byte[] sportsDiscovery = null;
+            string sportsRoot = null;
+            if (rootBlocked)
+            {
+                var checkpoint = fixture.Store.Read();
+                debtId = Guid.NewGuid().ToString("N");
+                var recovery = new TuneInRefreshRecovery
+                {
+                    ConfigurationKey = snapshot.Key, RequestedCategory = "music", DebtId = debtId, Phase = "import"
+                };
+                checkpoint.DirtyCategory = "music";
+                checkpoint.DirtyImportWasScoped = true;
+                checkpoint.RecoveryDebts.Add(new TuneInRefreshDebt
+                {
+                    Id = debtId, Category = "music", ImportWasScoped = true,
+                    AffectedCategories = new List<string> { "music" }, Recovery = recovery
+                });
+                sportsRoot = checkpoint.Categories.Single(category => category.Category == "sports").RootId;
+                fixture.Store.Write(checkpoint);
+                fixture.Store.WriteRecovery(recovery);
+                var now = DateTime.UtcNow;
+                fixture.Store.WriteDiscovery(new TuneInDiscoveryCheckpoint
+                {
+                    ConfigurationKey = snapshot.DiscoveryKey, RequestedCategory = "sports", CurrentCategory = "sports",
+                    StartedUtc = now, SavedUtc = now
+                });
+                sportsDiscovery = File.ReadAllBytes(fixture.StatePath + ".discovery.sports");
+            }
+            TuneInRefresh CreateGuarded() => new TuneInRefresh(fixture.Directory, fixture.Store, () => channel,
                 (source, folder, session, strict, token) => source.GetRefreshChannelItems(folder, session, strict, token),
                 (_, staged, restriction, token) =>
                 {
@@ -1427,14 +1485,25 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                     }
                     Visit(restriction);
                     return Task.CompletedTask;
-                }, null, allowScopedImport: true))
+                }, null, allowScopedImport: true);
+            using (var guarded = CreateGuarded())
             {
                 guarded.Start("music");
                 await WaitUntilIdle(guarded);
-                if (conflictingStationMetadata)
+                if (rootBlocked || conflictingStationMetadata)
                 {
                     Assert.Equal("Error", guarded.Status().State);
-                    Assert.Contains("ambiguous item metadata", guarded.GetFailureLog().Text);
+                    if (rootBlocked)
+                    {
+                        Assert.Equal(nameof(TuneInRootIdentityConflictException), guarded.Status().ErrorCode);
+                        Assert.Contains("names or locks that cannot be safely preserved", guarded.GetFailureLog().Text);
+                        var retained = fixture.Store.Read();
+                        Assert.Equal(debtId, Assert.Single(retained.RecoveryDebts).Id);
+                        Assert.Equal(debtId, fixture.Store.ReadRecovery().DebtId);
+                        Assert.Equal(sportsRoot, retained.Categories.Single(category => category.Category == "sports").RootId);
+                        Assert.Equal(sportsDiscovery, File.ReadAllBytes(fixture.StatePath + ".discovery.sports"));
+                    }
+                    else Assert.Contains("ambiguous item metadata", guarded.GetFailureLog().Text);
                     Assert.False(imported);
                 }
                 else
@@ -1443,12 +1512,24 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                     Assert.True(imported);
                 }
             }
+            if (rootBlocked)
+            {
+                using var restarted = CreateGuarded();
+                restarted.Start("music");
+                await WaitUntilIdle(restarted);
+                Assert.Equal(nameof(TuneInRootIdentityConflictException), restarted.Status().ErrorCode);
+                Assert.False(imported);
+                Assert.Equal(debtId, Assert.Single(fixture.Store.Read().RecoveryDebts).Id);
+                Assert.Equal(sportsDiscovery, File.ReadAllBytes(fixture.StatePath + ".discovery.sports"));
+            }
             Assert.Equal(originalRoot, oldFolder.ExternalId);
-            Assert.Equal(changedRoot, newFolder.ExternalId);
-            Assert.Equal("Old edited name", oldFolder.Name);
-            Assert.Equal("New edited name", newFolder.Name);
-            Assert.Equal(new[] { MetadataFields.Name }, oldFolder.LockedFields);
-            Assert.Equal(new[] { MetadataFields.Overview }, newFolder.LockedFields);
+            Assert.Equal(currentRootExists ? currentRoot : changedRoot, newFolder.ExternalId);
+            Assert.Equal(normalName ? "Music" : "Edited name", oldFolder.Name);
+            Assert.Equal(rootConflict == "name" ? "Other edited name" : oldFolder.Name, newFolder.Name);
+            Assert.Equal(rootConflict == "islocked" || rootConflict == "lock-bit", oldFolder.IsLocked);
+            Assert.Equal(rootConflict == "islocked", newFolder.IsLocked);
+            Assert.Equal(hasFieldLock ? new[] { MetadataFields.Name } : Array.Empty<MetadataFields>(), oldFolder.LockedFields);
+            Assert.Equal(rootConflict == "lock" ? new[] { MetadataFields.Overview } : oldFolder.LockedFields, newFolder.LockedFields);
         }
 
         [Fact]
@@ -4307,6 +4388,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             internal readonly PluginConfiguration Config;
             internal TuneInChannel Channel => channel;
             internal TuneInDirectory Directory => directory;
+            internal string StatePath => path;
             internal string RecoveryPath => path + ".recovery";
 
             internal ExperimentalImportFixture(bool includeMusic = false)

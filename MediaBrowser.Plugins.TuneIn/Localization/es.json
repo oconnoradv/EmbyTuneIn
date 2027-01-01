@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "es",
   "strings": {
+    "identity.rootConflict": "No se pueden conservar de forma segura los nombres o bloqueos de las carpetas de categoría. TuneIn detuvo esta importación. Revise las carpetas y los registros de recuperación.",
     "discovery.fresh": "Empezar de nuevo",
     "discovery.freshAll": "Empezar de nuevo todas las categorías",
     "discovery.resume": "Reanudar",

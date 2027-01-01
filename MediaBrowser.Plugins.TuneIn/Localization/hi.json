@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "hi",
   "strings": {
+    "identity.rootConflict": "श्रेणी फ़ोल्डरों के नाम या लॉक सुरक्षित रूप से बनाए नहीं रखे जा सकते। TuneIn ने यह आयात रोक दिया। फ़ोल्डरों और पुनर्प्राप्ति रिकॉर्ड की जाँच करें।",
     "discovery.fresh": "फिर से शुरू करें",
     "discovery.freshAll": "सभी श्रेणियाँ फिर से शुरू करें",
     "discovery.resume": "जारी रखें",

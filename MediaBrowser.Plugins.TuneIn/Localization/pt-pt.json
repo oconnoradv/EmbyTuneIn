@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "pt-pt",
   "strings": {
+    "identity.rootConflict": "Não é possível preservar em segurança os nomes ou bloqueios das pastas da categoria. O TuneIn interrompeu esta importação. Verifique as pastas e os registos de recuperação.",
     "discovery.fresh": "Começar de novo",
     "discovery.freshAll": "Começar de novo todas as categorias",
     "discovery.resume": "Retomar",

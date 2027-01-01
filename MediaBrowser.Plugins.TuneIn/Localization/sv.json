@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "sv",
   "strings": {
+    "identity.rootConflict": "Kategorimapparnas namn eller låsningar kan inte bevaras säkert. TuneIn stoppade importen. Granska mapparna och återställningsposterna.",
     "discovery.fresh": "Börja om",
     "discovery.freshAll": "Börja om alla kategorier",
     "discovery.resume": "Återuppta",

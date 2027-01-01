@@ -429,6 +429,12 @@ remain subject to import verification and recovery.
   Different entries with the same ID remain order-sensitive. This does not
   restore historical identities or deleted entries after removing and re-adding
   a selection.
+- If verified roots for a category have conflicting names or locks, or matching
+  edits that cannot be preserved on the current root, refresh stops before
+  importing that category rather than losing an edit. Review the
+  existing folders and any recovery records; no automatic cleanup resolves the
+  conflict. Compatible multiple-root inventories can still merge. This check
+  does not lock Emby's library against changes after the inventory is read.
 ### Queue and recovery
 
 - One refresh runs at a time, with up to two waiting. **Cancel refresh**

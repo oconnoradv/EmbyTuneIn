@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "fr",
   "strings": {
+    "identity.rootConflict": "Les noms ou verrouillages des dossiers de catégorie ne peuvent pas être conservés en toute sécurité. TuneIn a arrêté cette importation. Vérifiez les dossiers et les enregistrements de récupération.",
     "discovery.fresh": "Recommencer",
     "discovery.freshAll": "Recommencer toutes les catégories",
     "discovery.resume": "Reprendre",

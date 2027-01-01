@@ -511,6 +511,26 @@ test('partial installed translations retain bundled translations for missing key
     assert.equal(app.elements['.refreshStatus'].textContent, german.strings['inline.d7ac61bc85dba7788671']);
 });
 
+test('root identity conflicts are localized in status and accessible announcements', async () => {
+    const app = harness(true, false, false, false, false, false, undefined, { locale: 'de', manual: true });
+    const visit = app.instance.onResume();
+    const directory = path.join(configDir, '..', 'Localization');
+    app.localizationRequests[0].resolve(JSON.parse(fs.readFileSync(path.join(directory, 'en.json'), 'utf8')));
+    const german = JSON.parse(fs.readFileSync(path.join(directory, 'de.json'), 'utf8'));
+    app.localizationRequests[1].resolve(german);
+    app.localizationRequests[2].resolve({ schemaVersion: 1, locale: 'de', strings: {} });
+    await settle();
+    app.reads[0].resolve({ SchemaVersion: 1 });
+    app.refresh[0].resolve({ State: 'Error', Phase: 'Discovering', Category: 'music',
+        ErrorCode: 'TuneInRootIdentityConflictException', Categories: [] });
+    await visit;
+    await settle();
+    for (const selector of ['.refreshStatus', '.refreshAnnouncement']) {
+        assert.ok(app.elements[selector].textContent.includes(german.strings['identity.rootConflict']));
+        assert.doesNotMatch(app.elements[selector].textContent, /TuneInRootIdentityConflictException/);
+    }
+});
+
 test('a partial non-English installed catalog shows an accurate notice', async () => {
     const app = harness(false, false, false, false, false, false, undefined, { locale: 'fr', manual: true });
     const visit = app.instance.onResume();

@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "nl",
   "strings": {
+    "identity.rootConflict": "Namen of vergrendelingen van categoriemappen kunnen niet veilig worden behouden. TuneIn heeft deze import gestopt. Controleer de mappen en herstelgegevens.",
     "discovery.fresh": "Opnieuw beginnen",
     "discovery.freshAll": "Alle categorieën opnieuw beginnen",
     "discovery.resume": "Hervatten",

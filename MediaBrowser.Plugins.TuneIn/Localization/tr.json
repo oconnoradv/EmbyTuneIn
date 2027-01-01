@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "locale": "tr",
   "strings": {
+    "identity.rootConflict": "Kategori klasörlerinin adları veya kilitleri güvenle korunamıyor. TuneIn bu içe aktarmayı durdurdu. Klasörleri ve kurtarma kayıtlarını inceleyin.",
     "discovery.fresh": "Yeniden başlat",
     "discovery.freshAll": "Tüm kategorileri yeniden başlat",
     "discovery.resume": "Devam et",
