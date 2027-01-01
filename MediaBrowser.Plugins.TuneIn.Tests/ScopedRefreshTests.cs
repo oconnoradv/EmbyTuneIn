@@ -1340,8 +1340,10 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             }
         }
 
-        [Fact]
-        public async Task ScopeRoundTripWithTwoStoredRootsIsAmbiguousWithoutMutatingLibrary()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ScopeRoundTripMergesRootsUnlessItemMetadataConflicts(bool conflictingStationMetadata)
         {
             using var fixture = new ExperimentalImportFixture(includeMusic: true);
             fixture.Config.Music.Add(new CatalogSelection { Id = "g2", Name = "Other genre" });
@@ -1350,10 +1352,15 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             await WaitUntilIdle(refresh);
             Assert.Equal("Completed", refresh.Status().State);
             var originalRoot = fixture.Category("music").RootId;
+            var originalStation = fixture.Directory.Register(fixture.Directory.Snapshot(),
+                new NavigationEntry { Category = "music", SelectionId = "g1", StationId = "s1", Name = "Radio" });
 
             refresh.UpdateConfiguration(() => fixture.Config.Music.RemoveAll(selection => selection.Id == "g2"));
             var changedRoot = fixture.Category("music").RootId;
             Assert.NotEqual(originalRoot, changedRoot);
+            var changedStation = fixture.Directory.Register(fixture.Directory.Snapshot(),
+                new NavigationEntry { Category = "music", SelectionId = "g1", StationId = "s1", Name = "Radio" });
+            Assert.NotEqual(originalStation, changedStation);
             refresh.Start("music");
             await WaitUntilIdle(refresh);
             Assert.Equal("Completed", refresh.Status().State);
@@ -1373,30 +1380,68 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 InternalId = 3, ParentId = 1, ExternalId = changedRoot, Name = "New edited name",
                 LockedFields = new[] { MetadataFields.Overview }
             };
+            var oldStation = new MediaBrowser.Controller.Entities.Audio.Audio
+                { InternalId = 4, ParentId = 2, ExternalId = originalStation, Name = "Radio" };
+            var newStation = new MediaBrowser.Controller.Entities.Audio.Audio
+                { InternalId = 5, ParentId = 3, ExternalId = changedStation,
+                    Name = conflictingStationMetadata ? "Edited" : "Radio" };
             var library = new Mock<ILibraryManager>();
             ConfigureLibraryIdentity(library);
             library.Setup(api => api.GetItemList(It.IsAny<InternalItemsQuery>(), It.IsAny<CancellationToken>()))
                 .Returns((InternalItemsQuery query, CancellationToken _) => query.IncludeItemTypes?.Contains(nameof(Channel)) == true
                     ? new BaseItem[] { new Channel { InternalId = 1, Name = "TuneIn" } }
+                    : query.Recursive ? new BaseItem[] { oldStation, newStation }
                     : new BaseItem[] { oldFolder, newFolder });
             var channel = new TuneInChannel(fixture.Directory, library: library.Object);
-            foreach (var exact in new[] { false, true })
+            var snapshot = fixture.Directory.Snapshot();
+            var exactError = Assert.Throws<InvalidOperationException>(() =>
+                channel.ReadCategorySnapshot(snapshot, "music", CancellationToken.None, requireExactInventory: true));
+            Assert.Contains("ambiguous", exactError.Message);
+            if (conflictingStationMetadata)
             {
                 var error = Assert.Throws<InvalidOperationException>(() => channel.ReadCategorySnapshot(
-                    fixture.Directory.Snapshot(), "music", CancellationToken.None, requireExactInventory: exact));
-                Assert.Contains("ambiguous", error.Message);
+                    snapshot, "music", CancellationToken.None));
+                Assert.Contains("ambiguous item metadata", error.Message);
+            }
+            else
+            {
+                var inventory = channel.ReadCategorySnapshot(snapshot, "music", CancellationToken.None);
+                var station = Assert.Single(Assert.Single(inventory.Folders).Items);
+                Assert.Equal("Radio", station.Name);
+                Assert.Null(inventory.RootName);
+                Assert.Null(inventory.RootLockedFields);
             }
             refresh.Dispose();
             var imported = false;
             using (var guarded = new TuneInRefresh(fixture.Directory, fixture.Store, () => channel,
                 (source, folder, session, strict, token) => source.GetRefreshChannelItems(folder, session, strict, token),
-                (_, __, ___, ____) => { imported = true; return Task.CompletedTask; }, null, allowScopedImport: true))
+                (_, staged, restriction, token) =>
+                {
+                    imported = true;
+                    void Visit(string id)
+                    {
+                        var result = staged.Read(id, token);
+                        if (result == null) return;
+                        foreach (var item in result.Items.Where(item => item.Type == ChannelItemType.Folder))
+                            Visit(item.Id);
+                    }
+                    Visit(restriction);
+                    return Task.CompletedTask;
+                }, null, allowScopedImport: true))
             {
                 guarded.Start("music");
                 await WaitUntilIdle(guarded);
-                Assert.Equal("Error", guarded.Status().State);
-                Assert.Contains("category root is ambiguous", guarded.GetFailureLog().Text);
-                Assert.False(imported);
+                if (conflictingStationMetadata)
+                {
+                    Assert.Equal("Error", guarded.Status().State);
+                    Assert.Contains("ambiguous item metadata", guarded.GetFailureLog().Text);
+                    Assert.False(imported);
+                }
+                else
+                {
+                    Assert.Equal("Completed", guarded.Status().State);
+                    Assert.True(imported);
+                }
             }
             Assert.Equal(originalRoot, oldFolder.ExternalId);
             Assert.Equal(changedRoot, newFolder.ExternalId);

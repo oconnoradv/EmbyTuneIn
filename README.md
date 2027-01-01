@@ -429,10 +429,6 @@ remain subject to import verification and recovery.
   Different entries with the same ID remain order-sensitive. This does not
   restore historical identities or deleted entries after removing and re-adding
   a selection.
-- If a refresh finds multiple roots for the same category, it stops rather than
-  merging or re-identifying them. The private refresh log reports the ambiguous
-  root; preserve the library and investigate before retrying.
-
 ### Queue and recovery
 
 - One refresh runs at a time, with up to two waiting. **Cancel refresh**
