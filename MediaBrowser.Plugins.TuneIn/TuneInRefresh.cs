@@ -730,6 +730,24 @@ namespace MediaBrowser.Plugins.TuneIn
             && left.DiscoveryImports.Zip(right.DiscoveryImports, (a, b) => a.Category == b.Category
                 && a.Passes == b.Passes && a.Entries == b.Entries && a.LastUtc == b.LastUtc).All(equal => equal);
 
+        private static bool SameInventory(TuneInCategorySnapshot left, TuneInCategorySnapshot right)
+        {
+            if (left == null || right == null || left.Category != right.Category || left.RootId != right.RootId
+                || left.Folders.Count != right.Folders.Count) return false;
+            var folders = right.Folders.ToDictionary(folder => folder.Id, StringComparer.Ordinal);
+            foreach (var folder in left.Folders)
+            {
+                if (!folders.TryGetValue(folder.Id, out var other) || folder.Items.Count != other.Items.Count)
+                    return false;
+                var items = folder.Items.Select(item => (item.Id, item.Type))
+                    .OrderBy(item => item.Id, StringComparer.Ordinal).ThenBy(item => item.Type, StringComparer.Ordinal);
+                var otherItems = other.Items.Select(item => (item.Id, item.Type))
+                    .OrderBy(item => item.Id, StringComparer.Ordinal).ThenBy(item => item.Type, StringComparer.Ordinal);
+                if (!items.SequenceEqual(otherItems)) return false;
+            }
+            return true;
+        }
+
         private static bool RecoveryProgresses(TuneInRefreshRecovery previous, TuneInRefreshRecovery next) =>
             next.Retries >= previous.Retries && previous.DiscoveryImports.All(old =>
                 next.DiscoveryImports.Any(current => current.Category == old.Category
@@ -1911,7 +1929,7 @@ namespace MediaBrowser.Plugins.TuneIn
                             + "Complete the interrupted category or explicitly refresh all enabled categories.");
                     var partial = replay?.Partial ?? new HashSet<string>(StringComparer.Ordinal);
                     var limited = new HashSet<string>(StringComparer.Ordinal);
-                    var exactLimitedInventory = new HashSet<string>(StringComparer.Ordinal);
+                    var exactLimitedInventory = new Dictionary<string, TuneInCategorySnapshot>(StringComparer.Ordinal);
                     var didImport = true;
                     var progressivelyApplied = new HashSet<string>(StringComparer.Ordinal);
                     var previewedCategories = new HashSet<string>(StringComparer.Ordinal);
@@ -2134,7 +2152,7 @@ namespace MediaBrowser.Plugins.TuneIn
                                         if (exact != null)
                                         {
                                             previous = exact;
-                                            exactLimitedInventory.Add(category);
+                                            exactLimitedInventory[category] = exact;
                                         }
                                     }
                                     catch (InvalidOperationException error)
@@ -2454,7 +2472,11 @@ namespace MediaBrowser.Plugins.TuneIn
                                     if (!categories.Contains(category) && listings[category].RootName != null)
                                         root.Name = listings[category].RootName;
                                     var baseline = checkpoint.Categories.FirstOrDefault(value => value.Category == category);
-                                    var actual = channel.ReadCategorySnapshot(snapshot, category, importToken, baseline);
+                                    var requireExact = exactLimitedInventory.TryGetValue(category, out var checkedInventory);
+                                    var actual = channel.ReadCategorySnapshot(snapshot, category, importToken, baseline,
+                                        requireExactInventory: requireExact);
+                                    if (requireExact && !SameInventory(checkedInventory, actual))
+                                        throw new InvalidOperationException("Existing TuneIn category contains unverified entries; preservation cannot safely proceed.");
                                     namesBeforeImport[category] = actual;
                                     TuneInStagedImport.ReconcileExistingNames(listings[category], actual, (folderId, copies) =>
                                         logger?.Warn("TuneIn {0} name conflict within one folder ({1}): {2}.", category,
@@ -2593,7 +2615,7 @@ namespace MediaBrowser.Plugins.TuneIn
                                 && listings[category].DiscoveryLimitReason == null;
                             bool LimitedCovered(TuneInRefreshDebt debt) => debt.ImportWasScoped
                                 && debt.Recovery != null && debt.Recovery.ConfigurationKey == snapshot.Key
-                                && exactLimitedInventory.Contains(debt.Category)
+                                && exactLimitedInventory.ContainsKey(debt.Category)
                                 && appliedCategories.Contains(debt.Category) && completed.Contains(debt.Category)
                                 && !listings[debt.Category].DiscoveryPartial
                                 && listings[debt.Category].DiscoveryLimitReason != null

@@ -446,7 +446,10 @@ remain subject to import verification and recovery.
 - A successful limited category import can retire associated preview records and
   reconcile an interrupted scoped import when its configuration still matches,
   no links were rejected, and the existing in-scope inventory can be retained
-  exactly. Limited and skipped-link warnings remain visible. Incomplete results,
+  exactly. Inventory is checked again immediately before import; if its entries
+  have changed, reconciliation stops and keeps the recovery records. This check
+  does not lock the Emby library against subsequent changes. Limited and skipped-link
+  warnings remain visible. Incomplete results,
   unknown-scope legacy and unassociated recovery records remain conservative.
   New recovery records identify their import operation and track revisions;
   matching checkpoint and sidecar records can resume the newer non-regressing

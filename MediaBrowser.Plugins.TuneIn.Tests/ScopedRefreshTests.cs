@@ -7125,11 +7125,18 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Theory]
-        [InlineData(false, false, false)]
-        [InlineData(true, false, false)]
-        [InlineData(false, true, false)]
-        [InlineData(false, true, true)]
-        public async Task LimitedScopedReconciliationRetainsAnActuallyInterruptedImport(bool rejected, bool sixDebts, bool allCategoryPreview)
+        [InlineData(false, false, false, null, false)]
+        [InlineData(true, false, false, null, false)]
+        [InlineData(false, true, false, null, false)]
+        [InlineData(false, true, true, null, false)]
+        [InlineData(false, false, false, "added", false)]
+        [InlineData(false, false, false, "removed", false)]
+        [InlineData(false, false, false, "ambiguous-root", false)]
+        [InlineData(false, false, false, "renamed", false)]
+        [InlineData(false, true, true, "added", false)]
+        [InlineData(false, false, false, null, true)]
+        public async Task LimitedScopedReconciliationRetainsAnActuallyInterruptedImport(
+            bool rejected, bool sixDebts, bool allCategoryPreview, string inventoryChange, bool stationLimit)
         {
             var category = sixDebts ? "local" : "talk";
             var categoryName = sixDebts ? "Local Radio" : "Talk";
@@ -7137,7 +7144,8 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             {
                 SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = !sixDebts,
                 EnableLocalRadio = sixDebts, LocalRadioSource = "coordinates", UseCoordinates = true,
-                LatLon = "40.7,-74.0", TraversalDepthLimit = sixDebts ? 12 : 3
+                LatLon = "40.7,-74.0", TraversalDepthLimit = sixDebts ? 12 : 3,
+                MaxStationCount = stationLimit ? 5 : 1000
             };
             var stage = 0;
             var requests = new List<string>();
@@ -7147,6 +7155,9 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 if (stage == 2) requests.Add(id ?? "root");
                 var body = stage < 2
                     ? $"<outline type='audio' guide_id='s{stage + 1}' text='Radio {stage + 1}'/>"
+                    : stationLimit
+                    ? string.Concat(Enumerable.Range(10, 6).Select(number =>
+                        $"<outline type='audio' guide_id='s{number}' text='Radio {number}'/>"))
                     : "<outline type='link' URL='https://opml.radiotime.com/Browse.ashx?id="
                         + (sixDebts ? "r" : "c") + (id == null ? 1 : int.Parse(id.Substring(1)) + 1) + "'/>"
                         + (rejected && id == "c1"
@@ -7164,6 +7175,26 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             var store = new TuneInRefreshStore(path);
             string interruptedId = null;
             string[] finalNames = null;
+            var rootQueries = 0;
+            library.BeforeGetItems = query =>
+            {
+                if (inventoryChange == null || stage != 2 || query.IsFolder != true
+                    || !query.ParentIds.Contains(1) || ++rootQueries != 3) return;
+                if (inventoryChange == "removed") library.Items.Remove(3);
+                else if (inventoryChange == "renamed") library.Items[3].Name = "Changed while discovering";
+                else if (inventoryChange == "ambiguous-root")
+                    library.Items.Add(4, new Folder { InternalId = 4, ParentId = 1, ExternalId = root, Name = categoryName });
+                else
+                {
+                    var lateId = directory.Register(directory.Snapshot(),
+                        new NavigationEntry { Category = category, StationId = "s9", Name = "Late station" });
+                    library.Items.Add(4, new MediaBrowser.Controller.Entities.Audio.Audio
+                    {
+                        InternalId = 4, ParentId = 2, ExternalId = lateId, Name = "Late station",
+                        LockedFields = new[] { MetadataFields.Name }
+                    });
+                }
+            };
             TuneInRefresh NewRefresh() => new TuneInRefresh(directory, store, () => channel,
                 (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
                 (_, staged, __, token) =>
@@ -7231,11 +7262,12 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 {
                     refresh.Start(category);
                     await WaitUntilIdle(refresh, TimeSpan.FromSeconds(30));
-                    if (rejected)
+                    if (rejected || inventoryChange != null && inventoryChange != "renamed")
                     {
                         Assert.Equal("Error", refresh.Status().State);
-                        Assert.Contains("Skipped malformed catalog links: 1", refresh.GetFailureLog().Text);
+                        if (rejected) Assert.Contains("Skipped malformed catalog links: 1", refresh.GetFailureLog().Text);
                         Assert.NotEmpty(store.Read().RecoveryDebts);
+                        if (sixDebts) Assert.Equal(6, store.Read().RecoveryDebts.Count);
                         Assert.Null(finalNames);
                     }
                     else
@@ -7244,9 +7276,12 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                             $"{refresh.Status().State}: {string.Join(",", requests)}");
                         if (sixDebts)
                             Assert.Contains("depth limit 12", Assert.Single(refresh.Status().Categories).LimitReason);
+                        if (stationLimit)
+                            Assert.Contains("Max Station Count 5", Assert.Single(refresh.Status().Categories).LimitReason);
                         Assert.Empty(store.Read().RecoveryDebts);
-                        Assert.Contains("My station", finalNames);
+                        Assert.Contains(inventoryChange == "renamed" ? "Changed while discovering" : "My station", finalNames);
                     }
+                    if (inventoryChange != null) Assert.Equal(3, rootQueries);
                 }
             }
             finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
@@ -7256,6 +7291,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         {
             private static readonly Guid ChannelId = new Guid("8222eaab-c887-4fc6-9bd3-6cd8f0d7b920");
             internal readonly Dictionary<long, BaseItem> Items = new Dictionary<long, BaseItem>();
+            internal Action<InternalItemsQuery> BeforeGetItems;
 
             protected override object Invoke(MethodInfo method, object[] args)
             {
@@ -7265,6 +7301,7 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 if (method.Name == nameof(ILibraryManager.GetItemList))
                 {
                     var query = (InternalItemsQuery)args[0];
+                    BeforeGetItems?.Invoke(query);
                     bool Included(BaseItem item)
                     {
                         var parent = item.ParentId;
