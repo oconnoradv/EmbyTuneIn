@@ -1199,8 +1199,8 @@ namespace MediaBrowser.Plugins.TuneIn
                     committed = new CommittedCatalogue(null, new Dictionary<string, ChannelItemResult>(StringComparer.Ordinal));
                     return;
                 }
-                // An unchanged scope keeps its unfinished discovery resumable.
-                if (!(discoveryOnly && current.Key == previous.Key)) store.ClearRecovery();
+                // An unchanged scope keeps its retry and recovery information.
+                if (current.Key != previous.Key) store.ClearRecovery();
                 if (current.Key == previous.Key)
                 {
                     if (checkpoint?.ConfigurationChangePending == true)

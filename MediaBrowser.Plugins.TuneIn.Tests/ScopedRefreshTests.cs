@@ -1190,6 +1190,223 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Fact]
+        public void EquivalentReorderKeepsAssociatedRecoveryAndDiscoveryAcrossRestart()
+        {
+            var config = new PluginConfiguration
+            {
+                SchemaVersion = 1, ConfigurationCompleted = true, EnableMusic = true, MusicMode = "selected",
+                Music = new List<CatalogSelection>
+                {
+                    new CatalogSelection { Id = "g1", Name = "First" },
+                    new CatalogSelection { Id = "g2", Name = "Second" }
+                }
+            };
+            var directory = new TuneInDirectory(() => config, (_, __) => throw new InvalidOperationException());
+            var channel = new TuneInChannel(directory);
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-reorder-recovery-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            var snapshot = directory.Snapshot();
+            var root = channel.GetCategoryRoot(snapshot, "music").Id;
+            var folders = new List<TuneInFolderSnapshot> { new TuneInFolderSnapshot { Id = root } };
+            var recovery = new TuneInRefreshRecovery
+            {
+                ConfigurationKey = snapshot.Key, RequestedCategory = "music", Phase = "import",
+                DebtId = Guid.NewGuid().ToString("N"), Revision = 1, Retries = 2
+            };
+            try
+            {
+                store.Write(new TuneInRefreshCheckpoint
+                {
+                    ConfigurationKey = snapshot.Key, DirtyCategory = "music", DirtyImportWasScoped = true,
+                    Categories = new List<TuneInCategorySnapshot>
+                    {
+                        new TuneInCategorySnapshot { Category = "music", RootId = root, RootName = "Edited",
+                            Folders = folders, Fingerprint = TuneInStagedImport.Fingerprint(folders),
+                            RootLockedFields = new[] { MetadataFields.Name } }
+                    },
+                    RecoveryDebts = new List<TuneInRefreshDebt>
+                    {
+                        new TuneInRefreshDebt { Id = recovery.DebtId, Category = "music", ImportWasScoped = true,
+                            AffectedCategories = new List<string> { "music" }, Recovery = recovery }
+                    }
+                });
+                store.WriteRecovery(recovery);
+                var now = DateTime.UtcNow;
+                store.WriteDiscovery(new TuneInDiscoveryCheckpoint
+                {
+                    ConfigurationKey = snapshot.DiscoveryKey, RequestedCategory = "music", CurrentCategory = "music",
+                    StartedUtc = now, SavedUtc = now,
+                    Pages = new List<TuneInCachedPage> { new TuneInCachedPage
+                    {
+                        Key = new string('0', 64), SavedUtc = now, Bytes = Encoding.UTF8.GetBytes("<opml><body/></opml>")
+                    } }
+                });
+                var retryBefore = File.ReadAllBytes(path + ".recovery");
+                var discoveryBefore = File.ReadAllBytes(path + ".discovery.music");
+                using (var refresh = new TuneInRefresh(directory, store, () => channel,
+                    (_, __, ___, ____, _____) => throw new InvalidOperationException(),
+                    (_, __, ___, ____) => throw new InvalidOperationException(), null))
+                {
+                    var incoming = new ConfigurationSnapshot(config).Value;
+                    incoming.Music.Reverse();
+                    refresh.UpdateConfiguration(() =>
+                    {
+                        ConfigurationSnapshot.PreserveEquivalentSelectionOrder(config, incoming);
+                        config = incoming;
+                    });
+                    Assert.False(refresh.Status().RecoveryConfigurationMismatch);
+                }
+
+                Assert.Equal(retryBefore, File.ReadAllBytes(path + ".recovery"));
+                Assert.Equal(discoveryBefore, File.ReadAllBytes(path + ".discovery.music"));
+                Assert.Single(store.ReadDiscovery(directory.Snapshot().DiscoveryKey, "music",
+                    now.AddSeconds(1), TimeSpan.FromHours(48)).Pages);
+                var checkpoint = store.Read();
+                Assert.False(checkpoint.ConfigurationChangePending);
+                Assert.Empty(checkpoint.NeedsImportCategories);
+                Assert.Equal(recovery.DebtId, Assert.Single(checkpoint.RecoveryDebts).Id);
+                var category = Assert.Single(checkpoint.Categories);
+                Assert.Equal(root, category.RootId);
+                Assert.Equal("Edited", category.RootName);
+                Assert.Equal(new[] { MetadataFields.Name }, category.RootLockedFields);
+                var restarted = new TuneInDirectory(() => config, (_, __) => throw new InvalidOperationException());
+                restarted.RestoreItemKeys(checkpoint);
+                Assert.Equal(root, new TuneInChannel(restarted).GetCategoryRoot(restarted.Snapshot(), "music").Id);
+            }
+            finally { store.Clear(); store.ClearRecovery(); store.ClearDiscovery(); }
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ReorderSurvivesInterruptedSettingsCheckpoint(bool failBeforeSettingsSave)
+        {
+            var config = new PluginConfiguration
+            {
+                SchemaVersion = 1, ConfigurationCompleted = true, EnableMusic = true, MusicMode = "selected",
+                Music = new List<CatalogSelection>
+                {
+                    new CatalogSelection { Id = "g1", Name = "First" },
+                    new CatalogSelection { Id = "g2", Name = "Second" }
+                }
+            };
+            var directory = new TuneInDirectory(() => config, (_, __) => throw new InvalidOperationException());
+            var channel = new TuneInChannel(directory);
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-reorder-interrupted-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            var snapshot = directory.Snapshot();
+            var root = channel.GetCategoryRoot(snapshot, "music").Id;
+            var incoming = new ConfigurationSnapshot(config).Value;
+            incoming.Music.Reverse();
+            ConfigurationSnapshot.PreserveEquivalentSelectionOrder(config, incoming);
+            FileStream locked = null;
+            TuneInRefresh Create() => new TuneInRefresh(directory, store, () => channel,
+                (_, __, ___, ____, _____) => throw new InvalidOperationException(),
+                (_, __, ___, ____) => throw new InvalidOperationException(), null);
+            try
+            {
+                store.Write(new TuneInRefreshCheckpoint { ConfigurationKey = snapshot.Key });
+                using (var refresh = Create())
+                {
+                    if (failBeforeSettingsSave)
+                        locked = new FileStream(path + ".tmp", FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+                    Assert.ThrowsAny<IOException>(() => refresh.UpdateConfiguration(() =>
+                    {
+                        config = incoming;
+                        if (!failBeforeSettingsSave)
+                            locked = new FileStream(path + ".tmp", FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+                    }));
+                }
+                locked.Dispose();
+                locked = null;
+                File.Delete(path + ".tmp");
+                Assert.Equal(snapshot.Key, directory.Snapshot().Key);
+                Assert.Equal(!failBeforeSettingsSave, store.Read().ConfigurationChangePending);
+                using (var restarted = Create())
+                {
+                    restarted.UpdateConfiguration(() => { });
+                    Assert.False(store.Read().ConfigurationChangePending);
+                    Assert.Equal(snapshot.Key, store.Read().ConfigurationKey);
+                }
+                var coldDirectory = new TuneInDirectory(() => config, (_, __) => throw new InvalidOperationException());
+                coldDirectory.RestoreItemKeys(store.Read());
+                Assert.Equal(root, new TuneInChannel(coldDirectory).GetCategoryRoot(coldDirectory.Snapshot(), "music").Id);
+            }
+            finally
+            {
+                locked?.Dispose();
+                if (File.Exists(path + ".tmp")) File.Delete(path + ".tmp");
+                store.Clear(); store.ClearRecovery(); store.ClearDiscovery();
+            }
+        }
+
+        [Fact]
+        public async Task ScopeRoundTripWithTwoStoredRootsIsAmbiguousWithoutMutatingLibrary()
+        {
+            using var fixture = new ExperimentalImportFixture(includeMusic: true);
+            fixture.Config.Music.Add(new CatalogSelection { Id = "g2", Name = "Other genre" });
+            using var refresh = fixture.Create(allowScoped: true);
+            refresh.Start();
+            await WaitUntilIdle(refresh);
+            Assert.Equal("Completed", refresh.Status().State);
+            var originalRoot = fixture.Category("music").RootId;
+
+            refresh.UpdateConfiguration(() => fixture.Config.Music.RemoveAll(selection => selection.Id == "g2"));
+            var changedRoot = fixture.Category("music").RootId;
+            Assert.NotEqual(originalRoot, changedRoot);
+            refresh.Start("music");
+            await WaitUntilIdle(refresh);
+            Assert.Equal("Completed", refresh.Status().State);
+            Assert.Equal(changedRoot, fixture.Category("music").RootId);
+
+            refresh.UpdateConfiguration(() => fixture.Config.Music.Add(
+                new CatalogSelection { Id = "g2", Name = "Other genre" }));
+            Assert.Equal(new[] { "g1", "g2" }, fixture.Config.Music.Select(item => item.Id));
+
+            var oldFolder = new Folder
+            {
+                InternalId = 2, ParentId = 1, ExternalId = originalRoot, Name = "Old edited name",
+                LockedFields = new[] { MetadataFields.Name }
+            };
+            var newFolder = new Folder
+            {
+                InternalId = 3, ParentId = 1, ExternalId = changedRoot, Name = "New edited name",
+                LockedFields = new[] { MetadataFields.Overview }
+            };
+            var library = new Mock<ILibraryManager>();
+            ConfigureLibraryIdentity(library);
+            library.Setup(api => api.GetItemList(It.IsAny<InternalItemsQuery>(), It.IsAny<CancellationToken>()))
+                .Returns((InternalItemsQuery query, CancellationToken _) => query.IncludeItemTypes?.Contains(nameof(Channel)) == true
+                    ? new BaseItem[] { new Channel { InternalId = 1, Name = "TuneIn" } }
+                    : new BaseItem[] { oldFolder, newFolder });
+            var channel = new TuneInChannel(fixture.Directory, library: library.Object);
+            foreach (var exact in new[] { false, true })
+            {
+                var error = Assert.Throws<InvalidOperationException>(() => channel.ReadCategorySnapshot(
+                    fixture.Directory.Snapshot(), "music", CancellationToken.None, requireExactInventory: exact));
+                Assert.Contains("ambiguous", error.Message);
+            }
+            refresh.Dispose();
+            var imported = false;
+            using (var guarded = new TuneInRefresh(fixture.Directory, fixture.Store, () => channel,
+                (source, folder, session, strict, token) => source.GetRefreshChannelItems(folder, session, strict, token),
+                (_, __, ___, ____) => { imported = true; return Task.CompletedTask; }, null, allowScopedImport: true))
+            {
+                guarded.Start("music");
+                await WaitUntilIdle(guarded);
+                Assert.Equal("Error", guarded.Status().State);
+                Assert.Contains("category root is ambiguous", guarded.GetFailureLog().Text);
+                Assert.False(imported);
+            }
+            Assert.Equal(originalRoot, oldFolder.ExternalId);
+            Assert.Equal(changedRoot, newFolder.ExternalId);
+            Assert.Equal("Old edited name", oldFolder.Name);
+            Assert.Equal("New edited name", newFolder.Name);
+            Assert.Equal(new[] { MetadataFields.Name }, oldFolder.LockedFields);
+            Assert.Equal(new[] { MetadataFields.Overview }, newFolder.LockedFields);
+        }
+
+        [Fact]
         public void ConfigurationMismatchShowsRecoveryAndRejectsRefreshWithoutChangingEvidence()
         {
             var config = new PluginConfiguration

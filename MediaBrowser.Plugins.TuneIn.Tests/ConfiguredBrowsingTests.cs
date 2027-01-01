@@ -28,6 +28,111 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
     {
         private static PluginConfiguration Ready() => new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true };
 
+        [Fact]
+        public void FullSettingsSavePreservesEquivalentSelectionOrderAndSignedIds()
+        {
+            var root = Path.Combine(Path.GetTempPath(), $"tunein-selection-order-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(root);
+            try
+            {
+                var paths = new Mock<MediaBrowser.Common.Configuration.IApplicationPaths>();
+                paths.SetupGet(value => value.DataPath).Returns(root);
+                paths.SetupGet(value => value.PluginConfigurationsPath).Returns(root);
+                var saved = Ready();
+                saved.EnableMusic = true;
+                saved.EnableLanguage = true;
+                saved.MusicMode = "selected";
+                saved.Music.Add(new CatalogSelection { Id = "g1", Name = "First", AncestorIds = new List<string> { "c1", "c2" } });
+                saved.Music.Add(new CatalogSelection { Id = "g2", Name = "Second" });
+                var serializer = new Mock<MediaBrowser.Model.Serialization.IXmlSerializer>();
+                serializer.SetReturnsDefault<object>(saved);
+                serializer.SetReturnsDefault<PluginConfiguration>(saved);
+                var plugin = new Plugin(paths.Object, serializer.Object);
+                typeof(MediaBrowser.Common.Plugins.BasePlugin).GetProperty("AssemblyFilePath").SetValue(plugin, typeof(Plugin).Assembly.Location);
+                plugin.SetStartupInfo(_ => { });
+                var directory = new TuneInDirectory(() => plugin.Configuration, (_, __) => throw new InvalidOperationException());
+                var before = directory.Snapshot();
+                var id = directory.Register(before, new NavigationEntry
+                    { Category = "music", SelectionId = "g1", StationId = "s1", Name = "Radio" });
+                var incoming = new ConfigurationSnapshot(plugin.Configuration).Value;
+                incoming.Music.Reverse();
+
+                plugin.SettingsLock.Set(false);
+                plugin.UpdateConfiguration(incoming);
+
+                var after = directory.Snapshot();
+                Assert.Equal(new[] { "g1", "g2" }, plugin.Configuration.Music.Select(item => item.Id));
+                Assert.Equal(before.Key, after.Key);
+                Assert.Equal(before.CategoryScopeKey("music"), after.CategoryScopeKey("music"));
+                Assert.Equal(before.CategoryScopeKey("language"), after.CategoryScopeKey("language"));
+                Assert.Equal("s1", directory.Resolve(after, id).StationId);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
+        public void EquivalentSelectionOrderPreservesEachListButNotMeaningfulChanges()
+        {
+            CatalogSelection Selection(string id) => new CatalogSelection
+                { Id = id, Name = id, Path = "path", AncestorIds = new List<string> { "c1", "c2" } };
+            var old = Ready();
+            old.LocalCities.AddRange(new[] { Selection("r1"), Selection("r2") });
+            old.Music.AddRange(new[] { Selection("g1"), Selection("g2") });
+            old.Languages.AddRange(new[] { Selection("l1"), Selection("l2") });
+            old.Locations.AddRange(new[] { Selection("r3"), Selection("r4") });
+            var incoming = new ConfigurationSnapshot(old).Value;
+            incoming.LocalCities.Reverse();
+            incoming.Music.Reverse();
+            incoming.Languages.Reverse();
+            incoming.Locations.Reverse();
+            ConfigurationSnapshot.PreserveEquivalentSelectionOrder(old, incoming);
+            Assert.Equal(new[] { "r1", "r2" }, incoming.LocalCities.Select(item => item.Id));
+            Assert.Equal(new[] { "g1", "g2" }, incoming.Music.Select(item => item.Id));
+            Assert.Equal(new[] { "l1", "l2" }, incoming.Languages.Select(item => item.Id));
+            Assert.Equal(new[] { "r3", "r4" }, incoming.Locations.Select(item => item.Id));
+
+            incoming = new ConfigurationSnapshot(old).Value;
+            incoming.Music.Reverse();
+            incoming.Music[0].AncestorIds.Reverse();
+            ConfigurationSnapshot.PreserveEquivalentSelectionOrder(old, incoming);
+            Assert.Equal(new[] { "g2", "g1" }, incoming.Music.Select(item => item.Id));
+            Assert.Equal(new[] { "c2", "c1" }, incoming.Music[0].AncestorIds);
+
+            old.Music.Add(new CatalogSelection { Id = "g1", Name = "Different" });
+            incoming = new ConfigurationSnapshot(old).Value;
+            incoming.Music.Reverse();
+            ConfigurationSnapshot.PreserveEquivalentSelectionOrder(old, incoming);
+            Assert.Equal(new[] { "Different", "g2", "g1" }, incoming.Music.Select(item => item.Name));
+        }
+
+        [Theory]
+        [InlineData("id")]
+        [InlineData("name")]
+        [InlineData("path")]
+        [InlineData("enabled")]
+        [InlineData("ancestor")]
+        public void ChangedSelectionFieldsAreNotTreatedAsReordering(string field)
+        {
+            var old = Ready();
+            old.Music.Add(new CatalogSelection { Id = "g1", Name = "First", Path = "A",
+                AncestorIds = new List<string> { "c1", "c2" } });
+            old.Music.Add(new CatalogSelection { Id = "g2", Name = "Second" });
+            var incoming = new ConfigurationSnapshot(old).Value;
+            incoming.Music.Reverse();
+            var changed = incoming.Music[0];
+            switch (field)
+            {
+                case "id": changed.Id = "g3"; break;
+                case "name": changed.Name = "Edited"; break;
+                case "path": changed.Path = "B"; break;
+                case "enabled": changed.Enabled = false; break;
+                case "ancestor": changed.AncestorIds.Add("c3"); break;
+            }
+            ConfigurationSnapshot.PreserveEquivalentSelectionOrder(old, incoming);
+            Assert.Same(changed, incoming.Music[0]);
+            Assert.Equal("g1", incoming.Music[1].Id);
+        }
+
         [Theory]
         [InlineData("", 1000)]
         [InlineData("<MaxStationCount>500</MaxStationCount>", 500)]

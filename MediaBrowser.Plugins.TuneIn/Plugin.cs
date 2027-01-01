@@ -97,6 +97,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 // Only SaveDiagnosticsIssueRepository (compare-and-swap under this gate) may change the reporting
                 // destination, so a full save from a stale tab cannot overwrite or race a newer repository save.
                 value.DiagnosticsIssueRepository = Configuration.DiagnosticsIssueRepository;
+                ConfigurationSnapshot.PreserveEquivalentSelectionOrder(Configuration, value);
                 TuneInRefreshService.UpdateConfiguration(() =>
                 {
                     var accepted = ApplyDiscoveryRiskAcceptance(Configuration, value, DateTime.UtcNow);

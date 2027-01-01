@@ -424,6 +424,14 @@ remain subject to import verification and recovery.
 - With a compatible complete baseline, a category scope change preserves
   unrelated categories' identities and marks the changed category for import.
   Some changes still require a shared import.
+- Saving only a reordered set of otherwise identical city, genre, language or
+  location selections retains the previous traversal order and scope identities.
+  Different entries with the same ID remain order-sensitive. This does not
+  restore historical identities or deleted entries after removing and re-adding
+  a selection.
+- If a refresh finds multiple roots for the same category, it stops rather than
+  merging or re-identifying them. The private refresh log reports the ambiguous
+  root; preserve the library and investigate before retrying.
 
 ### Queue and recovery
 

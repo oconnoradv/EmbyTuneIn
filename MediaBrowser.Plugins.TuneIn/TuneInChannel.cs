@@ -274,7 +274,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     || item.ExternalId == rootId)).ToArray();
             if (roots.Length == 0) return null;
             var exactRoots = roots.Where(item => item.ExternalId == rootId).ToArray();
-            if (exactRoots.Length > 1)
+            if (roots.Length > 1)
                 throw new InvalidOperationException("The stored TuneIn category root is ambiguous.");
             if (requireExactInventory && (roots.Length != 1 || !(roots[0] is Folder)
                 || roots[0].ParentId != channel.InternalId || roots[0].ExternalId != rootId))

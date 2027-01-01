@@ -120,6 +120,42 @@ namespace MediaBrowser.Plugins.TuneIn
             else value.LocalCities = selections;
         }
 
+        internal static void PreserveEquivalentSelectionOrder(PluginConfiguration previous, PluginConfiguration current)
+        {
+            current.LocalCities = PreviousOrder(previous.LocalCities, current.LocalCities);
+            current.Music = PreviousOrder(previous.Music, current.Music);
+            current.Languages = PreviousOrder(previous.Languages, current.Languages);
+            current.Locations = PreviousOrder(previous.Locations, current.Locations);
+        }
+
+        private static List<CatalogSelection> PreviousOrder(List<CatalogSelection> previous, List<CatalogSelection> current)
+        {
+            if (previous == null || current == null || previous.Count != current.Count
+                || previous.Any(item => item == null) || current.Any(item => item == null))
+                return current;
+
+            // Different entries sharing an ID have meaningful first-wins ordering.
+            if (previous.GroupBy(item => item.Id, StringComparer.Ordinal).Any(group =>
+                group.Skip(1).Any(item => !SameSelection(group.First(), item))))
+                return current;
+
+            var remaining = new List<CatalogSelection>(current);
+            var ordered = new List<CatalogSelection>(current.Count);
+            foreach (var selection in previous)
+            {
+                var index = remaining.FindIndex(item => SameSelection(selection, item));
+                if (index < 0) return current;
+                ordered.Add(remaining[index]);
+                remaining.RemoveAt(index);
+            }
+            return ordered;
+        }
+
+        private static bool SameSelection(CatalogSelection left, CatalogSelection right) =>
+            left.Id == right.Id && left.Name == right.Name && left.Path == right.Path && left.Enabled == right.Enabled
+            && (left.AncestorIds == null ? right.AncestorIds == null
+                : right.AncestorIds != null && left.AncestorIds.SequenceEqual(right.AncestorIds, StringComparer.Ordinal));
+
         private static bool UsesSelectedSelections(PluginConfiguration value, string category)
         {
             if (!SelectionCategories.Contains(category)) return false;
