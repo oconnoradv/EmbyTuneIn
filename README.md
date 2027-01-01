@@ -5,6 +5,9 @@
 
 # TuneIn
 
+**Try it in your browser:** [interactive demo](https://www.oconnoradv.com/tunein-for-emby-plugin-demonstration/) (simulation with sample data; shows this fork's Control Panel and catalog refresh).<br>
+More demos: [My Open-Source Software Demonstrations](https://www.oconnoradv.com/open-source-software-demonstrations/)
+
 An Emby channel plugin for browsing and playing TuneIn radio and podcasts. This
 fork works on reliability, discovery performance and administration.
 
