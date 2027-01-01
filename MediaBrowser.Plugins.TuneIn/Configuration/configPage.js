@@ -2897,9 +2897,10 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             var active = status.Busy && status.State === 'Running' && !status.SharedImport && status.Category === item.Category;
             var state = !active && (status.QueuedRequests || []).includes(item.Category) ? 'Queued' : item.State;
             var row = rows.get(item.Category);
-            var reconcile = !status.Busy && (status.RecoveryDebts || []).some(function (debt) {
+            var debts = status.RecoveryDebts || [];
+            var reconcile = !status.Busy && (debts.length ? debts.some(function (debt) {
                 return debt.ImportWasScoped && debt.Category === item.Category;
-            });
+            }) : status.DirtyImportWasScoped && status.DirtyCategory === item.Category);
             row.control.textContent = reconcile ? messages.reconcileAction : displayText('Refresh');
             row.control.setAttribute('aria-label', formatMessage(reconcile ? 'reconcileCategory' : 'refreshCategory',
                 { category: categoryLabel(item.Name) }));

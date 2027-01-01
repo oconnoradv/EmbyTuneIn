@@ -5518,8 +5518,39 @@ test('scoped reconciliation highlights only the affected category and overall re
     await visit;
     assert.equal(app.instance.refreshCategoryRows.get('talk').row.attributes['data-outcome'], 'NeedsRefresh');
     assert.equal(app.instance.refreshCategoryRows.get('sports').row.attributes['data-outcome'], 'Completed');
+    assert.equal(app.instance.refreshCategoryRows.get('talk').control.textContent, 'Reconcile');
+    assert.equal(app.instance.refreshCategoryRows.get('talk').control.attributes['aria-label'], 'Reconcile Talk');
+    assert.equal(app.instance.refreshCategoryRows.get('sports').control.textContent, 'Refresh');
     assert.equal(app.elements['.tuneInRefresh'].attributes['data-outcome'], 'NeedsRefresh');
     assert.equal(app.elements['.refreshOverall'].textContent, ' - Overall: refresh needed');
+});
+
+test('category action tracks recovery status changes without reloading', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true });
+    const category = { Category: 'talk', Name: 'Talk', State: 'Imported' };
+    const status = { State: 'Completed', SettingsLocked: true, HasCompleteBaseline: true,
+        Categories: [category] };
+    app.refresh[0].resolve(status);
+    await visit;
+    const control = app.instance.refreshCategoryRows.get('talk').control;
+    assert.equal(control.textContent, 'Refresh');
+    app.timers.get(app.instance.refreshTimer).handler();
+    app.refresh.at(-1).resolve({ ...status, RecoveryDebts: [
+        { Category: 'talk', ImportWasScoped: true, CategoryEnabled: true }
+    ] });
+    await settle();
+    assert.equal(app.instance.refreshCategoryRows.get('talk').control, control);
+    assert.equal(control.textContent, 'Reconcile');
+    assert.equal(control.attributes['aria-label'], 'Reconcile Talk');
+    app.timers.get(app.instance.refreshTimer).handler();
+    app.refresh.at(-1).resolve(status);
+    await settle();
+    assert.equal(control.textContent, 'Refresh');
+    assert.equal(control.attributes['aria-label'], 'Refresh Talk');
+    app.instance.onPause();
 });
 
 test('recovery preview shows each outstanding scope including disabled categories', async () => {

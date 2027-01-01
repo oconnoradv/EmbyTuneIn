@@ -6613,6 +6613,60 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             finally { File.Delete(path); }
         }
 
+        [Fact]
+        public async Task FourthDiscoveryInterruptionPreservesNewlyAdmittedPagesForManualResume()
+        {
+            var config = new PluginConfiguration { SchemaVersion = 1, ConfigurationCompleted = true, EnableTalk = true };
+            var now = DateTime.UtcNow;
+            var failed = new HashSet<string>();
+            var requests = new List<string>();
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-fourth-interruption-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            var directory = new TuneInDirectory(() => config, (request, token) =>
+            {
+                var id = request.Parameters.GetValueOrDefault("id") ?? "root";
+                requests.Add(id);
+                if (id != "root" && failed.Add(id))
+                    throw new IOException("Provider connection interrupted.");
+                var next = id == "root" ? "c1" : "c" + (int.Parse(id.Substring(1)) + 1);
+                return Task.FromResult(XDocument.Parse(id == "c4"
+                    ? "<opml><body><outline type='audio' guide_id='s1' text='Radio'/></body></opml>"
+                    : "<opml><body><outline type='link' URL='https://opml.radiotime.com/Browse.ashx?id="
+                        + next + "'/></body></opml>"));
+            });
+            var channel = new TuneInChannel(directory);
+            var imports = 0;
+            try
+            {
+                using var refresh = new TuneInRefresh(directory, store, () => channel,
+                    (c, folder, session, strict, token) => c.GetRefreshChannelItems(folder, session, strict, token),
+                    (_, staged, __, token) =>
+                    {
+                        ReadStagedTree(staged, token);
+                        imports++;
+                        return Task.CompletedTask;
+                    }, null, clock: () => now);
+                refresh.Start("talk");
+                await WaitUntilIdle(refresh, TimeSpan.FromSeconds(30));
+
+                Assert.Equal("Error", refresh.Status().State);
+                Assert.Contains("interruption retry limit reached", refresh.Status().Phase);
+                Assert.Equal(4, failed.Count);
+                Assert.Equal(4, store.ReadDiscovery(directory.Snapshot().DiscoveryKey, "talk", now,
+                    TimeSpan.FromHours(48)).Pages.Count);
+                Assert.Equal(0, imports);
+
+                refresh.Start("talk");
+                await WaitUntilIdle(refresh, TimeSpan.FromSeconds(30));
+                Assert.Equal("Completed", refresh.Status().State);
+                Assert.True(refresh.Status().Resumed);
+                Assert.Equal(1, imports);
+                Assert.Equal(1, requests.Count(id => id == "root"));
+                Assert.Equal(2, requests.Count(id => id == "c4"));
+            }
+            finally { store.Clear(); store.ClearDiscovery(); store.ClearRecovery(); }
+        }
+
         [Theory]
         [InlineData(false, true, 12, 47)]
         [InlineData(true, true, 12, 47)]
