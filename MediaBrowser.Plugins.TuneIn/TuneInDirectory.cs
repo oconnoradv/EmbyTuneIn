@@ -62,6 +62,13 @@ namespace MediaBrowser.Plugins.TuneIn
             }
         }
 
+        internal string CompleteSettingsKey()
+        {
+            using (var hash = SHA256.Create())
+                return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(SerializeConfiguration(Value))))
+                    .Replace("-", "");
+        }
+
         private static XmlSerializer CreateScopeSerializer()
         {
             // Preserve the legacy XML identity, including its readiness fields and element order.

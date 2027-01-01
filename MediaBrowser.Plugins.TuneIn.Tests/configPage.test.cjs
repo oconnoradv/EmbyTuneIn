@@ -70,6 +70,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.progressiveMaximumPasses': new Element('input'), '.storedLibraryObservationSeconds': new Element('input') };
     for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.includeMusicSubgenres', '.allowPartialCatalogImport', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableOverlappedCategoryDiscovery', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
         '.loginFields', '.globalFields', '.advancedFields', '.configurationFields', '.button-submit', '.status', '.refreshStatus', '.refreshAnnouncement', '.refreshError',
+        '.rootRecovery', '.rootRecoveryTitle', '.rootRecoveryInstructions', '.rootRecoveryVerify', '.rootInspect', '.rootReportStatus', '.rootReportList', '.rootRetry',
         '.catalogRefreshPrompt', '.settingsChangeNotice', '.stationDeletionNotice', '.libraryLanguageRefreshNotice', '.playbackSecurityWarning', '.channelScheduleDialog', '.channelScheduleText',
         '.scheduleChanges', '.scheduleCheckStatus', '.scheduleSaveStatus', '.scheduleSaveControls', '.scheduleSettingsSave',
         '.discoveryRiskDialog', '.discoveryRiskAccepted', '.discoveryRiskConfirm', '.discoveryRiskCancel', '.discoveryRiskUpgradeNotice', '.discoveryRiskPartialRequirement',
@@ -4987,6 +4988,62 @@ test('Catalog Refresh can be opened, collapsed and reopened with fresh status', 
     assert.equal(list.childNodes[1], sports);
     assert.match(sports.textContent, /Sports.*Imported/);
     assert.equal(control(sports).disabled, false);
+});
+
+test('root guidance renders verified names as text and retries only after inspection', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({});
+    const categories = [{ Category: 'talk', Name: 'Talk' }];
+    const failure = { State: 'Error', Busy: false, Category: 'talk',
+        ErrorCode: 'TuneInRootIdentityConflictException', Categories: categories };
+    app.refresh[0].resolve(failure);
+    await visit;
+    assert.equal(app.elements['.rootRecovery'].hidden, false);
+    assert.match(app.elements['.rootRecoveryInstructions'].textContent, /Back up.*recovery/i);
+    const check = app.elements['.rootInspect'].handlers.click();
+    const request = app.refresh.at(-1);
+    assert.equal(request.options.url.route, 'TuneIn/Refresh/CategoryRoots');
+    assert.equal(request.options.url.params.Category, 'talk');
+    request.resolve({ Category: 'talk', Token: 'report', CanRetry: true, Roots: [{
+        Name: '<img src=x>', ItemId: 'item-id', IsCurrent: true, IsLocked: true, LockedFields: ['Name']
+    }] });
+    await check;
+    const entry = app.elements['.rootReportList'].childNodes[0];
+    assert.match(entry.textContent, /<img src=x>.*item-id.*current.*locked/i);
+    assert.equal(entry.childNodes.length, 0);
+    assert.equal(app.elements['.rootRetry'].disabled, false);
+    const retry = app.elements['.rootRetry'].handlers.click();
+    const retryRequest = app.refresh.at(-1);
+    assert.equal(retryRequest.options.url.route, 'TuneIn/Refresh/CategoryRoots/Retry');
+    assert.equal(retryRequest.options.url.params.Token, 'report');
+    retryRequest.resolve({ ...failure, RecoveryCategory: 'sports', RecoveryId: 'debt', RecoveryChoiceRequired: true });
+    await retry;
+    assert.equal(app.elements['.tuneInRefreshRecoveryDialog'].open, true);
+    const choice = app.elements['.refreshResumeFirst'].handlers.click();
+    const chosenRequest = app.refresh.at(-1);
+    assert.equal(chosenRequest.options.url.route, 'TuneIn/Refresh/CategoryRoots/Retry');
+    assert.equal(chosenRequest.options.url.params.ExpectedRecoveryId, 'debt');
+    chosenRequest.resolve({ State: 'Running', Busy: true, Categories: categories });
+    await choice;
+});
+
+test('a late root report cannot revive a paused view', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'Error', Category: 'talk', ErrorCode: 'TuneInRootIdentityConflictException',
+        Categories: [{ Category: 'talk', Name: 'Talk' }] });
+    await visit;
+    const check = app.elements['.rootInspect'].handlers.click();
+    const request = app.refresh.at(-1);
+    app.instance.onPause();
+    request.resolve({ Category: 'talk', Token: 'old', CanRetry: true, Roots: [{ Name: 'Old' }] });
+    await check;
+    assert.equal(app.elements['.rootRetry'].disabled, true);
+    assert.equal(app.elements['.rootReportList'].childNodes.length, 0);
 });
 
 for (const resume of [true, false]) {

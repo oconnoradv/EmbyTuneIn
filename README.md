@@ -435,6 +435,44 @@ remain subject to import verification and recovery.
   existing folders and any recovery records; no automatic cleanup resolves the
   conflict. Compatible multiple-root inventories can still merge. This check
   does not lock Emby's library against changes after the inventory is read.
+
+#### Resolving a category-root conflict
+
+The conflict concerns category folders, not necessarily a particular station.
+The plugin does not delete folders to resolve it. When this warning appears,
+an administrator can open **Catalog Refresh**, choose **Inspect or recheck
+folders**, and review the verified category roots, their Emby item IDs, names,
+locks and current-root designation. Unknown roots are not identified as safe
+targets and prevent retry through this diagnostic.
+
+1. Make a restorable backup of the complete Emby state and the TuneIn refresh
+   state, including `TuneIn.refresh.xml`, its `.recovery`, `.schedule` and
+   `.discovery.*` sidecars, and any legacy `.discovery` file. Follow Emby's
+   backup instructions; stop the server when copying live database files.
+2. Compare the displayed names and item IDs with the actual folders in Emby,
+   including their descendants and edits. If you cannot establish which folder
+   is which, stop and seek help. Availability of a suitable folder deletion
+   action in Emby has **not** been verified; do not assume one exists.
+3. If an appropriate Emby action is available and you accept its consequences,
+   manually remove unwanted verified category roots until at most one remains,
+   preferably retaining the root marked current. Never act on an unverified
+   folder. Deleting a root can remove descendants, custom names and locks, and
+   break favorites, playlists and other references. Rebuilding does not promise
+   to restore them. The plugin does not perform this deletion.
+4. Return to the warning and select **Inspect or recheck folders** again, then
+   **Retry category refresh** if enabled. The report expires after five minutes;
+   the plugin rechecks configuration and root inventory before starting. Other
+   Emby activity can still change the library after that check. Resolve any
+   recovery choice through the normal prompt; inspecting or retrying never
+   discards recovery records just to unblock the interface.
+
+If the current root is absent, its edits may not transfer. With no verified
+root, saved entries may reappear on retry rather than producing a clean slate.
+Other metadata conflicts, incomplete discovery, configuration changes or
+outstanding recovery can still prevent a successful import or reconciliation.
+The diagnostic and retry have not been verified against a live Emby server.
+Translations of the new guidance are AI drafts and have not been human-reviewed.
+
 ### Queue and recovery
 
 - One refresh runs at a time, with up to two waiting. **Cancel refresh**

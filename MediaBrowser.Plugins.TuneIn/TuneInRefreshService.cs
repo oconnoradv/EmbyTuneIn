@@ -69,6 +69,23 @@ namespace MediaBrowser.Plugins.TuneIn
         public bool? ResumeFirst { get; set; }
     }
 
+    [Route("/TuneIn/Refresh/CategoryRoots", "GET")]
+    [Authenticated(Roles = "Admin")]
+    public sealed class GetTuneInCategoryRoots : IReturn<TuneInCategoryRootReport>
+    {
+        public string Category { get; set; }
+    }
+
+    [Route("/TuneIn/Refresh/CategoryRoots/Retry", "POST")]
+    [Authenticated(Roles = "Admin")]
+    public sealed class RetryTuneInCategoryRoots : IReturn<TuneInRefreshStatus>
+    {
+        public string Category { get; set; }
+        public string Token { get; set; }
+        public string ExpectedRecoveryId { get; set; }
+        public bool? ResumeFirst { get; set; }
+    }
+
     [Route("/TuneIn/Refresh/Cancel", "POST")]
     [Authenticated(Roles = "Admin")]
     public sealed class CancelTuneInRefresh : IReturn<TuneInRefreshStatus> { }
@@ -242,6 +259,19 @@ namespace MediaBrowser.Plugins.TuneIn
             var status = refresh.Start(request.Category, request.ExpectedRecoveryId, request.ResumeFirst);
             status.HasRefreshBeenStarted = true;
             return status;
+        }
+
+        public TuneInCategoryRootReport Get(GetTuneInCategoryRoots request)
+        {
+            EnsureAdmin();
+            return refresh.InspectCategoryRoots(request.Category);
+        }
+
+        public TuneInRefreshStatus Post(RetryTuneInCategoryRoots request)
+        {
+            EnsureAdmin();
+            return refresh.RetryAfterRootInspection(request.Category, request.Token,
+                request.ExpectedRecoveryId, request.ResumeFirst);
         }
 
         public TuneInRefreshStatus Post(CancelTuneInRefresh request)

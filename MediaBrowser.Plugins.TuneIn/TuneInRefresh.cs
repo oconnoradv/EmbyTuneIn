@@ -233,6 +233,11 @@ namespace MediaBrowser.Plugins.TuneIn
         private readonly TuneInLibraryCleanup libraryCleanup;
         private readonly bool allowScopedImport;
         private TuneInLibraryCleanup.Plan cleanupPlan;
+        private string rootReportToken;
+        private string rootReportCategory;
+        private string rootReportConfiguration;
+        private string[] rootReportIdentities;
+        private DateTime rootReportExpires;
         private string cleanupToken;
         private DateTime cleanupExpires;
         private TuneInCleanupStatus cleanup = new TuneInCleanupStatus();
@@ -444,6 +449,51 @@ namespace MediaBrowser.Plugins.TuneIn
                     recentPagesCategory = null;
                 }
                 return Status();
+            }
+        }
+
+        internal TuneInCategoryRootReport InspectCategoryRoots(string category)
+        {
+            lock (gate)
+            {
+                EnsureIdentityAvailable();
+                EnsureNoCleanup();
+                if (disposed || work != null && !work.IsCompleted || maintenanceActive || backupBusy())
+                    throw new InvalidOperationException("Wait for active work before inspecting category roots.");
+                var snapshot = directory.Snapshot();
+                var channel = getChannel() ?? throw new InvalidOperationException("The TuneIn channel is not registered.");
+                var inspection = channel.InspectCategoryRoots(snapshot, category, CancellationToken.None);
+                rootReportToken = Guid.NewGuid().ToString("N");
+                rootReportCategory = category;
+                rootReportConfiguration = snapshot.CompleteSettingsKey();
+                rootReportIdentities = inspection.Identities;
+                rootReportExpires = clock().AddMinutes(5);
+                inspection.Report.Token = rootReportToken;
+                return inspection.Report;
+            }
+        }
+
+        internal TuneInRefreshStatus RetryAfterRootInspection(string category, string token,
+            string expectedRecoveryId = null, bool? resumeFirst = null)
+        {
+            lock (gate)
+            {
+                if (string.IsNullOrEmpty(token) || token != rootReportToken || category != rootReportCategory
+                    || clock() >= rootReportExpires)
+                    throw new InvalidOperationException("The category root report is no longer current. Recheck it.");
+                EnsureIdentityAvailable();
+                EnsureNoCleanup();
+                if (disposed || work != null && !work.IsCompleted || maintenanceActive || backupBusy())
+                    throw new InvalidOperationException("Wait for active work before retrying.");
+                var snapshot = directory.Snapshot();
+                var channel = getChannel() ?? throw new InvalidOperationException("The TuneIn channel is not registered.");
+                var current = channel.InspectCategoryRoots(snapshot, category, CancellationToken.None);
+                if (snapshot.CompleteSettingsKey() != rootReportConfiguration || !current.Report.CanRetry
+                    || !current.Identities.SequenceEqual(rootReportIdentities))
+                    throw new InvalidOperationException("The category root report changed or still has unresolved conflicts. Recheck it.");
+                var result = Start(category, expectedRecoveryId, resumeFirst);
+                if (!result.RecoveryChoiceRequired) rootReportToken = null;
+                return result;
             }
         }
 

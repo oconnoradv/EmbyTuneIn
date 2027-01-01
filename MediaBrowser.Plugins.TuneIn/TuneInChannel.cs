@@ -26,6 +26,25 @@ namespace MediaBrowser.Plugins.TuneIn
             : base("Multiple TuneIn category roots have names or locks that cannot be safely preserved; import cannot proceed.") { }
     }
 
+    public sealed class TuneInCategoryRootReport
+    {
+        public string Category { get; set; }
+        public TuneInCategoryRootInfo[] Roots { get; set; }
+        public int UnverifiedRoots { get; set; }
+        public bool AmbiguousCurrent { get; set; }
+        public bool CanRetry { get; set; }
+        public string Token { get; set; }
+    }
+
+    public sealed class TuneInCategoryRootInfo
+    {
+        public string ItemId { get; set; }
+        public string Name { get; set; }
+        public bool IsLocked { get; set; }
+        public string[] LockedFields { get; set; }
+        public bool IsCurrent { get; set; }
+    }
+
     public class TuneInChannel : IChannel, IRequiresMediaInfoCallback, IHasChannelFeatures
     {
         private static readonly ImageType[] ChannelImageTypes = { ImageType.Thumb, ImageType.Backdrop, ImageType.Primary };
@@ -262,6 +281,67 @@ namespace MediaBrowser.Plugins.TuneIn
 
         internal int? CountCategoryStations(string folderId, CancellationToken token) =>
             CategoryStationIds(folderId, token)?.Count;
+
+        internal (TuneInCategoryRootReport Report, string[] Identities) InspectCategoryRoots(
+            ConfigurationSnapshot snapshot, string category, CancellationToken token)
+        {
+            if (library == null) throw new InvalidOperationException("The TuneIn library is unavailable.");
+            directory.CheckCurrent(snapshot, token);
+            if (!snapshot.Enabled(category))
+                throw new InvalidOperationException("The requested category is not enabled.");
+            var channel = TuneInLibraryIdentity.Require(library);
+            var rootId = GetCategoryRoot(snapshot, category).Id;
+            var items = library.GetItemList(new InternalItemsQuery
+            {
+                ParentIds = new[] { channel.InternalId }, IsFolder = true, Recursive = false,
+                Limit = TuneInStagedImport.MaxFolders + 1
+            }, token);
+            if (items.Length > TuneInStagedImport.MaxFolders)
+                throw new InvalidOperationException("The TuneIn channel exceeds its root folder limit.");
+            var verified = new List<BaseItem>();
+            var unverified = 0;
+            var seen = new HashSet<long>();
+            foreach (var item in items)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!(item is Folder) || item.ParentId != channel.InternalId || item.InternalId <= 0
+                    || !seen.Add(item.InternalId))
+                    throw new InvalidOperationException("The TuneIn root inventory is ambiguous.");
+                var owner = TuneInDirectory.GeneratedCategory(snapshot, item.ExternalId, true);
+                if (owner == null) unverified++;
+                else if (owner == category) verified.Add(item);
+            }
+            var ordered = verified.OrderBy(item => item.InternalId).ToArray();
+            var report = new TuneInCategoryRootReport
+            {
+                Category = category,
+                UnverifiedRoots = unverified,
+                AmbiguousCurrent = ordered.Count(item => item.ExternalId == rootId) > 1,
+                Roots = ordered.Select(item => new TuneInCategoryRootInfo
+                {
+                    ItemId = item.Id != Guid.Empty ? item.Id.ToString("N") : item.InternalId.ToString(),
+                    Name = item.Name ?? "",
+                    IsLocked = item.IsLocked,
+                    LockedFields = (item.LockedFields ?? Array.Empty<MetadataFields>())
+                        .Select(field => field.ToString()).OrderBy(field => field, StringComparer.Ordinal).ToArray(),
+                    IsCurrent = item.ExternalId == rootId
+                }).ToArray()
+            };
+            if (report.Roots.Any(item => string.IsNullOrEmpty(item.ItemId))
+                || report.Roots.Select(item => item.ItemId).Distinct(StringComparer.Ordinal).Count() != report.Roots.Length)
+                throw new InvalidOperationException("The TuneIn root identifiers are ambiguous.");
+            var conflicts = ordered.Length > 1 && (ordered.Skip(1).Any(item => !SameStoredNameAndLocks(item, ordered[0]))
+                || !ordered.Any(item => item.ExternalId == rootId) && ordered.Any(item => item.IsLocked
+                    || (item.LockedFields?.Length ?? 0) != 0
+                    || (item.Name ?? "") != (directory.Resolve(snapshot, rootId).Name ?? "")));
+            report.CanRetry = unverified == 0 && !report.AmbiguousCurrent && !conflicts;
+            directory.CheckCurrent(snapshot, token);
+            var identities = ordered.Select(item => string.Join("\0", item.InternalId.ToString(), item.Id.ToString("N"),
+                item.ExternalId, item.Name ?? "", item.IsLocked.ToString(),
+                string.Join(",", (item.LockedFields ?? Array.Empty<MetadataFields>()).OrderBy(field => field))))
+                .Concat(new[] { unverified.ToString(), channel.InternalId.ToString() }).ToArray();
+            return (report, identities);
+        }
 
         internal TuneInCategorySnapshot ReadCategorySnapshot(ConfigurationSnapshot snapshot, string category, CancellationToken token,
             TuneInCategorySnapshot previous = null, bool requireExactInventory = false)

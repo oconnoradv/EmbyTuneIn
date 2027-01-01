@@ -2685,6 +2685,29 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             description += formatMessage('httpResult', { code: status.LastHttpStatus, reason: label });
         }
         else if (status.ErrorCode) description += '. ' + refreshErrorLabel(status.ErrorCode);
+        var rootRecovery = instance.view.querySelector('.rootRecovery');
+        var rootCategory = status.ErrorCode === 'TuneInRootIdentityConflictException' && !status.Busy
+            && (status.Categories || []).some(function (item) { return item.Category === status.Category; })
+            ? status.Category : null;
+        rootRecovery.hidden = !rootCategory;
+        if (!rootCategory || instance.rootReport && instance.rootReport.Category !== rootCategory) {
+            instance.rootReport = null;
+            instance.rootReportRequest = null;
+            instance.rootInspectPending = false;
+            instance.view.querySelector('.rootReportList').textContent = '';
+            instance.view.querySelector('.rootReportStatus').textContent = '';
+            instance.view.querySelector('.rootRetry').disabled = true;
+        }
+        instance.view.querySelector('.rootRecoveryTitle').textContent =
+            localizedText('root.title', 'Review category folders');
+        instance.view.querySelector('.rootRecoveryInstructions').textContent = localizedText('root.instructions',
+            'Back up Emby and all TuneIn refresh, discovery and recovery state first. Review each verified folder and its descendants. If Emby offers a delete action, you may manually remove unwanted category folders; leave the current folder when possible. Deletion can remove descendants, names and locks, and break favorites, playlists and references. Emby may not offer this action. Recheck afterward; discovery may remain limited. Other Emby activity can change the library during this process. Do not delete TuneIn state files.');
+        instance.view.querySelector('.rootRecoveryVerify').textContent = localizedText('root.verify',
+            'Match the displayed name and Emby item ID before taking action. If you cannot verify a folder or Emby does not offer a suitable action, stop and seek help. Leave at most one verified folder for this category.');
+        instance.view.querySelector('.rootReportList').setAttribute('aria-label',
+            localizedText('root.list', 'Verified category folders'));
+        instance.view.querySelector('.rootInspect').textContent = localizedText('root.inspect', 'Inspect or recheck folders');
+        instance.view.querySelector('.rootRetry').textContent = localizedText('root.retry', 'Retry category refresh');
         if (status.ImportMayHavePartiallyApplied && status.Phase !== 'Importing')
             description += localizedText("inline.30a0297564bf59820396", '. An interrupted import may have changed Emby metadata.');
         var storedLibrarySummary = !status.Busy ? (status.Categories || []).map(function (item) {
@@ -3270,6 +3293,9 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         }
         instance.view.querySelector('.refreshStart').disabled = blocked('all') || !(status.Categories || []).length;
         instance.view.querySelector('.discoveryFreshAll').disabled = cannotStart || !status || status.Busy;
+        var rootBlocked = cannotStart || !status || status.Busy || instance.rootInspectPending;
+        instance.view.querySelector('.rootInspect').disabled = !!rootBlocked;
+        instance.view.querySelector('.rootRetry').disabled = !!rootBlocked || !instance.rootReport || !instance.rootReport.CanRetry;
         instance.view.querySelector('.refreshCancel').disabled = !available || !instance.refreshBusy || !!instance.refreshAction;
         instance.view.querySelector('.refreshLogButton').disabled = !available || !hasRefreshReport(status)
             || status.Busy || !status.FinishedUtc || !!instance.refreshAction || !!instance.refreshLogAction;
@@ -3511,15 +3537,100 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         return category ? categoryLabel(category.Name) : key === 'all' ? localizedText("inline.b64a83d75d2d3378858a", 'All enabled categories') : key;
     }
 
-    function showRecoveryChoice(instance, status, category) {
+    function showRecoveryChoice(instance, status, category, rootToken) {
         var dialog = instance.view.querySelector('.tuneInRefreshRecoveryDialog');
         var previous = refreshName(status, status.RecoveryCategory);
         var requested = refreshName(status, category);
-        instance.refreshRecovery = { category: category, id: status.RecoveryId };
+        instance.refreshRecovery = { category: category, id: status.RecoveryId, rootToken: rootToken };
         instance.view.querySelector('.refreshRecoveryText').textContent =
             formatMessage('recoveryChoice', { previous: previous, requested: requested }) +
             (status.DirtyCategory ? localizedText("inline.2ec3e763fcdc6951f29b", ' Emby still needs a complete catalog import to repair the interruption.') : '');
         if (!dialog.open) dialog.showModal();
+    }
+
+    function inspectRoots(instance) {
+        var status = instance.refreshStatus, category = status && status.Category;
+        if (!instance.refreshVisible || !instance.refreshSection.open || instance.refreshBusy || instance.rootInspectPending
+            || instance.refreshAction || instance.saving || maintenanceInProgress(instance) || !category
+            || status.ErrorCode !== 'TuneInRootIdentityConflictException') return;
+        var view = instance.view, epoch = instance.viewEpoch, request = {};
+        instance.rootReport = null;
+        instance.rootReportRequest = request;
+        instance.rootInspectPending = true;
+        refreshControls(instance, instance.refreshAvailable);
+        view.querySelector('.rootRetry').disabled = true;
+        view.querySelector('.rootReportList').textContent = '';
+        view.querySelector('.rootReportStatus').textContent = localizedText('root.checking', 'Checking category folders...');
+        return ApiClient.ajax({
+            type: 'GET', dataType: 'json', url: ApiClient.getUrl('TuneIn/Refresh/CategoryRoots', { Category: category })
+        }).then(function (report) {
+            if (epoch !== instance.viewEpoch || instance.rootReportRequest !== request || !instance.refreshVisible
+                || !instance.refreshStatus || instance.refreshStatus.Busy || instance.refreshStatus.Category !== category
+                || instance.refreshStatus.ErrorCode !== 'TuneInRootIdentityConflictException') return;
+            instance.rootReport = report;
+            var list = view.querySelector('.rootReportList');
+            (report.Roots || []).forEach(function (root) {
+                var item = document.createElement('li');
+                item.textContent = localizedText('root.entry', '{name} — Emby item ID: {id}; {kind}; {locks}', {
+                    name: root.Name, id: root.ItemId,
+                    kind: root.IsCurrent ? localizedText('root.current', 'current folder') : localizedText('root.other', 'other verified folder'),
+                    locks: root.IsLocked ? localizedText('root.locked', 'entire item locked') :
+                        (root.LockedFields || []).length ? localizedText('root.fields', 'Locked fields: {fields}', { fields: root.LockedFields.join(', ') }) :
+                            localizedText('root.unlocked', 'no locks')
+                });
+                if (root.IsLocked && (root.LockedFields || []).length)
+                    item.textContent += ' ' + localizedText('root.fields', 'Locked fields: {fields}', { fields: root.LockedFields.join(', ') });
+                list.appendChild(item);
+            });
+            view.querySelector('.rootReportStatus').textContent = report.UnverifiedRoots
+                ? localizedText('root.unverified', 'Unverified folders exist in the channel. Do not delete them; contact the maintainer.')
+                : report.AmbiguousCurrent ? localizedText('root.ambiguous', 'More than one folder has the current identity. Do not choose one without further review.')
+                : !report.Roots.length ? localizedText('root.empty', 'No verified category folder remains. Retrying may restore saved entries; recovery can remain outstanding.')
+                : !report.CanRetry ? localizedText('root.conflict', 'These folders still have conflicting names or locks. Review them before retrying.')
+                : !report.Roots.some(function (root) { return root.IsCurrent; })
+                    ? localizedText('root.noCurrent', 'The current category folder is absent. Existing edits may not transfer, and recovery can remain outstanding.')
+                    : localizedText('root.ready', 'The root-name and lock check can pass. Other conflicts or recovery may still block the refresh.');
+        }).catch(function () {
+            if (epoch === instance.viewEpoch && instance.rootReportRequest === request)
+                view.querySelector('.rootReportStatus').textContent =
+                    localizedText('root.failed', 'Could not verify the folder inventory. Do not delete any folders based on this report; check refresh status and seek help.');
+        }).then(function () {
+            if (instance.rootReportRequest === request) {
+                instance.rootInspectPending = false;
+                if (epoch === instance.viewEpoch) refreshControls(instance, instance.refreshAvailable);
+            }
+        });
+    }
+
+    function retryRoots(instance, recovery) {
+        var report = instance.rootReport, view = instance.view;
+        if (!report || !report.CanRetry || instance.refreshAction || instance.refreshBusy || instance.saving
+            || maintenanceInProgress(instance) || instance.rootInspectPending
+            || !instance.refreshVisible || !instance.refreshSection.open) return;
+        var epoch = instance.viewEpoch, category = report.Category;
+        var params = { Category: category, Token: report.Token };
+        if (recovery) { params.ExpectedRecoveryId = recovery.id; params.ResumeFirst = recovery.resume; }
+        instance.refreshAction = true;
+        instance.refreshGeneration = (instance.refreshGeneration || 0) + 1;
+        view.querySelector('.rootRetry').disabled = true;
+        refreshControls(instance, false);
+        return ApiClient.ajax({
+            type: 'POST', dataType: 'json', url: ApiClient.getUrl('TuneIn/Refresh/CategoryRoots/Retry', params)
+        }).then(function (status) {
+            if (epoch !== instance.viewEpoch) return;
+            renderRefresh(instance, status);
+            if (status.RecoveryChoiceRequired) showRecoveryChoice(instance, status, category, report.Token);
+        }).catch(function () {
+            if (epoch === instance.viewEpoch) {
+                instance.rootReport = null;
+                view.querySelector('.rootReportStatus').textContent =
+                    localizedText('root.stale', 'The report changed or retry could not start. Recheck the folders and recovery status.');
+            }
+        }).then(function () {
+            instance.refreshAction = false;
+            if (epoch === instance.viewEpoch) refreshControls(instance, instance.refreshAvailable);
+            if (instance.refreshVisible) pollStatus(instance, instance.viewEpoch);
+        });
     }
 
     function doRefresh(instance, action, category, recovery) {
@@ -4064,6 +4175,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             feedbackMessage(view.querySelector('.artworkUploadMessage'), localizedText("inline.9eb789c3c607c8209372", 'Pack installed. No artwork was reapplied.'));
         });
         view.querySelector('.refreshStart').addEventListener('click', function () { return doRefresh(instance, 'Start'); });
+        view.querySelector('.rootInspect').addEventListener('click', function () { return inspectRoots(instance); });
+        view.querySelector('.rootRetry').addEventListener('click', function () { return retryRoots(instance); });
         view.querySelector('.discoveryFreshAll').addEventListener('click', function () {
             openFreshDiscovery(instance, null, savedDiscovery(instance.refreshStatus, null));
         });
@@ -4194,8 +4307,9 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                 var recovery = instance.refreshRecovery;
                 instance.refreshRecovery = null;
                 dialog.close();
-                if (recovery) return doRefresh(instance, 'Start', recovery.category,
-                    { id: recovery.id, resume: choice[1] });
+                if (recovery) return recovery.rootToken
+                    ? retryRoots(instance, { id: recovery.id, resume: choice[1] })
+                    : doRefresh(instance, 'Start', recovery.category, { id: recovery.id, resume: choice[1] });
             });
         });
         view.querySelector('.channelScheduleConfirm').addEventListener('click', function () {
@@ -4551,6 +4665,9 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         this.artworkPreflightGeneration = (this.artworkPreflightGeneration || 0) + 1;
         this.artworkPreflight = false;
         this.refreshVisible = false;
+        this.rootReport = null;
+        this.rootReportRequest = null;
+        this.rootInspectPending = false;
         stopPinnedHeader(this);
         if (this.diagnostics) diagnosticsResetReview(this);
         var diagnosticsDialog = this.view.querySelector('.diagnosticsDeleteDialog');

@@ -1858,6 +1858,15 @@
                 <p class="discoveryFreshMessage" role="status"></p>
                 <p class="refreshQueueNote" role="status" hidden></p>
                 <p class="refreshError" role="alert"></p>
+                <section class="rootRecovery" aria-labelledby="rootRecoveryTitle" hidden>
+                    <h3 id="rootRecoveryTitle" class="rootRecoveryTitle"></h3>
+                    <p class="rootRecoveryInstructions"></p>
+                    <p class="rootRecoveryVerify"></p>
+                    <button is="emby-button" type="button" class="raised button-submit rootInspect"></button>
+                    <p class="rootReportStatus" role="status" aria-live="polite"></p>
+                    <ul class="rootReportList"></ul>
+                    <button is="emby-button" type="button" class="raised button-submit rootRetry" disabled></button>
+                </section>
             <section class="tuneInLibraryRefresh" aria-labelledby="tuneInLibraryRefreshTitle">
                 <h3 class="libraryRefreshTitle" id="tuneInLibraryRefreshTitle" data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.6ddc588f8dd1b5d725b5&quot;]]">Category Refresh</h3>
                 <p class="refreshCategoryNote tuneInDynamicNotice" role="status"></p>
