@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "locale": "zh-tw",
   "strings": {
+    "notifications.settings": "通知",
+    "notifications.hint": "在 Emby 的設定 > 通知中選擇事件和收件者。設定事件前不會傳送通知。",
+    "notifications.scheduled": "通知排程的重新整理",
+    "notifications.manual": "通知手動重新整理",
+    "notifications.interrupted": "已中斷",
+    "notifications.attention": "需要處理",
     "root.verify": "操作前請核對顯示的名稱和 Emby 項目 ID。如果無法驗證資料夾或 Emby 不提供合適操作，請停止並尋求協助。此分類最多保留一個已驗證資料夾。",
     "root.title": "檢查分類資料夾",
     "root.instructions": "請先備份 Emby 以及所有 TuneIn 重新整理、探索和復原狀態。檢查每個已驗證的資料夾及其子項目。如果 Emby 提供刪除操作，您可以手動移除不需要的分類資料夾；盡可能保留目前的資料夾。刪除可能移除子項目、名稱和鎖定，並破壞我的最愛、播放清單和參照。Emby 可能不提供此操作。之後請重新檢查；探索仍可能受限。其他 Emby 活動可能在此期間變更媒體庫。不要刪除 TuneIn 狀態檔案。",

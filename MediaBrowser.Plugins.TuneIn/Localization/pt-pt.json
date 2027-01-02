@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "locale": "pt-pt",
   "strings": {
+    "notifications.settings": "Notificações",
+    "notifications.hint": "Escolha eventos e destinatários em Definições > Notificações do Emby. Não são enviadas notificações até configurar um evento.",
+    "notifications.scheduled": "Notificar atualizações agendadas",
+    "notifications.manual": "Notificar atualizações manuais",
+    "notifications.interrupted": "Interrompido",
+    "notifications.attention": "Requer atenção",
     "root.verify": "Confirme o nome apresentado e o ID do item Emby antes de agir. Se não conseguir verificar uma pasta ou o Emby não oferecer uma ação adequada, pare e peça ajuda. Deixe no máximo uma pasta verificada nesta categoria.",
     "root.title": "Rever pastas da categoria",
     "root.instructions": "Faça primeiro uma cópia de segurança do Emby e de todo o estado de atualização, descoberta e recuperação do TuneIn. Reveja cada pasta verificada e os seus descendentes. Se o Emby oferecer a eliminação, pode remover manualmente pastas de categoria indesejadas; mantenha a pasta atual quando possível. A eliminação pode remover descendentes, nomes e bloqueios e quebrar favoritos, listas de reprodução e referências. O Emby poderá não oferecer esta ação. Verifique novamente; a descoberta poderá continuar limitada. Outra atividade do Emby pode alterar a biblioteca durante o processo. Não elimine ficheiros de estado do TuneIn.",

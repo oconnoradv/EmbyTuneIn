@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "locale": "sv",
   "strings": {
+    "notifications.settings": "Aviseringar",
+    "notifications.hint": "Välj händelser och mottagare i Embys Inställningar > Aviseringar. Inga aviseringar skickas förrän en händelse har konfigurerats.",
+    "notifications.scheduled": "Avisera vid schemalagda uppdateringar",
+    "notifications.manual": "Avisera vid manuella uppdateringar",
+    "notifications.interrupted": "Avbruten",
+    "notifications.attention": "Kräver uppmärksamhet",
     "root.verify": "Jämför det visade namnet och Emby-objektets ID innan du agerar. Om du inte kan verifiera en mapp eller Emby saknar lämplig åtgärd, avbryt och be om hjälp. Lämna högst en verifierad mapp för kategorin.",
     "root.title": "Granska kategorimappar",
     "root.instructions": "Säkerhetskopiera först Emby och allt TuneIn-tillstånd för uppdatering, upptäckt och återställning. Granska varje verifierad mapp och dess innehåll. Om Emby erbjuder borttagning kan du manuellt ta bort oönskade kategorimappar; behåll den aktuella mappen om möjligt. Borttagning kan radera underliggande objekt, namn och lås och bryta favoriter, spellistor och referenser. Emby kanske inte erbjuder åtgärden. Kontrollera igen; upptäckten kan fortfarande vara begränsad. Annan Emby-aktivitet kan ändra biblioteket under tiden. Ta inte bort TuneIns tillståndsfiler.",

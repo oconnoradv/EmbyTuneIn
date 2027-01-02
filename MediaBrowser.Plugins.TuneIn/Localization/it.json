@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "locale": "it",
   "strings": {
+    "notifications.settings": "Notifiche",
+    "notifications.hint": "Scegli eventi e destinatari in Impostazioni > Notifiche di Emby. Nessuna notifica viene inviata finché non è configurato un evento.",
+    "notifications.scheduled": "Notifica gli aggiornamenti pianificati",
+    "notifications.manual": "Notifica gli aggiornamenti manuali",
+    "notifications.interrupted": "Interrotto",
+    "notifications.attention": "Attenzione richiesta",
     "root.verify": "Prima di agire confronta il nome visualizzato e l’ID dell’elemento Emby. Se non riesci a verificare una cartella o Emby non offre un’azione adatta, fermati e chiedi aiuto. Lascia al massimo una cartella verificata per questa categoria.",
     "root.title": "Controlla cartelle della categoria",
     "root.instructions": "Esegui prima il backup di Emby e di tutto lo stato TuneIn di aggiornamento, scoperta e recupero. Controlla ogni cartella verificata e i suoi elementi discendenti. Se Emby offre la cancellazione, puoi rimuovere manualmente le cartelle di categoria indesiderate; conserva quella corrente quando possibile. La cancellazione può rimuovere discendenti, nomi e blocchi e compromettere preferiti, playlist e riferimenti. Emby potrebbe non offrire questa azione. Controlla di nuovo; la scoperta potrebbe rimanere limitata. Altre attività Emby possono modificare la libreria durante il processo. Non eliminare i file di stato TuneIn.",

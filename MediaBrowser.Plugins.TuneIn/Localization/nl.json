@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "locale": "nl",
   "strings": {
+    "notifications.settings": "Meldingen",
+    "notifications.hint": "Kies gebeurtenissen en ontvangers in Emby via Instellingen > Meldingen. Zonder geconfigureerde gebeurtenis worden geen meldingen verstuurd.",
+    "notifications.scheduled": "Melden bij geplande vernieuwingen",
+    "notifications.manual": "Melden bij handmatige vernieuwingen",
+    "notifications.interrupted": "Onderbroken",
+    "notifications.attention": "Aandacht vereist",
     "root.verify": "Vergelijk de weergegeven naam en Emby-item-ID voordat u handelt. Als u een map niet kunt verifiëren of Emby geen geschikte actie biedt, stop dan en vraag hulp. Laat maximaal één geverifieerde map voor deze categorie staan.",
     "root.title": "Categoriemappen controleren",
     "root.instructions": "Maak eerst een back-up van Emby en alle TuneIn-status voor verversen, ontdekken en herstellen. Controleer elke geverifieerde map en de inhoud eronder. Als Emby verwijderen aanbiedt, kunt u ongewenste categoriemappen handmatig verwijderen; behoud indien mogelijk de huidige map. Verwijderen kan onderliggende items, namen en vergrendelingen wissen en favorieten, afspeellijsten en verwijzingen verbreken. Emby biedt deze actie mogelijk niet aan. Controleer opnieuw; ontdekken kan beperkt blijven. Andere Emby-activiteit kan de bibliotheek tijdens dit proces wijzigen. Verwijder geen TuneIn-statusbestanden.",

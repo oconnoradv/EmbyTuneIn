@@ -1695,6 +1695,18 @@
                         <p class="fieldDescription tuneInAdvancedWarning" data-tunein-l10n="[[&quot;text&quot;,0,&quot;ui.b162f2a076299b96c674&quot;]]">Warning: Emby fetches direct HLS streams without the plugin relay's address checks. Enable only if needed and you trust your network.</p>
                         </details>
                     </details>
+                    <details class="tuneInSectionBox">
+                        <summary data-tunein-l10n="[[&quot;text&quot;,0,&quot;notifications.settings&quot;]]">Notifications</summary>
+                        <p id="tuneInNotificationHint" class="fieldDescription" data-tunein-l10n="[[&quot;text&quot;,0,&quot;notifications.hint&quot;]]">Choose events and recipients in Emby Settings &gt; Notifications. No notifications are delivered until an event is configured there.</p>
+                        <label class="emby-checkbox-label">
+                            <input type="checkbox" is="emby-checkbox" class="notifyScheduledRefreshes" aria-describedby="tuneInNotificationHint" />
+                            <span data-tunein-l10n="[[&quot;text&quot;,0,&quot;notifications.scheduled&quot;]]">Notify for scheduled refreshes</span>
+                        </label>
+                        <label class="emby-checkbox-label">
+                            <input type="checkbox" is="emby-checkbox" class="notifyManualRefreshes" aria-describedby="tuneInNotificationHint" />
+                            <span data-tunein-l10n="[[&quot;text&quot;,0,&quot;notifications.manual&quot;]]">Notify for manual refreshes</span>
+                        </label>
+                    </details>
                 </fieldset>
             </details>
                 <dialog class="tuneInRecoveryDialog discoveryRiskDialog" aria-labelledby="discoveryRiskTitle" aria-describedby="discoveryRiskDescription">

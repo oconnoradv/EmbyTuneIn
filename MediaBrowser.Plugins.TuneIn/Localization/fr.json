@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "locale": "fr",
   "strings": {
+    "notifications.settings": "Notifications",
+    "notifications.hint": "Choisissez les événements et les destinataires dans Paramètres > Notifications d’Emby. Aucune notification ne sera envoyée sans événement configuré.",
+    "notifications.scheduled": "Notifier les actualisations planifiées",
+    "notifications.manual": "Notifier les actualisations manuelles",
+    "notifications.interrupted": "Interrompu",
+    "notifications.attention": "Attention requise",
     "root.verify": "Comparez le nom affiché et l’ID de l’élément Emby avant toute action. Si vous ne pouvez pas vérifier un dossier ou si Emby ne propose pas d’action adaptée, arrêtez-vous et demandez de l’aide. Ne laissez au maximum qu’un dossier vérifié pour cette catégorie.",
     "root.title": "Examiner les dossiers de catégorie",
     "root.instructions": "Sauvegardez d’abord Emby et tous les états TuneIn de rafraîchissement, de découverte et de récupération. Examinez chaque dossier vérifié et ses descendants. Si Emby propose la suppression, vous pouvez supprimer manuellement les dossiers de catégorie indésirables ; conservez le dossier actuel si possible. La suppression peut effacer descendants, noms et verrouillages et casser favoris, listes et références. Emby peut ne pas proposer cette action. Vérifiez à nouveau ; la découverte peut rester limitée. Une autre activité Emby peut modifier la bibliothèque pendant cette opération. Ne supprimez pas les fichiers d’état TuneIn.",

@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "locale": "zh-cn",
   "strings": {
+    "notifications.settings": "通知",
+    "notifications.hint": "在 Emby 的设置 > 通知中选择事件和收件人。配置事件前不会发送通知。",
+    "notifications.scheduled": "通知计划的刷新",
+    "notifications.manual": "通知手动刷新",
+    "notifications.interrupted": "已中断",
+    "notifications.attention": "需要处理",
     "root.verify": "操作前请核对显示的名称和 Emby 项目 ID。如果无法验证文件夹或 Emby 不提供合适操作，请停止并寻求帮助。此分类最多保留一个已验证文件夹。",
     "root.title": "检查分类文件夹",
     "root.instructions": "首先备份 Emby 以及所有 TuneIn 刷新、发现和恢复状态。检查每个已验证的文件夹及其子项。如果 Emby 提供删除操作，您可以手动删除不需要的分类文件夹；尽可能保留当前文件夹。删除可能移除子项、名称和锁定，并破坏收藏、播放列表和引用。Emby 可能不提供此操作。之后请重新检查；发现过程仍可能受限。其他 Emby 活动可能在此期间更改媒体库。不要删除 TuneIn 状态文件。",

@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "locale": "es",
   "strings": {
+    "notifications.settings": "Notificaciones",
+    "notifications.hint": "Elige los eventos y destinatarios en Ajustes > Notificaciones de Emby. No se envían notificaciones hasta configurar un evento.",
+    "notifications.scheduled": "Notificar actualizaciones programadas",
+    "notifications.manual": "Notificar actualizaciones manuales",
+    "notifications.interrupted": "Interrumpido",
+    "notifications.attention": "Requiere atención",
     "root.verify": "Compare el nombre mostrado y el ID del elemento de Emby antes de actuar. Si no puede verificar una carpeta o Emby no ofrece una acción adecuada, deténgase y solicite ayuda. Deje como máximo una carpeta verificada de esta categoría.",
     "root.title": "Revisar carpetas de la categoría",
     "root.instructions": "Primero haga una copia de seguridad de Emby y de todo el estado de actualización, descubrimiento y recuperación de TuneIn. Revise cada carpeta verificada y sus descendientes. Si Emby ofrece una opción de eliminación, puede eliminar manualmente las carpetas de categoría no deseadas; conserve la actual cuando sea posible. La eliminación puede borrar descendientes, nombres y bloqueos y romper favoritos, listas y referencias. Es posible que Emby no ofrezca esta opción. Vuelva a comprobarlo; el descubrimiento puede seguir limitado. Otra actividad de Emby puede modificar la biblioteca durante el proceso. No elimine los archivos de estado de TuneIn.",

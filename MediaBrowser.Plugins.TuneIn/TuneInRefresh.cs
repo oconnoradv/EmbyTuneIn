@@ -227,6 +227,9 @@ namespace MediaBrowser.Plugins.TuneIn
         private readonly Queue<string> queue = new Queue<string>();
         private const int QueueCapacity = 2;
         private string activeRequest;
+        private TuneInNotifications notifications;
+        private string notificationRunId;
+        private bool activeScheduled;
         private string recoveryId = Guid.NewGuid().ToString("N");
         private bool disposed;
         private enum RetryOutcome { None, Interruption }
@@ -547,11 +550,14 @@ namespace MediaBrowser.Plugins.TuneIn
             }
         }
 
-        private void Begin(ConfigurationSnapshot snapshot, string category, TuneInRefreshRecovery recovery = null)
+        private void Begin(ConfigurationSnapshot snapshot, string category, TuneInRefreshRecovery recovery = null,
+            bool scheduledRun = false)
         {
             lockSettings?.Invoke();
             cleanupPlan = null;
             Prepare(snapshot, category, recovery);
+            activeScheduled = scheduledRun;
+            StartNotification(snapshot, category);
             work = Task.Run(async () =>
             {
                 var next = category;
@@ -601,6 +607,7 @@ namespace MediaBrowser.Plugins.TuneIn
                                     || RecoveryIsRecorded(checkpoint, activeRecovery))
                                     store.ClearRecovery();
                                 hasUnassociatedRecovery = HasUnassociatedRecovery(checkpoint, store.ReadRecovery());
+                                FinishNotification(checkpoint?.RecoveryDebts.Count > 0 || hasUnassociatedRecovery);
                             }
                             if (disposed || cancellation.IsCancellationRequested || queue.Count == 0)
                             {
@@ -610,6 +617,8 @@ namespace MediaBrowser.Plugins.TuneIn
                             }
                             next = queue.Dequeue();
                             Prepare(snapshot, next, ResumeRecovery(snapshot, next));
+                            activeScheduled = false;
+                            StartNotification(snapshot, next);
                         }
                     }
                     catch (Exception error)
@@ -622,6 +631,7 @@ namespace MediaBrowser.Plugins.TuneIn
                             status.ErrorCode = error.GetType().Name;
                             status.FinishedUtc = clock();
                             failureLog = CreateFailureLog(error, status);
+                            if (!disposed) FinishNotification(true);
                             queue.Clear();
                             work = null;
                         }
@@ -629,6 +639,30 @@ namespace MediaBrowser.Plugins.TuneIn
                     }
                 }
             });
+        }
+
+        internal void AttachNotifications(TuneInNotifications value)
+        {
+            lock (gate)
+            {
+                if (notifications != null) throw new InvalidOperationException("Notifications are already attached.");
+                notifications = value ?? throw new ArgumentNullException(nameof(value));
+                notifications.Startup();
+                if (work != null && !work.IsCompleted)
+                    StartNotification(statusConfiguration, activeRequest);
+            }
+        }
+
+        private void StartNotification(ConfigurationSnapshot snapshot, string category)
+        {
+            notificationRunId = notifications?.Start(category,
+                activeScheduled ? snapshot.Value.NotifyScheduledRefreshes : snapshot.Value.NotifyManualRefreshes);
+        }
+
+        private void FinishNotification(bool needsAttention)
+        {
+            notifications?.Finish(notificationRunId, status.Copy(), needsAttention);
+            notificationRunId = null;
         }
 
         private void RecordWorkerFailure(Exception error)
@@ -1476,7 +1510,7 @@ namespace MediaBrowser.Plugins.TuneIn
                     return;
                 }
                 pendingImport = null;
-                Begin(snapshot, due.Key, ResumeRecovery(snapshot, due.Key));
+                Begin(snapshot, due.Key, ResumeRecovery(snapshot, due.Key), scheduledRun: true);
                 scheduled[due.Key] = (due.Value.IntervalHours, now.AddHours(due.Value.IntervalHours));
                 SaveSchedules();
             }

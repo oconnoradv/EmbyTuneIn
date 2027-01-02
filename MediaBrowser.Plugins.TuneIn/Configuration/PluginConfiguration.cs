@@ -65,6 +65,8 @@ namespace MediaBrowser.Plugins.TuneIn.Configuration
         public int ProgressiveMaximumPasses { get; set; } = 100;
         public bool AllowDirectHlsPlayback { get; set; }
         public string PodcastEpisodeOrder { get; set; } = "Latest";
+        public bool NotifyScheduledRefreshes { get; set; } = true;
+        public bool NotifyManualRefreshes { get; set; }
         public List<CategoryRefreshSchedule> RefreshSchedules { get; set; } = new List<CategoryRefreshSchedule>();
         public int SchemaVersion { get; set; }
         public bool ConfigurationCompleted { get; set; }

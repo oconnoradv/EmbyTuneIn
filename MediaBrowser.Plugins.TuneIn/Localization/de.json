@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "locale": "de",
   "strings": {
+    "notifications.settings": "Benachrichtigungen",
+    "notifications.hint": "Ereignisse und Empfänger unter Emby Einstellungen > Benachrichtigungen auswählen. Ohne konfiguriertes Ereignis werden keine Benachrichtigungen gesendet.",
+    "notifications.scheduled": "Bei geplanten Aktualisierungen benachrichtigen",
+    "notifications.manual": "Bei manuellen Aktualisierungen benachrichtigen",
+    "notifications.interrupted": "Unterbrochen",
+    "notifications.attention": "Aufmerksamkeit erforderlich",
     "root.verify": "Gleichen Sie vor einer Aktion den angezeigten Namen und die Emby-Element-ID ab. Wenn Sie einen Ordner nicht verifizieren können oder Emby keine geeignete Aktion anbietet, halten Sie an und suchen Sie Hilfe. Belassen Sie höchstens einen verifizierten Ordner dieser Kategorie.",
     "root.title": "Kategorieordner prüfen",
     "root.instructions": "Sichern Sie zuerst Emby und den gesamten TuneIn-Aktualisierungs-, Such- und Wiederherstellungszustand. Prüfen Sie jeden verifizierten Ordner und seine Unterordner. Falls Emby eine Löschfunktion anbietet, können Sie unerwünschte Kategorieordner manuell entfernen; behalten Sie möglichst den aktuellen Ordner. Dabei können Unterordner, Namen und Sperren verloren gehen sowie Favoriten, Wiedergabelisten und Verweise beschädigt werden. Emby bietet diese Funktion möglicherweise nicht an. Prüfen Sie erneut; die Suche kann weiterhin begrenzt sein. Andere Emby-Aktivitäten können die Bibliothek währenddessen ändern. Löschen Sie keine TuneIn-Zustandsdateien.",

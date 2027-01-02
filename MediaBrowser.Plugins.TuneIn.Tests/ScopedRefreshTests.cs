@@ -26,6 +26,201 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
     public sealed class ScopedRefreshTests
     {
         [Fact]
+        public async Task NotificationsWaitForRetriesAndFollowQueuedCategoryRuns()
+        {
+            using var fixture = new ExperimentalImportFixture();
+            fixture.Config.NotifyManualRefreshes = true;
+            fixture.Config.ApiRequestIntervalSeconds = 1;
+            var notificationsPath = fixture.StatePath + ".notifications-test";
+            var sent = new ConcurrentQueue<Emby.Notifications.NotificationRequest>();
+            var warnings = new ConcurrentQueue<string>();
+            try
+            {
+                using var refresh = fixture.Create(allowScoped: true);
+                refresh.Start();
+                await WaitUntilIdle(refresh);
+                refresh.AttachNotifications(new TuneInNotifications(new TuneInNotificationStore(notificationsPath),
+                    sent.Enqueue, warnings.Enqueue, () => "en"));
+                var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var attempts = 0;
+                fixture.Version++;
+                fixture.BeforeTalk = async token =>
+                {
+                    if (Interlocked.Increment(ref attempts) != 1) return;
+                    entered.TrySetResult(true);
+                    await release.Task.WaitAsync(token);
+                    throw new IOException("Simulated interruption");
+                };
+                refresh.Start("talk");
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                refresh.Start("sports");
+                Assert.Empty(sent);
+                release.TrySetResult(true);
+                await WaitUntilIdle(refresh, TimeSpan.FromSeconds(30));
+                Assert.True(SpinWait.SpinUntil(() => sent.Count == 2, TimeSpan.FromSeconds(5)));
+                Assert.True(attempts >= 2);
+                Assert.Equal(new[] { TuneInNotificationEvents.Completed, TuneInNotificationEvents.Completed },
+                    sent.Select(item => item.EventId).OrderBy(item => item));
+                Assert.Contains(sent, item => item.Description.StartsWith("Talk:", StringComparison.Ordinal));
+                Assert.Contains(sent, item => item.Description.StartsWith("Sports:", StringComparison.Ordinal));
+                Assert.Empty(warnings);
+            }
+            finally { File.Delete(notificationsPath); }
+        }
+
+        [Fact]
+        public async Task ShutdownLeavesInterruptedNotificationForNextStartup()
+        {
+            using var fixture = new ExperimentalImportFixture();
+            fixture.Config.NotifyManualRefreshes = true;
+            var notificationsPath = fixture.StatePath + ".notifications-test";
+            var sent = new ConcurrentQueue<Emby.Notifications.NotificationRequest>();
+            var warnings = new ConcurrentQueue<string>();
+            TuneInNotifications Create() => new TuneInNotifications(new TuneInNotificationStore(notificationsPath),
+                sent.Enqueue, warnings.Enqueue, () => "en");
+            try
+            {
+                using var refresh = fixture.Create(allowScoped: true);
+                refresh.Start();
+                await WaitUntilIdle(refresh);
+                refresh.AttachNotifications(Create());
+                var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                fixture.BeforeTalk = async token =>
+                {
+                    entered.TrySetResult(true);
+                    await Task.Delay(Timeout.Infinite, token);
+                };
+                refresh.Start("talk");
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                refresh.Dispose();
+                Assert.Empty(sent);
+                Create().Startup();
+                Assert.True(SpinWait.SpinUntil(() => sent.Count == 1, TimeSpan.FromSeconds(5)));
+                Assert.Equal(TuneInNotificationEvents.Interrupted, sent.Single().EventId);
+                Create().Startup();
+                Assert.Single(sent);
+                Assert.Empty(warnings);
+            }
+            finally { File.Delete(notificationsPath); }
+        }
+
+        [Fact]
+        public async Task ScheduledSettingAndManualSettingAreAppliedPerRun()
+        {
+            var now = new DateTime(2026, 11, 18, 8, 0, 0, DateTimeKind.Utc);
+            using var fixture = new ExperimentalImportFixture();
+            fixture.Config.RefreshSchedules.Add(new CategoryRefreshSchedule { Category = "talk", IntervalHours = 6 });
+            var notificationsPath = fixture.StatePath + ".notifications-test";
+            var sent = new ConcurrentQueue<Emby.Notifications.NotificationRequest>();
+            var warnings = new ConcurrentQueue<string>();
+            try
+            {
+                using var refresh = fixture.Create(allowScoped: true, clock: () => now);
+                refresh.AttachNotifications(new TuneInNotifications(new TuneInNotificationStore(notificationsPath),
+                    sent.Enqueue, warnings.Enqueue, () => "en"));
+                refresh.Start();
+                await WaitUntilIdle(refresh);
+                Assert.Empty(sent);
+                refresh.CheckSchedules();
+                now = now.AddHours(6);
+                refresh.CheckSchedules();
+                await WaitUntilIdle(refresh);
+                Assert.True(SpinWait.SpinUntil(() => sent.Count == 1, TimeSpan.FromSeconds(5)));
+                Assert.StartsWith("Talk:", sent.Single().Description);
+                Assert.Equal(TuneInNotificationEvents.Completed, sent.Single().EventId);
+                Assert.Empty(warnings);
+            }
+            finally { File.Delete(notificationsPath); File.Delete(fixture.StatePath + ".schedule"); }
+        }
+
+        [Fact]
+        public async Task ExplicitCancellationIsRecordedInsteadOfInterruptedOnRestart()
+        {
+            using var fixture = new ExperimentalImportFixture();
+            fixture.Config.NotifyManualRefreshes = true;
+            var notificationsPath = fixture.StatePath + ".notifications-test";
+            var sent = new ConcurrentQueue<Emby.Notifications.NotificationRequest>();
+            var warnings = new ConcurrentQueue<string>();
+            TuneInNotifications Create() => new TuneInNotifications(new TuneInNotificationStore(notificationsPath),
+                sent.Enqueue, warnings.Enqueue, () => "en");
+            try
+            {
+                using var refresh = fixture.Create(allowScoped: true);
+                refresh.Start();
+                await WaitUntilIdle(refresh);
+                refresh.AttachNotifications(Create());
+                var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                fixture.BeforeTalk = async token =>
+                {
+                    entered.TrySetResult(true);
+                    await Task.Delay(Timeout.Infinite, token);
+                };
+                refresh.Start("talk");
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                refresh.Cancel();
+                await WaitUntilIdle(refresh);
+                Assert.True(SpinWait.SpinUntil(() => sent.Count == 1, TimeSpan.FromSeconds(5)));
+                Assert.Equal(TuneInNotificationEvents.Cancelled, sent.Single().EventId);
+                Create().Startup();
+                Assert.Single(sent);
+                Assert.Empty(warnings);
+            }
+            finally { File.Delete(notificationsPath); }
+        }
+
+        [Fact]
+        public async Task NotificationSendFailureDoesNotAffectRefresh()
+        {
+            using var fixture = new ExperimentalImportFixture();
+            fixture.Config.NotifyManualRefreshes = true;
+            var notificationsPath = fixture.StatePath + ".notifications-test";
+            var warnings = new ConcurrentQueue<string>();
+            try
+            {
+                using var refresh = fixture.Create(allowScoped: true);
+                refresh.Start();
+                await WaitUntilIdle(refresh);
+                refresh.AttachNotifications(new TuneInNotifications(new TuneInNotificationStore(notificationsPath),
+                    _ => throw new IOException("send failed"), warnings.Enqueue, () => "en"));
+                refresh.Start("talk");
+                await WaitUntilIdle(refresh);
+                Assert.Equal("Completed", refresh.Status().State);
+                Assert.True(SpinWait.SpinUntil(() => warnings.Count == 1, TimeSpan.FromSeconds(5)));
+                Assert.Single(new TuneInNotificationStore(notificationsPath).Read().Sent);
+            }
+            finally { File.Delete(notificationsPath); }
+        }
+
+        [Fact]
+        public async Task SlowNotificationDeliveryDoesNotBlockTheNextRefresh()
+        {
+            using var fixture = new ExperimentalImportFixture();
+            fixture.Config.NotifyManualRefreshes = true;
+            var notificationsPath = fixture.StatePath + ".notifications-test";
+            var entered = new ManualResetEventSlim();
+            var release = new ManualResetEventSlim();
+            var warnings = new ConcurrentQueue<string>();
+            try
+            {
+                using var refresh = fixture.Create(allowScoped: true);
+                refresh.Start();
+                await WaitUntilIdle(refresh);
+                refresh.AttachNotifications(new TuneInNotifications(new TuneInNotificationStore(notificationsPath),
+                    _ => { entered.Set(); release.Wait(TimeSpan.FromSeconds(15)); }, warnings.Enqueue, () => "en"));
+                refresh.Start("talk");
+                await WaitUntilIdle(refresh);
+                Assert.True(await Task.Run(() => entered.Wait(TimeSpan.FromSeconds(5))));
+                refresh.Start("sports");
+                await WaitUntilIdle(refresh);
+                Assert.Equal("Completed", refresh.Status().State);
+                Assert.Equal(2, new TuneInNotificationStore(notificationsPath).Read().Sent.Count);
+                Assert.Empty(warnings);
+            }
+            finally { release.Set(); File.Delete(notificationsPath); }
+        }
+
+        [Fact]
         public void UnreadableIdentityStateLeavesStatusAvailableAndBlocksCatalogUntilRestart()
         {
             var path = Path.Combine(Path.GetTempPath(), "tunein-unreadable-" + Guid.NewGuid().ToString("N") + ".xml");

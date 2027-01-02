@@ -3806,6 +3806,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         config.HideRegionalGenres = instance.view.querySelector('.hideRegionalGenres').checked;
         config.IncludeMusicSubgenres = instance.view.querySelector('.includeMusicSubgenres').checked;
         config.AllowPartialCatalogImport = instance.view.querySelector('.allowPartialCatalogImport').checked;
+        config.NotifyScheduledRefreshes = instance.view.querySelector('.notifyScheduledRefreshes').checked;
+        config.NotifyManualRefreshes = instance.view.querySelector('.notifyManualRefreshes').checked;
         config.EnableOverlappedCategoryDiscovery = instance.view.querySelector('.enableOverlappedCategoryDiscovery').checked;
         config.EnableDiscoveryProgressiveImport = instance.view.querySelector('.enableDiscoveryProgressiveImport').checked;
         config.DiscoveryImportRiskToken = null;
@@ -4589,6 +4591,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             view.querySelector('.hideRegionalGenres').checked = config.HideRegionalGenres !== false;
             view.querySelector('.includeMusicSubgenres').checked = config.IncludeMusicSubgenres !== false;
             view.querySelector('.allowPartialCatalogImport').checked = config.AllowPartialCatalogImport !== false;
+            view.querySelector('.notifyScheduledRefreshes').checked = config.NotifyScheduledRefreshes !== false;
+            view.querySelector('.notifyManualRefreshes').checked = config.NotifyManualRefreshes === true;
             view.querySelector('.enableOverlappedCategoryDiscovery').checked = config.EnableOverlappedCategoryDiscovery === true;
             instance.discoveryRiskAccepted = config.EnableDiscoveryProgressiveImport === true &&
                 config.DiscoveryImportRiskVersion === 2 && !!config.DiscoveryImportRiskAcceptedUtc;

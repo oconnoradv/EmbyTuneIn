@@ -112,6 +112,24 @@ namespace MediaBrowser.Plugins.TuneIn
             return canonical;
         }
 
+        internal static string BundledString(string locale, string key)
+        {
+            foreach (var fallback in TuneInLocalizationStore.FallbackLocales(locale))
+            {
+                using (var stream = TryOpenBundledCatalog(fallback))
+                {
+                    if (stream == null) continue;
+                    using (var buffer = new MemoryStream())
+                    {
+                        stream.CopyTo(buffer);
+                        var catalog = TuneInLocalizationStore.Parse(buffer.ToArray());
+                        if (catalog.Strings.TryGetValue(key, out var value)) return value;
+                    }
+                }
+            }
+            throw new InvalidOperationException("The bundled localization key is missing: " + key);
+        }
+
         private static Stream TryOpenBundledCatalog(string locale)
         {
             var normalized = TuneInLocalizationStore.NormalizeLocale(locale);

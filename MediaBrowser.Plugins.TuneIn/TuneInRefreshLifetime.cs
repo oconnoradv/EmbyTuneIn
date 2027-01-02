@@ -6,8 +6,11 @@ using MediaBrowser.Common.Net;
 using MediaBrowser.Controller.Channels;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Plugins;
+using MediaBrowser.Controller.Notifications;
+using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.Tasks;
+using System.IO;
 
 namespace MediaBrowser.Plugins.TuneIn
 {
@@ -16,19 +19,26 @@ namespace MediaBrowser.Plugins.TuneIn
         private readonly TuneInRefresh refresh;
         private readonly ILogger logger;
         private readonly IChannelManager manager;
+        private readonly TuneInNotifications notifications;
         private bool libraryArtworkCurrent;
         private Timer timer;
 
         public TuneInRefreshLifetime(IHttpClient client, IApplicationHost host, IApplicationPaths paths,
-            IChannelManager manager, ILogManager logManager, ILibraryManager library, ITaskManager tasks)
+            IChannelManager manager, ILogManager logManager, ILibraryManager library, ITaskManager tasks,
+            INotificationManager notificationManager, IServerConfigurationManager configuration)
         {
             refresh = TuneInRefreshService.GetShared(client, host, paths, manager, logManager, library, tasks);
             logger = logManager.GetLogger(nameof(TuneInRefreshLifetime));
             this.manager = manager;
+            notifications = new TuneInNotifications(
+                new TuneInNotificationStore(Path.Combine(paths.PluginConfigurationsPath, "TuneIn.notifications.xml")),
+                notificationManager.SendNotification, message => logger.Warn(message),
+                () => configuration.Configuration.UICulture, Plugin.Instance);
         }
 
         public void Run()
         {
+            refresh.AttachNotifications(notifications);
             TuneInArtworkStorage.InitializeDirectories(Plugin.Instance?.ArtworkRoot,
                 (path, error) => logger.Warn("TuneIn could not initialize artwork directory '{0}': {1}", path, error.Message));
             timer = new Timer(_ =>

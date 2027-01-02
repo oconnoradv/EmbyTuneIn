@@ -68,7 +68,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.progressiveFirstEntries': new Element('input'), '.progressiveMinimumNewEntries': new Element('input'),
         '.progressiveMinimumGrowthPercent': new Element('input'), '.progressiveMinimumIntervalSeconds': new Element('input'),
         '.progressiveMaximumPasses': new Element('input'), '.storedLibraryObservationSeconds': new Element('input') };
-    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.includeMusicSubgenres', '.allowPartialCatalogImport', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableOverlappedCategoryDiscovery', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
+    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.includeMusicSubgenres', '.allowPartialCatalogImport', '.notifyScheduledRefreshes', '.notifyManualRefreshes', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableOverlappedCategoryDiscovery', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
         '.loginFields', '.globalFields', '.advancedFields', '.configurationFields', '.button-submit', '.status', '.refreshStatus', '.refreshAnnouncement', '.refreshError',
         '.rootRecovery', '.rootRecoveryTitle', '.rootRecoveryInstructions', '.rootRecoveryVerify', '.rootInspect', '.rootReportStatus', '.rootReportList', '.rootRetry',
         '.catalogRefreshPrompt', '.settingsChangeNotice', '.stationDeletionNotice', '.libraryLanguageRefreshNotice', '.playbackSecurityWarning', '.channelScheduleDialog', '.channelScheduleText',
@@ -1610,6 +1610,26 @@ test('save retains unrelated configuration and converts empty fields to null', a
     assert.equal(app.writes[0].config.DiscoveryDeadlineHours, 12);
     assert.equal(app.writes[0].config.EnableCatalogIdentityDiagnostics, false);
     assert.deepEqual(app.notices, ['saved']);
+});
+
+test('notification settings are accessible, default correctly and save with other settings', async () => {
+    const html = readDashboardHtml();
+    assert.match(html, /<details class="tuneInSectionBox">\s*<summary>Notifications<\/summary>/);
+    for (const name of ['notifyScheduledRefreshes', 'notifyManualRefreshes'])
+        assert.match(html, new RegExp('class="' + name + '" aria-describedby="tuneInNotificationHint"'));
+    const app = harness();
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ Other: 42 });
+    await visit;
+    assert.equal(app.elements['.notifyScheduledRefreshes'].checked, true);
+    assert.equal(app.elements['.notifyManualRefreshes'].checked, false);
+    app.elements['.notifyScheduledRefreshes'].checked = false;
+    app.elements['.notifyManualRefreshes'].checked = true;
+    app.formHandlers.submit({ preventDefault() {} });
+    await settle();
+    assert.equal(app.writes[0].config.NotifyScheduledRefreshes, false);
+    assert.equal(app.writes[0].config.NotifyManualRefreshes, true);
+    assert.equal(app.writes[0].config.Other, 42);
 });
 
 test('diagnostic destination maps existing values, including invalid values without replacing them', async () => {

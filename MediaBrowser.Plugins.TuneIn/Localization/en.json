@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "locale": "en",
   "strings": {
+    "notifications.settings": "Notifications",
+    "notifications.hint": "Choose events and recipients in Emby Settings > Notifications. No notifications are delivered until an event is configured there.",
+    "notifications.scheduled": "Notify for scheduled refreshes",
+    "notifications.manual": "Notify for manual refreshes",
+    "notifications.interrupted": "Interrupted",
+    "notifications.attention": "Needs attention",
     "root.verify": "Match the displayed name and Emby item ID before taking action. If you cannot verify a folder or Emby does not offer a suitable action, stop and seek help. Leave at most one verified folder for this category.",
     "root.title": "Review category folders",
     "root.instructions": "Back up Emby and all TuneIn refresh, discovery and recovery state first. Review each verified folder and its descendants. If Emby offers a delete action, you may manually remove unwanted category folders; leave the current folder when possible. Deletion can remove descendants, names and locks, and break favorites, playlists and references. Emby may not offer this action. Recheck afterward; discovery may remain limited. Other Emby activity can change the library during this process. Do not delete TuneIn state files.",

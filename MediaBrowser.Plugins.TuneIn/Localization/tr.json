@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "locale": "tr",
   "strings": {
+    "notifications.settings": "Bildirimler",
+    "notifications.hint": "Emby Ayarlar > Bildirimler bölümünden olayları ve alıcıları seçin. Bir olay yapılandırılana kadar bildirim gönderilmez.",
+    "notifications.scheduled": "Zamanlanmış yenilemeleri bildir",
+    "notifications.manual": "Elle yapılan yenilemeleri bildir",
+    "notifications.interrupted": "Kesintiye uğradı",
+    "notifications.attention": "İlgi gerekiyor",
     "root.verify": "İşlem yapmadan önce görüntülenen adı ve Emby öğe kimliğini eşleştirin. Klasörü doğrulayamıyorsanız veya Emby uygun bir işlem sunmuyorsa durun ve yardım isteyin. Bu kategoride en fazla bir doğrulanmış klasör bırakın.",
     "root.title": "Kategori klasörlerini incele",
     "root.instructions": "Önce Emby ile tüm TuneIn yenileme, keşif ve kurtarma durumunu yedekleyin. Doğrulanmış her klasörü ve alt öğelerini inceleyin. Emby silme işlemi sunuyorsa istenmeyen kategori klasörlerini elle kaldırabilirsiniz; mümkünse mevcut klasörü koruyun. Silme, alt öğeleri, adları ve kilitleri kaldırabilir; favorileri, çalma listelerini ve başvuruları bozabilir. Emby bu işlemi sunmayabilir. Ardından tekrar kontrol edin; keşif sınırlı kalabilir. Diğer Emby etkinlikleri bu sırada kitaplığı değiştirebilir. TuneIn durum dosyalarını silmeyin.",

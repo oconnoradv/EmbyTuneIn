@@ -536,6 +536,32 @@ can defer other schedules without losing their due dates.
 Each category row also shows its last refresh date. Older checkpoints without a
 recorded category timestamp display "Not recorded" until that category refreshes.
 
+### Notifications
+
+In **Settings > Notifications**, choose whether TuneIn reports scheduled
+refreshes (on by default) and manual refreshes (off by default), then save
+settings. In Emby's **Settings > Notifications**, add the desired TuneIn
+events and choose recipients and delivery services. No notification is
+delivered until an event is configured there.
+
+TuneIn reports completed, needs-attention, failed, cancelled and interrupted
+outcomes. Partial and limited results and unresolved recovery need attention;
+timeouts are failures. One outcome is recorded per requested category run
+(including an all-categories run), after automatic interruption retries finish.
+Only the category, outcome and counts are included; station names and URLs are
+not. TuneIn's own category schedules are scheduled runs; Emby's separate
+**Refresh Internet Channels** task does not use this notification workflow.
+
+Delivery is best-effort and at most once: the outcome is recorded before
+delivery, and a failed send is logged, not retried. A server shutdown leaves
+an active run for an interrupted notification at the next plugin startup
+rather than sending a cancellation. A separate `TuneIn.notifications.xml`
+file stores the in-flight marker and the most recent 200 outcome keys; it does
+not replace refresh or recovery state. If that file cannot be read or written,
+notifications may be lost and the failure is logged without stopping refresh.
+Notification text uses Emby's server display language where available, with
+English fallback. Translations are AI drafts and need human review.
+
 ### Partial results
 
 Malformed links from TuneIn can be skipped without abandoning valid siblings.
