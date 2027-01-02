@@ -656,7 +656,7 @@ namespace MediaBrowser.Plugins.TuneIn
         private void StartNotification(ConfigurationSnapshot snapshot, string category)
         {
             notificationRunId = notifications?.Start(category,
-                activeScheduled ? snapshot.Value.NotifyScheduledRefreshes : snapshot.Value.NotifyManualRefreshes);
+                activeScheduled ? snapshot.Value.NotifyScheduledRefreshes != false : snapshot.Value.NotifyManualRefreshes);
         }
 
         private void FinishNotification(bool needsAttention)

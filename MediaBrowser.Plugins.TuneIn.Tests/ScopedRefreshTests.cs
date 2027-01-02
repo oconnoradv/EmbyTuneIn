@@ -105,11 +105,14 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             finally { File.Delete(notificationsPath); }
         }
 
-        [Fact]
-        public async Task ScheduledSettingAndManualSettingAreAppliedPerRun()
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task ScheduledSettingAndManualSettingAreAppliedPerRun(bool scheduledEnabled)
         {
             var now = new DateTime(2026, 11, 18, 8, 0, 0, DateTimeKind.Utc);
             using var fixture = new ExperimentalImportFixture();
+            fixture.Config.NotifyScheduledRefreshes = scheduledEnabled;
             fixture.Config.RefreshSchedules.Add(new CategoryRefreshSchedule { Category = "talk", IntervalHours = 6 });
             var notificationsPath = fixture.StatePath + ".notifications-test";
             var sent = new ConcurrentQueue<Emby.Notifications.NotificationRequest>();
@@ -126,9 +129,19 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 now = now.AddHours(6);
                 refresh.CheckSchedules();
                 await WaitUntilIdle(refresh);
-                Assert.True(SpinWait.SpinUntil(() => sent.Count == 1, TimeSpan.FromSeconds(5)));
-                Assert.StartsWith("Talk:", sent.Single().Description);
-                Assert.Equal(TuneInNotificationEvents.Completed, sent.Single().EventId);
+                if (scheduledEnabled)
+                {
+                    Assert.True(SpinWait.SpinUntil(() => sent.Count == 1, TimeSpan.FromSeconds(5)));
+                    Assert.StartsWith("Talk:", sent.Single().Description);
+                    Assert.Equal(TuneInNotificationEvents.Completed, sent.Single().EventId);
+                }
+                else
+                {
+                    var state = new TuneInNotificationStore(notificationsPath).Read();
+                    Assert.Null(state.Active);
+                    Assert.NotEmpty(state.Sent);
+                    Assert.Empty(sent);
+                }
                 Assert.Empty(warnings);
             }
             finally { File.Delete(notificationsPath); File.Delete(fixture.StatePath + ".schedule"); }

@@ -205,6 +205,48 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             Assert.True(after.Value.NotifyManualRefreshes);
         }
 
+        [Theory]
+        [InlineData("", true)]
+        [InlineData("<NotifyScheduledRefreshes>false</NotifyScheduledRefreshes>", false)]
+        [InlineData("<NotifyScheduledRefreshes>true</NotifyScheduledRefreshes>", true)]
+        public void ScheduledNotificationSettingReadsExistingXml(string setting, bool expected)
+        {
+            var serializer = new XmlSerializer(typeof(PluginConfiguration));
+            var config = (PluginConfiguration)serializer.Deserialize(
+                new StringReader("<PluginConfiguration>" + setting + "</PluginConfiguration>"));
+            Assert.Equal(expected, new ConfigurationSnapshot(config).Value.NotifyScheduledRefreshes);
+        }
+
+        [Theory]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        public void NotificationSettingsSurviveDefaultOmittingJsonAndXmlRoundTrip(bool scheduled, bool manual)
+        {
+            var original = new PluginConfiguration
+            {
+                NotifyScheduledRefreshes = scheduled,
+                NotifyManualRefreshes = manual,
+                LibraryLanguage = "de"
+            };
+            var options = new System.Text.Json.JsonSerializerOptions
+            {
+                DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault
+            };
+            var json = System.Text.Json.JsonSerializer.Serialize(original, options);
+            if (!scheduled)
+                Assert.Contains("\"NotifyScheduledRefreshes\":false", json);
+            var received = System.Text.Json.JsonSerializer.Deserialize<PluginConfiguration>(json);
+            var serializer = new XmlSerializer(typeof(PluginConfiguration));
+            using var xml = new StringWriter();
+            serializer.Serialize(xml, received);
+            var restored = (PluginConfiguration)serializer.Deserialize(new StringReader(xml.ToString()));
+            var response = System.Text.Json.JsonSerializer.Serialize(restored, options);
+            var reloaded = System.Text.Json.JsonSerializer.Deserialize<PluginConfiguration>(response);
+            Assert.Equal(scheduled, reloaded.NotifyScheduledRefreshes);
+            Assert.Equal(manual, reloaded.NotifyManualRefreshes);
+            Assert.Equal("de", reloaded.LibraryLanguage);
+        }
+
         public void Dispose()
         {
             if (Directory.Exists(directory)) Directory.Delete(directory, true);
