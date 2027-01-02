@@ -129,7 +129,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 try
                 {
                     var state = store.Read();
-                    if (state.Active != null) throw new InvalidOperationException("A notification run is already active.");
+                    // The single refresh worker has moved on, so any remaining marker is stale.
                     state.Active = new TuneInNotificationRun
                         { Id = Guid.NewGuid().ToString("N"), Category = category, Enabled = enabled };
                     store.Write(state);

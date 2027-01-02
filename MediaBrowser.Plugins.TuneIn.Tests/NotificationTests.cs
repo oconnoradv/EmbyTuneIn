@@ -119,6 +119,51 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Fact]
+        public void FailedOutcomeWriteDoesNotBlockLaterRunsOrReportStaleInterruption()
+        {
+            var notifications = Create();
+            var previous = notifications.Start("music", true);
+            notifications.Finish(previous, new TuneInRefreshStatus { State = "Completed" }, false);
+            Assert.True(SpinWait.SpinUntil(() => sent.Count == 1, TimeSpan.FromSeconds(5)));
+
+            var stale = notifications.Start("talk", true);
+            var blockedTemporaryPath = Pathname + ".tmp";
+            Directory.CreateDirectory(blockedTemporaryPath);
+            notifications.Finish(stale, new TuneInRefreshStatus { State = "Completed" }, false);
+            Assert.Single(warnings);
+            Assert.Equal(stale, new TuneInNotificationStore(Pathname).Read().Active.Id);
+            Directory.Delete(blockedTemporaryPath);
+
+            var current = notifications.Start("sports", true);
+            Assert.NotNull(current);
+            Assert.NotEqual(stale, current);
+            notifications.Finish(stale, new TuneInRefreshStatus { State = "Completed" }, false);
+            Assert.Equal(current, new TuneInNotificationStore(Pathname).Read().Active.Id);
+            notifications.Finish(current, new TuneInRefreshStatus { State = "Partial" }, false);
+            Assert.True(SpinWait.SpinUntil(() => sent.Count == 2, TimeSpan.FromSeconds(5)));
+            Create().Startup();
+            Assert.Equal(new[] { TuneInNotificationEvents.Completed, TuneInNotificationEvents.Attention },
+                sent.Select(notice => notice.EventId));
+            var state = new TuneInNotificationStore(Pathname).Read();
+            Assert.Null(state.Active);
+            Assert.Equal(new[] { previous, current }, state.Sent.Select(record => record.RunId));
+        }
+
+        [Fact]
+        public void StartupReportsOnlyTheReplacementRunIfItIsInterrupted()
+        {
+            var notifications = Create();
+            var stale = notifications.Start("talk", true);
+            var current = notifications.Start("sports", true);
+            Assert.NotEqual(stale, current);
+            Create().Startup();
+            Assert.True(SpinWait.SpinUntil(() => sent.Count == 1, TimeSpan.FromSeconds(5)));
+            Assert.Equal(TuneInNotificationEvents.Interrupted, sent.Single().EventId);
+            Assert.StartsWith("Sports:", sent.Single().Description);
+            Assert.Equal(current, Assert.Single(new TuneInNotificationStore(Pathname).Read().Sent).RunId);
+        }
+
+        [Fact]
         public void UnreadableStateIsPreservedAndDoesNotSend()
         {
             Directory.CreateDirectory(directory);
