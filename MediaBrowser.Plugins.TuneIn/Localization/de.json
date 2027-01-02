@@ -2,9 +2,11 @@
   "schemaVersion": 1,
   "locale": "de",
   "strings": {
-    "recovery.discoveryChoices": "Setzen Sie die gespeicherte Suche mit der passenden Aktualisierungsschaltfläche fort: {categories}. Wenn zwei aufgeführt sind, setzen Sie eine fort, bevor Sie eine andere Kategorie starten.",
+    "recovery.discoveryChoices": "Verwenden Sie die passende Aktualisierungsschaltfläche für einen dieser unterbrochenen Bereiche: {categories}. Starten Sie einen davon vor einer anderen Kategorie.",
     "recovery.unassociatedReview": "Einige Wiederherstellungsdaten sind nicht sicher zugeordnet und können in Konflikt stehen. Bewahren Sie die Statusdateien auf und wenden Sie sich zur Prüfung an den Betreuer.",
-    "recovery.scheduleReview": "Geplante Aktualisierungen warten auf die Wiederherstellung. Prüfen Sie die obigen Wiederherstellungsinformationen.",
+    "recovery.scheduleReview": "Geplante Aktualisierungen warten auf die Wiederherstellung.",
+    "recovery.scheduleDetails": "Prüfen Sie vor einer Aktion die Wiederherstellungsinformationen unter Kategorieaktualisierung.",
+    "recovery.statusStale": "Der aktuelle Aktualisierungsstatus ist nicht verfügbar. Warten Sie auf eine Aktualisierung, bevor Sie eine Wiederherstellungsaktion wählen.",
     "settings.saveRecoveryHint": "Prüfen Sie unter Katalogaktualisierung auf ausstehende Wiederherstellungen und sehen Sie im Serverprotokoll nach. Bewahren Sie die TuneIn-Statusdateien auf; stellen Sie eine passende Sicherung wieder her oder wenden Sie sich an den Betreuer, falls sich die Wiederherstellung nicht abschließen lässt.",
     "notifications.settings": "Benachrichtigungen",
     "notifications.hint": "Ereignisse und Empfänger unter Emby Einstellungen > Benachrichtigungen auswählen. Ohne konfiguriertes Ereignis werden keine Benachrichtigungen gesendet.",

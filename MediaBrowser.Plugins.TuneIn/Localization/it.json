@@ -2,9 +2,11 @@
   "schemaVersion": 1,
   "locale": "it",
   "strings": {
-    "recovery.discoveryChoices": "Usa il pulsante di aggiornamento corrispondente per riprendere l’esplorazione salvata: {categories}. Se ne sono elencate due, riprendine una prima di avviare un’altra categoria.",
+    "recovery.discoveryChoices": "Usa il pulsante di aggiornamento corrispondente per uno di questi ambiti interrotti: {categories}. Avviane uno prima di un’altra categoria.",
     "recovery.unassociatedReview": "Alcuni dati di ripristino non sono associati in modo sicuro e potrebbero essere in conflitto. Conserva i file di stato e contatta il manutentore per una verifica.",
-    "recovery.scheduleReview": "Gli aggiornamenti pianificati attendono il ripristino. Controlla le informazioni di ripristino sopra.",
+    "recovery.scheduleReview": "Gli aggiornamenti pianificati attendono il ripristino.",
+    "recovery.scheduleDetails": "Prima di scegliere un'azione, controlla le informazioni di ripristino in Aggiornamento categoria.",
+    "recovery.statusStale": "Lo stato attuale dell'aggiornamento non è disponibile. Attendi che si aggiorni prima di scegliere un'azione di ripristino.",
     "settings.saveRecoveryHint": "Controlla in Aggiornamento catalogo se ci sono ripristini in sospeso e consulta il registro del server. Conserva i file di stato di TuneIn; ripristina un backup corrispondente o contatta il manutentore se il ripristino non può essere risolto.",
     "notifications.settings": "Notifiche",
     "notifications.hint": "Scegli eventi e destinatari in Impostazioni > Notifiche di Emby. Nessuna notifica viene inviata finché non è configurato un evento.",

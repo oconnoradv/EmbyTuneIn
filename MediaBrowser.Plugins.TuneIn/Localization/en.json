@@ -2,9 +2,11 @@
   "schemaVersion": 1,
   "locale": "en",
   "strings": {
-    "recovery.discoveryChoices": "Use the matching refresh button to resume saved discovery: {categories}. If two are listed, resume one before starting another category.",
+    "recovery.discoveryChoices": "Use the matching refresh button for one of these interrupted scopes: {categories}. Start one before another category.",
     "recovery.unassociatedReview": "Some recovery information is not safely associated and may conflict. Preserve the state files and contact the maintainer for review.",
-    "recovery.scheduleReview": "Scheduled refreshes are waiting for recovery. Review the recovery information above.",
+    "recovery.scheduleReview": "Scheduled refreshes are waiting for recovery.",
+    "recovery.scheduleDetails": "Review the recovery information under Category Refresh before choosing an action.",
+    "recovery.statusStale": "Current refresh status is unavailable. Wait for it to update before choosing a recovery action.",
     "settings.saveRecoveryHint": "Check Catalog Refresh for outstanding recovery and inspect the server log. Preserve TuneIn state files; restore a matching backup or contact the maintainer if recovery cannot be resolved.",
     "notifications.settings": "Notifications",
     "notifications.hint": "Choose events and recipients in Emby Settings > Notifications. No notifications are delivered until an event is configured there.",

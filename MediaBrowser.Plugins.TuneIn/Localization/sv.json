@@ -2,9 +2,11 @@
   "schemaVersion": 1,
   "locale": "sv",
   "strings": {
-    "recovery.discoveryChoices": "Använd motsvarande uppdateringsknapp för att återuppta den sparade sökningen: {categories}. Om två visas, återuppta en innan du startar en annan kategori.",
+    "recovery.discoveryChoices": "Använd motsvarande uppdateringsknapp för ett av dessa avbrutna områden: {categories}. Starta ett innan en annan kategori.",
     "recovery.unassociatedReview": "Viss återställningsinformation är inte säkert kopplad och kan stå i konflikt. Bevara statusfilerna och kontakta ansvarig för granskning.",
-    "recovery.scheduleReview": "Schemalagda uppdateringar väntar på återställning. Granska återställningsinformationen ovan.",
+    "recovery.scheduleReview": "Schemalagda uppdateringar väntar på återställning.",
+    "recovery.scheduleDetails": "Granska återställningsinformationen under kategoriuppdatering innan du väljer en åtgärd.",
+    "recovery.statusStale": "Aktuell uppdateringsstatus är inte tillgänglig. Vänta tills den uppdateras innan du väljer en återställningsåtgärd.",
     "settings.saveRecoveryHint": "Kontrollera under Kataloguppdatering om någon återställning väntar och granska serverloggen. Behåll TuneIns tillståndsfiler; återställ en matchande säkerhetskopia eller kontakta den ansvarige om återställningen inte kan lösas.",
     "notifications.settings": "Aviseringar",
     "notifications.hint": "Välj händelser och mottagare i Embys Inställningar > Aviseringar. Inga aviseringar skickas förrän en händelse har konfigurerats.",

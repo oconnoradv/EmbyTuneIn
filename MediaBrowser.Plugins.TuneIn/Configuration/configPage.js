@@ -289,11 +289,12 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
     function loadLocalization(instance, generation) {
         var locale = currentLocale();
         var timeout;
+        var catalogRequest = Date.now() + '-' + generation;
         function getCatalog(name, bundled) {
             return ApiClient.ajax({
                 type: 'GET', dataType: 'json',
                 url: ApiClient.getUrl('TuneIn/Localization/' + encodeURIComponent(name),
-                    bundled ? { Bundled: true } : {})
+                    bundled ? { Bundled: true, Revision: catalogRequest } : { Revision: catalogRequest })
             });
         }
         var deadline = new Promise(function (_, reject) {
@@ -2587,7 +2588,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             playbackWarning.hidden = !blocked;
         }
         renderArtworkPacks(instance, status);
-        var refreshRequired = status.HasCompleteBaseline === false || !!status.RecoveryCategory || !!status.DirtyCategory ||
+        var refreshRequired = status.ScheduleWaitingForRecovery || status.Activity === 'Waiting for refresh state' ||
+            status.HasCompleteBaseline === false || !!status.RecoveryCategory || !!status.DirtyCategory ||
             status.State === 'NeverRun' && status.HasRefreshBeenStarted === false && !status.StartedUtc;
         if (instance.refreshDefaultPending) {
             instance.refreshDefaultPending = false;
@@ -2899,14 +2901,47 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         if (!status.Busy && (status.RecoveryDebts || []).length)
             note += (note ? ' ' : '') + messages.recoveryImportNote;
         var discoveryScopes = status.DiscoveryResumeScopes || [];
-        if (!status.Busy && discoveryScopes.length) {
+        if (!status.Busy && discoveryScopes.length && !status.ScheduleWaitingForRecovery) {
             note += (note ? ' ' : '') + localizedText('recovery.discoveryChoices',
-                'Use the matching refresh button to resume saved discovery: {categories}. If two are listed, resume one before starting another category.',
+                'Use the matching refresh button for one of these interrupted scopes: {categories}. Start one before another category.',
                 { categories: discoveryScopes.map(function (scope) { return refreshName(status, scope); }).join(', ') });
         }
-        if (status.ScheduleWaitingForRecovery && !status.Busy)
-            note += (note ? ' ' : '') + localizedText('recovery.scheduleReview', 'Scheduled refreshes are waiting for recovery. Review the recovery information above.');
         instance.view.querySelector('.refreshCategoryNote').textContent = note;
+        var waiting = instance.view.querySelector('.refreshRecoveryNotice');
+        var stale = status.Activity === 'Waiting for refresh state';
+        var waitingText = '';
+        if (stale) {
+            waitingText = localizedText('recovery.statusStale',
+                'Current refresh status is unavailable. Wait for it to update before choosing a recovery action.');
+        } else if (status.ScheduleWaitingForRecovery && !status.Busy) {
+            waitingText = localizedText('recovery.scheduleReview', 'Scheduled refreshes are waiting for recovery.');
+            if (discoveryScopes.length && !status.HasUnassociatedRecovery && !status.RecoveryConfigurationMismatch &&
+                !status.IdentityStateUnavailable && !status.ConfigurationChangeInterrupted && !status.DirtyCategory &&
+                !(status.RecoveryDebts || []).length) {
+                waitingText += ' ' + localizedText('recovery.discoveryChoices',
+                    'Use the matching refresh button for one of these interrupted scopes: {categories}. Start one before another category.',
+                    { categories: discoveryScopes.map(function (scope) { return refreshName(status, scope); }).join(', ') });
+            } else if (status.HasUnassociatedRecovery) {
+                waitingText += ' ' + localizedText('recovery.unassociatedReview',
+                    'Some recovery information is not safely associated and may conflict. Preserve the state files and contact the maintainer for review.');
+            } else if (status.IdentityStateUnavailable) {
+                waitingText += ' ' + localizedText('recovery.stateUnavailable',
+                    'TuneIn cannot read its refresh state. Catalog operations are blocked. Preserve the state files, restore a matching backup, and restart Emby. Contact the maintainer if no matching backup is available.');
+            } else if (status.ConfigurationChangeInterrupted) {
+                waitingText += ' ' + messages.identityMigrationInterrupted;
+            } else if (status.RecoveryConfigurationMismatch) {
+                waitingText += ' ' + messages.recoveryConfigurationMismatch;
+            } else {
+                waitingText += ' ' + localizedText('recovery.scheduleDetails',
+                    'Review the recovery information under Category Refresh before choosing an action.');
+            }
+        }
+        if (waiting) {
+            waiting.textContent = waitingText;
+            waiting.hidden = !waitingText;
+        } else if (waitingText) {
+            instance.view.querySelector('.refreshCategoryNote').textContent += (note ? ' ' : '') + waitingText;
+        }
         var records = status.RecoveryDebts || [];
         var preview = instance.view.querySelector('.recoveryPreview');
         var previewList = instance.view.querySelector('.recoveryPreviewList');
@@ -3338,7 +3373,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var cannotStart = !available || !instance.config || !!instance.refreshAction || instance.saving ||
             maintenanceInProgress(instance) || instance.optionalSaving;
         var status = instance.refreshStatus;
-        cannotStart = cannotStart || !!(status && (status.ChannelRegistered === false || status.RecoveryConfigurationMismatch || status.IdentityStateUnavailable));
+        var stale = status && status.Activity === 'Waiting for refresh state';
+        cannotStart = cannotStart || !!(status && (stale || status.ChannelRegistered === false || status.RecoveryConfigurationMismatch || status.IdentityStateUnavailable));
         instance.refreshAvailable = available;
         var queued = status && status.QueuedRequests || [];
         function blocked(key) {
@@ -3350,7 +3386,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var rootBlocked = cannotStart || !status || status.Busy || instance.rootInspectPending;
         instance.view.querySelector('.rootInspect').disabled = !!rootBlocked;
         instance.view.querySelector('.rootRetry').disabled = !!rootBlocked || !instance.rootReport || !instance.rootReport.CanRetry;
-        instance.view.querySelector('.refreshCancel').disabled = !available || !instance.refreshBusy || !!instance.refreshAction;
+        instance.view.querySelector('.refreshCancel').disabled = !available || !instance.refreshBusy || !!instance.refreshAction || !!stale;
         instance.view.querySelector('.refreshLogButton').disabled = !available || !hasRefreshReport(status)
             || status.Busy || !status.FinishedUtc || !!instance.refreshAction || !!instance.refreshLogAction;
         instance.view.querySelector('.refreshResponseButton').disabled = !available || !instance.config
@@ -3572,6 +3608,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
                     instance.view.querySelector('.refreshAnnouncement').textContent = localizedText("inline.0e8938d75e1369bca353", 'Could not read refresh status. Retrying automatically.');
                 }
                 instance.view.querySelector('.refreshCategoryNote').textContent = '';
+                var recoveryNotice = instance.view.querySelector('.refreshRecoveryNotice');
+                if (recoveryNotice) {
+                    recoveryNotice.textContent = '';
+                    recoveryNotice.hidden = true;
+                }
                 renderArtworkPacks(instance, null);
                 if (!instance.openLockFailed)
                     instance.lockError = 'lockReadFailed';
@@ -4575,6 +4616,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         clearCleanupPreview(instance);
         instance.view.querySelector('.cleanupError').textContent = '';
         feedbackMessage(instance.view.querySelector('.refreshStatus'), localizedText("inline.8b677d754bdff65c9c49", 'Reading refresh status...'));
+        var recoveryNotice = instance.view.querySelector('.refreshRecoveryNotice');
+        if (recoveryNotice) {
+            recoveryNotice.textContent = '';
+            recoveryNotice.hidden = true;
+        }
         instance.view.querySelector('.refreshError').textContent = '';
         instance.view.querySelector('.catalogRefreshPrompt').hidden = true;
         instance.view.querySelector('.catalogRefreshPrompt').textContent = '';

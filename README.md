@@ -500,11 +500,18 @@ Translations of the new guidance are AI drafts and have not been human-reviewed.
   state. An exact recorded predecessor also identifies an interruption between
   checkpoint and sidecar writes. Conflicting records remain for review.
 - When saved discoveries are verified to have reached no import, the dashboard
-  identifies their scopes and their existing refresh buttons can resume them.
-  If two scopes are listed, resume one before starting another category. If
+  identifies their scopes in the scheduled-waiting notice and points to their
+  matching refresh buttons. Start one of the listed scopes before another
+  category; saved pages resume only when available. If current status is
+  unavailable, wait for it to update before choosing an action. If
   recovery information is unassociated or conflicting, preserve the state
   files and consult the maintainer instead of guessing a refresh to run. The new
   guidance is AI-translated and has not been human-reviewed.
+- After replacing a plugin build without changing its version, Emby may serve
+  a cached older dashboard even though the plugin reports the new build.
+  Reload the dashboard bypassing the browser cache; if it still shows old
+  guidance, clear the Emby site's cached files and reopen the dashboard.
+  This does not require cancelling a running refresh.
 - Downgrading to an older plugin version with recovery state is unsupported.
   A full refresh might help after a downgrade, but recovery is not guaranteed.
 - If saved configuration and recovery state no longer match, refresh is blocked

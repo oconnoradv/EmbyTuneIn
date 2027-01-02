@@ -2,9 +2,11 @@
   "schemaVersion": 1,
   "locale": "ja",
   "strings": {
-    "recovery.discoveryChoices": "対応する更新ボタンで保存済みの探索を再開してください: {categories}。2件表示されている場合は、別のカテゴリーを開始する前に1件を再開してください。",
+    "recovery.discoveryChoices": "中断された次の範囲のいずれかに対応する更新ボタンを使ってください: {categories}。別のカテゴリーの前に1件を開始してください。",
     "recovery.unassociatedReview": "一部の復旧情報は安全に関連付けられておらず、競合している可能性があります。状態ファイルを保持し、管理者に確認を依頼してください。",
-    "recovery.scheduleReview": "予定された更新は復旧を待っています。上記の復旧情報を確認してください。",
+    "recovery.scheduleReview": "予定された更新は復旧を待っています。",
+    "recovery.scheduleDetails": "操作を選ぶ前に、カテゴリー更新の復旧情報を確認してください。",
+    "recovery.statusStale": "現在の更新状態を取得できません。復旧操作を選ぶ前に状態が更新されるまでお待ちください。",
     "settings.saveRecoveryHint": "「カタログ更新」で未完了の復旧がないか確認し、サーバーログを調べてください。TuneIn の状態ファイルは保持してください。復旧を解決できない場合は、対応するバックアップを復元するか、メンテナーに連絡してください。",
     "notifications.settings": "通知",
     "notifications.hint": "Embyの「設定 > 通知」でイベントと受信者を選択してください。イベントを設定するまで通知は送信されません。",

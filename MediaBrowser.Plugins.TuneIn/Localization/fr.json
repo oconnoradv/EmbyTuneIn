@@ -2,9 +2,11 @@
   "schemaVersion": 1,
   "locale": "fr",
   "strings": {
-    "recovery.discoveryChoices": "Utilisez le bouton d’actualisation correspondant pour reprendre l’exploration enregistrée : {categories}. Si deux sont indiquées, reprenez-en une avant de lancer une autre catégorie.",
+    "recovery.discoveryChoices": "Utilisez le bouton d’actualisation correspondant pour l’un de ces périmètres interrompus : {categories}. Démarrez-en un avant une autre catégorie.",
     "recovery.unassociatedReview": "Certaines données de récupération ne sont pas associées de façon sûre et peuvent être en conflit. Conservez les fichiers d’état et contactez le responsable pour examen.",
-    "recovery.scheduleReview": "Les actualisations planifiées attendent la récupération. Consultez les informations de récupération ci-dessus.",
+    "recovery.scheduleReview": "Les actualisations planifiées attendent la récupération.",
+    "recovery.scheduleDetails": "Consultez les informations de récupération sous Actualisation des catégories avant de choisir une action.",
+    "recovery.statusStale": "L’état actuel de l’actualisation est indisponible. Attendez sa mise à jour avant de choisir une action de récupération.",
     "settings.saveRecoveryHint": "Vérifiez dans Actualisation du catalogue s’il reste une récupération en attente et consultez le journal du serveur. Conservez les fichiers d’état de TuneIn ; restaurez une sauvegarde correspondante ou contactez le responsable si la récupération ne peut pas être résolue.",
     "notifications.settings": "Notifications",
     "notifications.hint": "Choisissez les événements et les destinataires dans Paramètres > Notifications d’Emby. Aucune notification ne sera envoyée sans événement configuré.",

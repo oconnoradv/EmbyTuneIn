@@ -2,9 +2,11 @@
   "schemaVersion": 1,
   "locale": "nl",
   "strings": {
-    "recovery.discoveryChoices": "Gebruik de bijbehorende vernieuwingsknop om de opgeslagen verkenning te hervatten: {categories}. Als er twee staan, hervat er dan één voordat u een andere categorie start.",
+    "recovery.discoveryChoices": "Gebruik de bijbehorende vernieuwingsknop voor een van deze onderbroken bereiken: {categories}. Start er één vóór een andere categorie.",
     "recovery.unassociatedReview": "Sommige herstelgegevens zijn niet veilig gekoppeld en kunnen conflicteren. Bewaar de statusbestanden en neem contact op met de beheerder voor controle.",
-    "recovery.scheduleReview": "Geplande vernieuwingen wachten op herstel. Bekijk de herstelinformatie hierboven.",
+    "recovery.scheduleReview": "Geplande vernieuwingen wachten op herstel.",
+    "recovery.scheduleDetails": "Bekijk de herstelinformatie onder Categorie vernieuwen voordat u een actie kiest.",
+    "recovery.statusStale": "De huidige vernieuwingsstatus is niet beschikbaar. Wacht tot deze is bijgewerkt voordat u een herstelactie kiest.",
     "settings.saveRecoveryHint": "Controleer bij Catalogus vernieuwen of er nog herstel openstaat en bekijk het serverlogboek. Bewaar de TuneIn-statusbestanden; zet een passende back-up terug of neem contact op met de beheerder van de plug-in als het herstel niet kan worden afgerond.",
     "notifications.settings": "Meldingen",
     "notifications.hint": "Kies gebeurtenissen en ontvangers in Emby via Instellingen > Meldingen. Zonder geconfigureerde gebeurtenis worden geen meldingen verstuurd.",

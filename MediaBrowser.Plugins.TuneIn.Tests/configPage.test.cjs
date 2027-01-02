@@ -69,7 +69,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.progressiveMinimumGrowthPercent': new Element('input'), '.progressiveMinimumIntervalSeconds': new Element('input'),
         '.progressiveMaximumPasses': new Element('input'), '.storedLibraryObservationSeconds': new Element('input') };
     for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.includeMusicSubgenres', '.allowPartialCatalogImport', '.notifyScheduledRefreshes', '.notifyManualRefreshes', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableOverlappedCategoryDiscovery', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
-        '.loginFields', '.globalFields', '.advancedFields', '.configurationFields', '.button-submit', '.status', '.refreshStatus', '.refreshAnnouncement', '.refreshError',
+        '.loginFields', '.globalFields', '.advancedFields', '.configurationFields', '.button-submit', '.status', '.refreshStatus', '.refreshAnnouncement', '.refreshRecoveryNotice', '.refreshError',
         '.rootRecovery', '.rootRecoveryTitle', '.rootRecoveryInstructions', '.rootRecoveryVerify', '.rootInspect', '.rootReportStatus', '.rootReportList', '.rootRetry',
         '.catalogRefreshPrompt', '.settingsChangeNotice', '.stationDeletionNotice', '.libraryLanguageRefreshNotice', '.playbackSecurityWarning', '.channelScheduleDialog', '.channelScheduleText',
         '.scheduleChanges', '.scheduleCheckStatus', '.scheduleSaveStatus', '.scheduleSaveControls', '.scheduleSettingsSave',
@@ -481,11 +481,19 @@ test('generated dashboard controls translate without changing values or provider
 test('late translation responses cannot resume a paused dashboard', async () => {
     const app = harness(false, false, false, false, false, false, undefined, { locale: 'de', manual: true });
     const visit = app.instance.onResume();
+    const revisions = app.localizationRequests.map(request => request.options.url.params.Revision);
+    assert.equal(revisions.length, 3);
+    assert.ok(revisions.every(revision => revision && revision === revisions[0]));
     app.instance.onPause();
     for (const request of app.localizationRequests) request.resolve({});
     await visit;
     assert.equal(app.reads.length, 0);
     assert.equal(app.calls.filter(call => Array.isArray(call) && call[0] === 'resume').length, 0);
+    const nextVisit = app.instance.onResume();
+    assert.notEqual(app.localizationRequests[3].options.url.params.Revision, revisions[0]);
+    app.instance.onPause();
+    app.localizationRequests.slice(3).forEach(request => request.resolve({}));
+    await nextVisit;
 });
 
 test('translation load failure leaves the dashboard usable in English with an explicit notice', async () => {
@@ -4383,14 +4391,14 @@ test('unscoped interrupted imports mark all categories and explain blocked sched
     assert.equal(app.instance.refreshCategoryRows.get('talk').row.attributes['data-outcome'], 'NeedsRefresh');
     assert.equal(app.instance.refreshCategoryRows.get('sports').row.attributes['data-outcome'], 'NeedsRefresh');
     assert.match(app.elements['.refreshCategoryNote'].textContent, /channel-wide import/i);
-    assert.match(app.elements['.refreshCategoryNote'].textContent, /scheduled refreshes are waiting/i);
+    assert.match(app.elements['.refreshRecoveryNotice'].textContent, /scheduled refreshes are waiting/i);
     app.instance.onPause();
 });
 
 test('scheduled recovery guidance identifies verified discovery scopes and does not guess for conflicts', async () => {
     for (const [status, expected, absent] of [
-        [{ DiscoveryResumeScopes: ['all', 'music'] }, /saved discovery.*All enabled categories, Music/i, /contact the maintainer/i],
-        [{ DiscoveryResumeScopes: ['music'] }, /saved discovery.*Music/i, /contact the maintainer/i],
+        [{ DiscoveryResumeScopes: ['all', 'music'] }, /interrupted scopes.*All enabled categories, Music/i, /contact the maintainer/i],
+        [{ DiscoveryResumeScopes: ['music'] }, /interrupted scopes.*Music/i, /contact the maintainer/i],
         [{ HasUnassociatedRecovery: true }, /preserve the state files and contact the maintainer/i, /refresh all enabled categories/i]
     ]) {
         const app = harness(true);
@@ -4401,12 +4409,75 @@ test('scheduled recovery guidance identifies verified discovery scopes and does 
             HasCompleteBaseline: true, Categories: [{ Category: 'music', Name: 'Music', State: 'Imported' }], ...status });
         await visit;
         await settle();
-        const note = app.elements['.refreshCategoryNote'].textContent;
+        const note = app.elements['.refreshRecoveryNotice'].textContent;
         assert.match(note, expected);
         assert.doesNotMatch(note, absent);
         assert.match(note, /scheduled refreshes are waiting/i);
         app.instance.onPause();
     }
+});
+
+test('waiting notice withholds cached or unsafe recovery choices', async () => {
+    for (const [extra, expected] of [
+        [{ Activity: 'Waiting for refresh state', Busy: true }, /current refresh status is unavailable/i],
+        [{ RecoveryDebts: [{ Category: 'music', ImportWasScoped: true, CategoryEnabled: true }] },
+            /review the recovery information under Category Refresh/i],
+        [{ HasUnassociatedRecovery: true }, /preserve the state files and contact the maintainer/i],
+        [{ RecoveryConfigurationMismatch: true }, /different saved configuration/i],
+        [{ IdentityStateUnavailable: true }, /cannot read its refresh state/i]
+    ]) {
+        const app = harness(true);
+        const visit = app.instance.onResume();
+        app.reads[0].resolve({});
+        app.refresh[0].resolve({ State: 'NeverRun', Busy: false, ScheduleWaitingForRecovery: true,
+            DiscoveryResumeScopes: ['all', 'music'], HasCompleteBaseline: true,
+            Categories: [{ Category: 'music', Name: 'Music', State: 'Imported' }], ...extra });
+        await visit;
+        await settle();
+        const notice = app.elements['.refreshRecoveryNotice'];
+        assert.equal(notice.hidden, false);
+        assert.match(notice.textContent, expected);
+        assert.doesNotMatch(notice.textContent, /interrupted scopes.*music/i);
+        if (extra.Activity) {
+            assert.equal(app.elements['.refreshStart'].disabled, true);
+            assert.equal(app.instance.refreshCategoryRows.get('music').control.disabled, true);
+            assert.equal(app.elements['.refreshCancel'].disabled, true);
+        }
+        app.instance.onPause();
+    }
+});
+
+test('new controller renders recovery guidance with cached older dashboard HTML', async () => {
+    const app = harness(true);
+    delete app.elements['.refreshRecoveryNotice'];
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'NeverRun', Busy: false, ScheduleWaitingForRecovery: true,
+        DiscoveryResumeScopes: ['music'], HasCompleteBaseline: true,
+        Categories: [{ Category: 'music', Name: 'Music', State: 'Imported' }] });
+    await visit;
+    await settle();
+    assert.match(app.elements['.refreshCategoryNote'].textContent,
+        /scheduled refreshes are waiting.*interrupted scopes: Music/i);
+    app.instance.onPause();
+});
+
+test('verified waiting scope uses the existing category refresh action', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'NeverRun', Busy: false, ScheduleWaitingForRecovery: true,
+        DiscoveryResumeScopes: ['music'], HasCompleteBaseline: true,
+        Categories: [{ Category: 'music', Name: 'Music', State: 'Imported' }] });
+    await visit;
+    await settle();
+    assert.equal(app.elements['.tuneInRefresh'].open, true);
+    const action = app.instance.refreshCategoryRows.get('music').control.click();
+    assert.equal(app.refresh[1].options.url.route, 'TuneIn/Refresh/Start');
+    assert.equal(app.refresh[1].options.url.params.Category, 'music');
+    app.refresh[1].resolve({ State: 'Running', Busy: true, Category: 'music', Categories: [] });
+    await action;
+    app.instance.onPause();
 });
 
 test('In Emby keeps last known values and timestamps when the settings screen reopens', async () => {
