@@ -2,6 +2,9 @@
   "schemaVersion": 1,
   "locale": "zh-hans",
   "strings": {
+    "recovery.discoveryChoices": "使用对应的刷新按钮继续已保存的探索：{categories}。如果列出两项，请先继续其中一项再开始其他类别。",
+    "recovery.unassociatedReview": "部分恢复信息未安全关联，可能存在冲突。请保留状态文件并联系维护人员进行检查。",
+    "recovery.scheduleReview": "计划刷新正在等待恢复。请查看上方的恢复信息。",
     "settings.saveRecoveryHint": "请在“目录刷新”中查看是否有未完成的恢复，并检查服务器日志。请保留 TuneIn 状态文件；如果无法完成恢复，请还原匹配的备份或联系维护者。",
     "notifications.settings": "通知",
     "notifications.hint": "在 Emby 的设置 > 通知中选择事件和收件人。配置事件前不会发送通知。",

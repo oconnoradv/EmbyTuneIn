@@ -63,6 +63,7 @@ namespace MediaBrowser.Plugins.TuneIn
         public bool ConfigurationChangeInterrupted { get; set; }
         public bool IdentityStateUnavailable { get; set; }
         public bool ScheduleWaitingForRecovery { get; set; }
+        public string[] DiscoveryResumeScopes { get; set; }
         public string RecoveryCategory { get; set; }
         public string RecoveryId { get; set; }
         public bool RecoveryChoiceRequired { get; set; }
@@ -188,6 +189,7 @@ namespace MediaBrowser.Plugins.TuneIn
         private readonly TimeSpan? timeoutOverride;
         private TuneInRefreshStatus status = new TuneInRefreshStatus();
         private TuneInRefreshStatus lastStatus = new TuneInRefreshStatus();
+        private string[] discoveryResumeScopes = Array.Empty<string>();
         private ConfigurationSnapshot statusConfiguration;
         private TuneInRefreshTimings activeTimings;
         private TuneInRefreshFailureLog failureLog;
@@ -381,6 +383,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 copy.ConfigurationChangeInterrupted = configurationChangeInterrupted;
                 copy.IdentityStateUnavailable = directory.IdentityStateUnavailable;
                 copy.ScheduleWaitingForRecovery = scheduleWaitingForRecovery;
+                copy.DiscoveryResumeScopes = discoveryResumeScopes.ToArray();
                 copy.RecoveryCategory = copy.Busy ? null : (snapshot.Enabled(dirtyCategory) ? dirtyCategory : null) ??
                     (copy.State == "Error" && snapshot.Enabled(activeRequest ?? copy.Category) ? activeRequest ?? copy.Category : null);
                 copy.RecoveryId = copy.RecoveryCategory == null ? null : recoveryId;
@@ -606,7 +609,9 @@ namespace MediaBrowser.Plugins.TuneIn
                                         && (status.State != "BaselineRequired" || !activeRecoveryWasResumed)
                                     || RecoveryIsRecorded(checkpoint, activeRecovery))
                                     store.ClearRecovery();
-                                hasUnassociatedRecovery = HasUnassociatedRecovery(checkpoint, store.ReadRecovery());
+                                var savedRecovery = store.ReadRecovery();
+                                hasUnassociatedRecovery = HasUnassociatedRecovery(checkpoint, savedRecovery);
+                                UpdateDiscoveryResumeScopes(checkpoint, savedRecovery, snapshot);
                                 FinishNotification(checkpoint?.RecoveryDebts.Count > 0 || hasUnassociatedRecovery);
                             }
                             if (disposed || cancellation.IsCancellationRequested || queue.Count == 0)
@@ -723,6 +728,8 @@ namespace MediaBrowser.Plugins.TuneIn
         {
             var checkpoint = store.MigrateLegacyRecovery();
             var recovery = store.ReadRecovery();
+            hasUnassociatedRecovery = HasUnassociatedRecovery(checkpoint, recovery);
+            UpdateDiscoveryResumeScopes(checkpoint, recovery, snapshot);
             if (recovery != null && checkpoint != null)
             {
                 var transitions = checkpoint.RecoveryDebts.Where(debt =>
@@ -757,12 +764,20 @@ namespace MediaBrowser.Plugins.TuneIn
             if (setAside != null && setAside.ConfigurationKey == snapshot.Key && setAside.RequestedCategory == category
                 && HoldsNoImportState(setAside) && (recovery == null || HoldsNoImportState(recovery)))
             {
-                recovery = setAside;
-                store.WriteRecovery(recovery);
-                checkpoint.UnassociatedLegacyRecovery = null;
+                var previous = recovery;
+                if (previous != null && !SameRecovery(previous, setAside))
+                    store.RetireRecovery(previous);
+                store.WriteRecovery(setAside);
+                checkpoint.UnassociatedLegacyRecovery = SameRecovery(previous, setAside) ? null : previous;
                 store.Write(checkpoint);
-                hasUnassociatedRecovery = false;
+                recovery = setAside;
+                hasUnassociatedRecovery = HasUnassociatedRecovery(checkpoint, recovery);
             }
+            if (checkpoint?.UnassociatedLegacyRecovery != null && recovery != null
+                && HoldsNoImportState(recovery) && !SameRecovery(checkpoint.UnassociatedLegacyRecovery, recovery)
+                && (recovery.ConfigurationKey != snapshot.Key || recovery.RequestedCategory != category
+                    || recovery.Retries >= InterruptionRetryLimit))
+                throw new InvalidOperationException("Resume the saved TuneIn discovery before starting a different refresh.");
             if (recovery != null && (recovery.ConfigurationKey != snapshot.Key || recovery.RequestedCategory != category
                     || recovery.Retries >= InterruptionRetryLimit
                     || checkpoint?.RecoveryDebts.Count > 0 || checkpoint?.UnassociatedLegacyRecovery != null)
@@ -804,7 +819,26 @@ namespace MediaBrowser.Plugins.TuneIn
 
         // An import records its phase and debt before writing, so these records have nothing to reconcile.
         private static bool HoldsNoImportState(TuneInRefreshRecovery recovery) =>
-            recovery.DebtId == null && recovery.Phase == "discovery" && recovery.DiscoveryImports.Count == 0;
+            recovery.DebtId == null && recovery.PhasePresent && recovery.RetriesPresent
+            && recovery.DiscoveryImportsPresent && recovery.Phase == "discovery"
+            && recovery.DiscoveryImports.All(pacing =>
+                pacing.PassesPresent && pacing.EntriesPresent && pacing.Passes == 0 && pacing.Entries == 0);
+
+        private void UpdateDiscoveryResumeScopes(TuneInRefreshCheckpoint checkpoint,
+            TuneInRefreshRecovery recovery, ConfigurationSnapshot snapshot)
+        {
+            var other = checkpoint?.UnassociatedLegacyRecovery;
+            var records = new[] { recovery, other }.Where(item => item != null).ToArray();
+            discoveryResumeScopes = records.Length > 0 && checkpoint != null
+                && snapshot.Ready && checkpoint.ConfigurationKey == snapshot.Key
+                && !checkpoint.ConfigurationChangePending && checkpoint.DirtyCategory == null
+                && checkpoint.RecoveryDebts.Count == 0 && records.All(item => item.ConfigurationKey == snapshot.Key
+                    && HoldsNoImportState(item) && item.Retries < InterruptionRetryLimit)
+                ? records.Where(item => item.RequestedCategory == null
+                        || snapshot.Enabled(item.RequestedCategory) && (HasCompleteBaseline(checkpoint) || snapshot.Categories.Count() == 1))
+                    .Select(item => item.RequestedCategory ?? "all").Distinct(StringComparer.Ordinal).ToArray()
+                : Array.Empty<string>();
+        }
 
         private static bool SameRecovery(TuneInRefreshRecovery left, TuneInRefreshRecovery right) =>
             left != null && right != null && left.ConfigurationKey == right.ConfigurationKey
@@ -870,11 +904,16 @@ namespace MediaBrowser.Plugins.TuneIn
                 Revision = recovery.Revision,
                 Retries = recovery.Retries,
                 Phase = recovery.Phase,
+                RetriesPresent = recovery.RetriesPresent,
+                PhasePresent = recovery.PhasePresent,
+                LoadedFromDisk = recovery.LoadedFromDisk,
                 DiscoveryImports = recovery.DiscoveryImports.Select(pacing => new TuneInDiscoveryImportPacing
                 {
                     Category = pacing.Category, Passes = pacing.Passes,
-                    Entries = pacing.Entries, LastUtc = pacing.LastUtc
-                }).ToList()
+                    Entries = pacing.Entries, LastUtc = pacing.LastUtc,
+                    PassesPresent = pacing.PassesPresent, EntriesPresent = pacing.EntriesPresent
+                }).ToList(),
+                DiscoveryImportsPresent = recovery.DiscoveryImportsPresent
             };
 
         private void SyncActiveRecovery(TuneInRefreshCheckpoint checkpoint)
@@ -1468,12 +1507,13 @@ namespace MediaBrowser.Plugins.TuneIn
                     return;
                 }
                 var checkpoint = store.MigrateLegacyRecovery();
+                var recovery = store.ReadRecovery();
                 if (checkpoint?.ConfigurationKey == snapshot.Key)
                 {
                     recoveryDebts = checkpoint.RecoveryDebts.ToList();
-                    hasUnassociatedRecovery = HasUnreconciledSetAside(checkpoint);
                 }
-                var recovery = store.ReadRecovery();
+                hasUnassociatedRecovery = HasUnassociatedRecovery(checkpoint, recovery);
+                UpdateDiscoveryResumeScopes(checkpoint, recovery, snapshot);
                 if ((dirtyCategory != null || recovery != null) && !hasCompleteBaseline)
                 {
                     scheduleWaitingForRecovery = true;
@@ -1636,13 +1676,16 @@ namespace MediaBrowser.Plugins.TuneIn
             dirtyImportWasScoped = false;
             recoveryDebts.Clear();
             hasUnassociatedRecovery = false;
+            discoveryResumeScopes = Array.Empty<string>();
             recoveryConfigurationMismatch = false;
             configurationChangeInterrupted = false;
             categoryStateKey = snapshot.Key;
             try
             {
                 var checkpoint = store.Read();
-                hasUnassociatedRecovery = HasUnassociatedRecovery(checkpoint, store.ReadRecovery());
+                var recovery = store.ReadRecovery();
+                hasUnassociatedRecovery = HasUnassociatedRecovery(checkpoint, recovery);
+                UpdateDiscoveryResumeScopes(checkpoint, recovery, snapshot);
                 if (checkpoint == null) return;
                 if (checkpoint.ConfigurationKey != snapshot.Key)
                 {
@@ -2148,7 +2191,7 @@ namespace MediaBrowser.Plugins.TuneIn
                             var pacing = activeRecovery.DiscoveryImports.FirstOrDefault(item => item.Category == category);
                             if (pacing == null)
                             {
-                                pacing = new TuneInDiscoveryImportPacing { Category = category };
+                                pacing = new TuneInDiscoveryImportPacing { Category = category, Passes = 0, Entries = 0 };
                                 activeRecovery.DiscoveryImports.Add(pacing);
                             }
                             async Task Preview(TuneInStagedImport discovery, int entries)

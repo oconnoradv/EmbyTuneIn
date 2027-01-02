@@ -53,14 +53,37 @@ namespace MediaBrowser.Plugins.TuneIn
 
     public sealed class TuneInRefreshRecovery
     {
+        private int retries;
+        private string phase = "discovery";
+        private List<TuneInDiscoveryImportPacing> discoveryImports = new List<TuneInDiscoveryImportPacing>();
         public string ConfigurationKey { get; set; }
         public string RequestedCategory { get; set; }
         public string DebtId { get; set; }
         [System.ComponentModel.DefaultValue(0L)]
         public long Revision { get; set; }
-        public int Retries { get; set; }
-        public string Phase { get; set; } = "discovery";
-        public List<TuneInDiscoveryImportPacing> DiscoveryImports { get; set; } = new List<TuneInDiscoveryImportPacing>();
+        public int Retries { get => retries; set { retries = value; RetriesPresent = true; } }
+        public string Phase { get => phase; set { phase = value; PhasePresent = true; } }
+        [XmlIgnore]
+        internal bool RetriesPresent { get; set; }
+        [XmlIgnore]
+        internal bool PhasePresent { get; set; }
+        [XmlIgnore]
+        internal bool DiscoveryImportsPresent { get; set; }
+        [XmlIgnore]
+        internal bool LoadedFromDisk { get; set; }
+        [XmlIgnore]
+        public List<TuneInDiscoveryImportPacing> DiscoveryImports
+        {
+            get => discoveryImports;
+            set { discoveryImports = value; DiscoveryImportsPresent = true; }
+        }
+        [XmlArray("DiscoveryImports")]
+        [XmlArrayItem("TuneInDiscoveryImportPacing")]
+        public TuneInDiscoveryImportPacing[] SerializedDiscoveryImports
+        {
+            get => discoveryImports?.ToArray();
+            set { discoveryImports = value?.ToList(); DiscoveryImportsPresent = true; }
+        }
     }
 
     public sealed class TuneInScheduleSlot
@@ -77,9 +100,15 @@ namespace MediaBrowser.Plugins.TuneIn
 
     public sealed class TuneInDiscoveryImportPacing
     {
+        private int passes;
+        private int entries;
         public string Category { get; set; }
-        public int Passes { get; set; }
-        public int Entries { get; set; }
+        public int Passes { get => passes; set { passes = value; PassesPresent = true; } }
+        public int Entries { get => entries; set { entries = value; EntriesPresent = true; } }
+        [XmlIgnore]
+        internal bool PassesPresent { get; set; }
+        [XmlIgnore]
+        internal bool EntriesPresent { get; set; }
         public DateTime LastUtc { get; set; }
     }
 
@@ -238,13 +267,28 @@ namespace MediaBrowser.Plugins.TuneIn
         internal TuneInRefreshCheckpoint Read()
         {
             var checkpoint = ReadState<TuneInRefreshCheckpoint>(path, Serializer);
-            if (checkpoint != null) Validate(checkpoint);
+            if (checkpoint != null)
+            {
+                Validate(checkpoint);
+                MarkLoaded(checkpoint.UnassociatedLegacyRecovery);
+                foreach (var debt in checkpoint.RecoveryDebts)
+                {
+                    MarkLoaded(debt.Recovery);
+                    MarkLoaded(debt.PreviousRecovery);
+                }
+            }
             return checkpoint;
         }
 
         internal void Write(TuneInRefreshCheckpoint checkpoint)
         {
             Validate(checkpoint);
+            EnsureRecoveryCanBeWritten(checkpoint.UnassociatedLegacyRecovery);
+            foreach (var debt in checkpoint.RecoveryDebts)
+            {
+                EnsureRecoveryCanBeWritten(debt.Recovery);
+                EnsureRecoveryCanBeWritten(debt.PreviousRecovery);
+            }
             WriteState(path, Serializer, checkpoint);
         }
 
@@ -423,19 +467,35 @@ namespace MediaBrowser.Plugins.TuneIn
         {
             var recovery = ReadState<TuneInRefreshRecovery>(RecoveryPath, RecoverySerializer, 16384);
             if (recovery != null) ValidateRecovery(recovery);
+            MarkLoaded(recovery);
             return recovery;
         }
 
         internal void WriteRecovery(TuneInRefreshRecovery recovery)
         {
             ValidateRecovery(recovery);
+            EnsureRecoveryCanBeWritten(recovery);
             WriteState(RecoveryPath, RecoverySerializer, recovery, 16384);
         }
 
         internal void RetireRecovery(TuneInRefreshRecovery recovery)
         {
             ValidateRecovery(recovery);
+            EnsureRecoveryCanBeWritten(recovery);
             WriteState(RecoveryPath + ".retired-" + Guid.NewGuid().ToString("N"), RecoverySerializer, recovery, 16384);
+        }
+
+        private static void MarkLoaded(TuneInRefreshRecovery recovery)
+        {
+            if (recovery != null) recovery.LoadedFromDisk = true;
+        }
+
+        private static void EnsureRecoveryCanBeWritten(TuneInRefreshRecovery recovery)
+        {
+            if (recovery != null && recovery.LoadedFromDisk
+                && (!recovery.PhasePresent || !recovery.RetriesPresent || !recovery.DiscoveryImportsPresent
+                    || recovery.DiscoveryImports.Any(pacing => !pacing.PassesPresent || !pacing.EntriesPresent)))
+                throw new InvalidOperationException("Incomplete TuneIn recovery information must be reviewed before it can be rewritten.");
         }
 
         internal void ClearRecovery()

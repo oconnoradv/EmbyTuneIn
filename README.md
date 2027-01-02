@@ -380,8 +380,8 @@ If several saved folders, or several discovered folders without a saved match,
 share a membership identity, each is kept separately so no name or lock is
 silently discarded.
 
-After a refresh stops, a recovery record not linked to a category is retained,
-and a matching refresh may resume it. The failure report distinguishes the HTTP
+After a refresh stops, unassociated recovery information is retained for review;
+do not assume that a refresh will reconcile it. The failure report distinguishes the HTTP
 status that stopped a run from an earlier one, such as a 429, that was retried.
 
 #### Direct HLS playback
@@ -499,6 +499,12 @@ Translations of the new guidance are AI drafts and have not been human-reviewed.
   matching checkpoint and sidecar records can resume the newer non-regressing
   state. An exact recorded predecessor also identifies an interruption between
   checkpoint and sidecar writes. Conflicting records remain for review.
+- When saved discoveries are verified to have reached no import, the dashboard
+  identifies their scopes and their existing refresh buttons can resume them.
+  If two scopes are listed, resume one before starting another category. If
+  recovery information is unassociated or conflicting, preserve the state
+  files and consult the maintainer instead of guessing a refresh to run. The new
+  guidance is AI-translated and has not been human-reviewed.
 - Downgrading to an older plugin version with recovery state is unsupported.
   A full refresh might help after a downgrade, but recovery is not guaranteed.
 - If saved configuration and recovery state no longer match, refresh is blocked

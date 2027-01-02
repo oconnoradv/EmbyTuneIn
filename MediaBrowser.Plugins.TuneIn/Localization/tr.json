@@ -2,6 +2,9 @@
   "schemaVersion": 1,
   "locale": "tr",
   "strings": {
+    "recovery.discoveryChoices": "Kayıtlı keşfi sürdürmek için ilgili yenileme düğmesini kullanın: {categories}. İki tane listeleniyorsa başka bir kategori başlatmadan önce birini sürdürün.",
+    "recovery.unassociatedReview": "Bazı kurtarma bilgileri güvenli şekilde ilişkilendirilmemiştir ve çakışabilir. Durum dosyalarını koruyun ve inceleme için bakım sorumlusuna başvurun.",
+    "recovery.scheduleReview": "Zamanlanmış yenilemeler kurtarmayı bekliyor. Yukarıdaki kurtarma bilgilerini inceleyin.",
     "settings.saveRecoveryHint": "Katalog Yenileme bölümünde bekleyen bir kurtarma olup olmadığını denetleyin ve sunucu günlüğünü inceleyin. TuneIn durum dosyalarını koruyun; kurtarma çözülemiyorsa eşleşen bir yedeği geri yükleyin veya bakımcıyla iletişime geçin.",
     "notifications.settings": "Bildirimler",
     "notifications.hint": "Emby Ayarlar > Bildirimler bölümünden olayları ve alıcıları seçin. Bir olay yapılandırılana kadar bildirim gönderilmez.",

@@ -2889,7 +2889,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             else if (dirty) note += (note ? ' ' : '') + formatMessage('resultCategory', { category: categoryLabel(dirty.Name) });
         }
         if (status.HasUnassociatedRecovery && !status.Busy)
-            note += (note ? ' ' : '') + messages.recoveryUnassociated;
+            note += (note ? ' ' : '') + localizedText('recovery.unassociatedReview', 'Some recovery information is not safely associated and may conflict. Preserve the state files and contact the maintainer for review.');
         if (status.IdentityStateUnavailable)
             note += (note ? ' ' : '') + localizedText('recovery.stateUnavailable', 'TuneIn cannot read its refresh state. Catalog operations are blocked. Preserve the state files, restore a matching backup, and restart Emby. Contact the maintainer if no matching backup is available.');
         if (status.ConfigurationChangeInterrupted && !status.Busy)
@@ -2898,8 +2898,14 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             note += (note ? ' ' : '') + messages.recoveryConfigurationMismatch;
         if (!status.Busy && (status.RecoveryDebts || []).length)
             note += (note ? ' ' : '') + messages.recoveryImportNote;
+        var discoveryScopes = status.DiscoveryResumeScopes || [];
+        if (!status.Busy && discoveryScopes.length) {
+            note += (note ? ' ' : '') + localizedText('recovery.discoveryChoices',
+                'Use the matching refresh button to resume saved discovery: {categories}. If two are listed, resume one before starting another category.',
+                { categories: discoveryScopes.map(function (scope) { return refreshName(status, scope); }).join(', ') });
+        }
         if (status.ScheduleWaitingForRecovery && !status.Busy)
-            note += (note ? ' ' : '') + messages.scheduleWaitingForRecovery;
+            note += (note ? ' ' : '') + localizedText('recovery.scheduleReview', 'Scheduled refreshes are waiting for recovery. Review the recovery information above.');
         instance.view.querySelector('.refreshCategoryNote').textContent = note;
         var records = status.RecoveryDebts || [];
         var preview = instance.view.querySelector('.recoveryPreview');
@@ -2928,7 +2934,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         });
         if (status.HasUnassociatedRecovery) {
             var unassociated = document.createElement('li');
-            unassociated.textContent = messages.recoveryUnassociated;
+            unassociated.textContent = localizedText('recovery.unassociatedReview', 'Some recovery information is not safely associated and may conflict. Preserve the state files and contact the maintainer for review.');
             previewList.appendChild(unassociated);
         }
         var rows = instance.refreshCategoryRows;

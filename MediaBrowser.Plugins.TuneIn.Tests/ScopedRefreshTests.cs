@@ -2645,14 +2645,166 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 Assert.Equal("talk", fixture.Store.ReadRecovery().RequestedCategory);
                 return;
             }
-            refresh.Start();
-            await WaitUntilIdle(refresh);
-            Assert.Equal("Completed", refresh.Status().State);
-            // A matching request takes its record back; an unrelated one stays set aside.
+            if (setAside == null)
+            {
+                refresh.Start();
+                await WaitUntilIdle(refresh);
+                Assert.Equal("Completed", refresh.Status().State);
+                Assert.Equal("talk", fixture.Store.Read().UnassociatedLegacyRecovery.RequestedCategory);
+                foreach (var file in Retired(fixture.StatePath)) File.Delete(file);
+                return;
+            }
+            Assert.Throws<InvalidOperationException>(() => refresh.Start());
             Assert.Equal(setAside, fixture.Store.Read().UnassociatedLegacyRecovery?.RequestedCategory);
-            // Nothing was imported, so the retained record is not reported as outstanding recovery.
+            Assert.Equal("talk", fixture.Store.ReadRecovery().RequestedCategory);
             Assert.False(refresh.Status().HasUnassociatedRecovery);
-            Assert.DoesNotContain("outstanding recovery remains", refresh.Status().Phase);
+        }
+
+        [Theory]
+        [InlineData(null, "music")]
+        [InlineData("music", null)]
+        public async Task ZeroPacingRecoveryResumesSelectedScopeAndPreservesOther(string requested, string retained)
+        {
+            var now = new DateTime(2026, 11, 18, 8, 0, 0, DateTimeKind.Utc);
+            using var fixture = new ExperimentalImportFixture(includeMusic: true);
+            fixture.Config.RefreshSchedules.Add(new CategoryRefreshSchedule { Category = "sports", IntervalHours = 6 });
+            try
+            {
+                using (var initial = fixture.Create(allowScoped: true, clock: () => now))
+                {
+                    initial.Start();
+                    await WaitUntilIdle(initial);
+                    initial.CheckSchedules();
+                }
+                var checkpoint = fixture.Store.Read();
+                checkpoint.UnassociatedLegacyRecovery = new TuneInRefreshRecovery
+                {
+                    ConfigurationKey = checkpoint.ConfigurationKey, RequestedCategory = "music", Phase = "discovery"
+                };
+                fixture.Store.Write(checkpoint);
+                fixture.Store.WriteRecovery(new TuneInRefreshRecovery
+                {
+                    ConfigurationKey = checkpoint.ConfigurationKey, RequestedCategory = null, Phase = "discovery", Revision = 1,
+                    DiscoveryImports = new[] { "presets", "local", "music" }
+                        .Select(category => new TuneInDiscoveryImportPacing { Category = category }).ToList()
+                });
+                now = now.AddHours(6);
+                using var refresh = fixture.Create(allowScoped: true, clock: () => now);
+                refresh.CheckSchedules();
+                Assert.True(refresh.Status().ScheduleWaitingForRecovery);
+                Assert.Equal(new[] { "all", "music" }, refresh.Status().DiscoveryResumeScopes);
+                refresh.Start(requested);
+                await WaitUntilIdle(refresh);
+                Assert.Equal("Completed", refresh.Status().State);
+                var saved = fixture.Store.Read().UnassociatedLegacyRecovery;
+                Assert.NotNull(saved);
+                Assert.Equal(retained, saved.RequestedCategory);
+                Assert.Equal(new[] { retained ?? "all" }, refresh.Status().DiscoveryResumeScopes);
+                if (requested == "music")
+                {
+                    Assert.Equal(3, saved.DiscoveryImports.Count);
+                    Assert.Single(Retired(fixture.StatePath));
+                }
+                Assert.Null(fixture.Store.ReadRecovery());
+            }
+            finally
+            {
+                foreach (var file in Retired(fixture.StatePath)) File.Delete(file);
+                File.Delete(fixture.StatePath + ".schedule");
+            }
+        }
+
+        [Theory]
+        [InlineData(1, 0)]
+        [InlineData(0, 1)]
+        public void NonzeroPacingWithAnotherRecoveryRemainsBlocked(int passes, int entries)
+        {
+            using var fixture = new ExperimentalImportFixture();
+            var key = new ConfigurationSnapshot(fixture.Config).Key;
+            fixture.Store.Write(new TuneInRefreshCheckpoint
+            {
+                ConfigurationKey = key,
+                UnassociatedLegacyRecovery = new TuneInRefreshRecovery
+                {
+                    ConfigurationKey = key, RequestedCategory = "sports", Phase = "discovery"
+                }
+            });
+            fixture.Store.WriteRecovery(new TuneInRefreshRecovery
+            {
+                ConfigurationKey = key, RequestedCategory = "talk", Phase = "discovery",
+                DiscoveryImports = new List<TuneInDiscoveryImportPacing>
+                {
+                    new TuneInDiscoveryImportPacing { Category = "talk", Passes = passes, Entries = entries }
+                }
+            });
+            using var refresh = fixture.Create(allowScoped: true);
+            Assert.Empty(refresh.Status().DiscoveryResumeScopes);
+            Assert.True(refresh.Status().HasUnassociatedRecovery);
+            Assert.Contains("Multiple unassociated", Assert.Throws<InvalidOperationException>(() => refresh.Start()).Message);
+            Assert.Equal(passes, Assert.Single(fixture.Store.ReadRecovery().DiscoveryImports).Passes);
+            Assert.Equal(entries, Assert.Single(fixture.Store.ReadRecovery().DiscoveryImports).Entries);
+            Assert.Equal("sports", fixture.Store.Read().UnassociatedLegacyRecovery.RequestedCategory);
+        }
+
+        [Theory]
+        [InlineData("Passes")]
+        [InlineData("Entries")]
+        [InlineData("Phase")]
+        [InlineData("Retries")]
+        [InlineData("DiscoveryImports")]
+        public void MissingZeroPacingEvidenceRemainsBlocked(string missing)
+        {
+            using var fixture = new ExperimentalImportFixture();
+            var key = new ConfigurationSnapshot(fixture.Config).Key;
+            fixture.Store.Write(new TuneInRefreshCheckpoint
+            {
+                ConfigurationKey = key,
+                UnassociatedLegacyRecovery = new TuneInRefreshRecovery
+                    { ConfigurationKey = key, RequestedCategory = "sports", Phase = "discovery" }
+            });
+            fixture.Store.WriteRecovery(new TuneInRefreshRecovery
+            {
+                ConfigurationKey = key, Phase = "discovery",
+                DiscoveryImports = new List<TuneInDiscoveryImportPacing>
+                    { new TuneInDiscoveryImportPacing { Category = "talk" } }
+            });
+            var xml = XDocument.Load(fixture.RecoveryPath);
+            var element = Assert.Single(xml.Descendants(missing));
+            element.Remove();
+            xml.Save(fixture.RecoveryPath);
+            var original = File.ReadAllBytes(fixture.RecoveryPath);
+            Assert.Throws<InvalidOperationException>(() => fixture.Store.WriteRecovery(fixture.Store.ReadRecovery()));
+            Assert.Equal(original, File.ReadAllBytes(fixture.RecoveryPath));
+            using var refresh = fixture.Create(allowScoped: true);
+            Assert.Empty(refresh.Status().DiscoveryResumeScopes);
+            Assert.True(refresh.Status().HasUnassociatedRecovery);
+            Assert.Contains("Multiple unassociated", Assert.Throws<InvalidOperationException>(() => refresh.Start()).Message);
+            Assert.Equal("sports", fixture.Store.Read().UnassociatedLegacyRecovery.RequestedCategory);
+            Assert.NotNull(fixture.Store.ReadRecovery());
+        }
+
+        [Fact]
+        public void IncompleteCheckpointRecoveryCannotBeNormalizedOnWrite()
+        {
+            using var fixture = new ExperimentalImportFixture();
+            var key = new ConfigurationSnapshot(fixture.Config).Key;
+            fixture.Store.Write(new TuneInRefreshCheckpoint
+            {
+                ConfigurationKey = key,
+                UnassociatedLegacyRecovery = new TuneInRefreshRecovery
+                {
+                    ConfigurationKey = key, Phase = "discovery",
+                    DiscoveryImports = new List<TuneInDiscoveryImportPacing>
+                        { new TuneInDiscoveryImportPacing { Category = "talk" } }
+                }
+            });
+            var xml = XDocument.Load(fixture.StatePath);
+            Assert.Single(xml.Descendants("Passes")).Remove();
+            xml.Save(fixture.StatePath);
+            var original = File.ReadAllBytes(fixture.StatePath);
+            var checkpoint = fixture.Store.Read();
+            Assert.Throws<InvalidOperationException>(() => fixture.Store.Write(checkpoint));
+            Assert.Equal(original, File.ReadAllBytes(fixture.StatePath));
         }
 
         [Theory]
@@ -10116,6 +10268,44 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             Assert.True(refresh.Status().ScheduleWaitingForRecovery);
             Assert.Empty(fixture.Requests);
             Assert.Equal(now, Assert.Single(fixture.Store.ReadSchedules().Slots).DueUtc);
+        }
+
+        [Fact]
+        public async Task DueScheduleReportsUnassociatedSidecarAlongsideDiscoveryOnlySetAside()
+        {
+            var now = new DateTime(2026, 11, 18, 8, 0, 0, DateTimeKind.Utc);
+            using var fixture = new ExperimentalImportFixture();
+            fixture.Config.RefreshSchedules.Add(new CategoryRefreshSchedule { Category = "sports", IntervalHours = 6 });
+            using (var initial = fixture.Create(allowScoped: true, clock: () => now))
+            {
+                initial.Start();
+                await WaitUntilIdle(initial);
+                initial.CheckSchedules();
+            }
+            var checkpoint = fixture.Store.Read();
+            checkpoint.UnassociatedLegacyRecovery = new TuneInRefreshRecovery
+            {
+                ConfigurationKey = checkpoint.ConfigurationKey, RequestedCategory = "sports", Phase = "discovery"
+            };
+            fixture.Store.Write(checkpoint);
+            fixture.Store.WriteRecovery(new TuneInRefreshRecovery
+            {
+                ConfigurationKey = checkpoint.ConfigurationKey, RequestedCategory = "talk", Phase = "import"
+            });
+            now = now.AddHours(6);
+            using var refresh = fixture.Create(allowScoped: true, clock: () => now);
+            Assert.True(refresh.Status().HasUnassociatedRecovery);
+            refresh.CheckSchedules();
+            var status = refresh.Status();
+            Assert.False(status.Busy);
+            Assert.True(status.ScheduleWaitingForRecovery);
+            Assert.True(status.HasUnassociatedRecovery);
+            Assert.Empty(status.RecoveryDebts);
+            Assert.Empty(status.DiscoveryResumeScopes);
+            Assert.Contains("Multiple unassociated", Assert.Throws<InvalidOperationException>(() => refresh.Start()).Message);
+            Assert.Equal("sports", fixture.Store.Read().UnassociatedLegacyRecovery.RequestedCategory);
+            Assert.Equal("talk", fixture.Store.ReadRecovery().RequestedCategory);
+            File.Delete(fixture.StatePath + ".schedule");
         }
 
         [Fact]

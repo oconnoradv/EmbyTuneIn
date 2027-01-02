@@ -2,6 +2,9 @@
   "schemaVersion": 1,
   "locale": "zh-hant",
   "strings": {
+    "recovery.discoveryChoices": "使用對應的重新整理按鈕繼續已儲存的探索：{categories}。若列出兩項，請先繼續其中一項再開始其他類別。",
+    "recovery.unassociatedReview": "部分復原資訊未安全關聯，可能發生衝突。請保留狀態檔案並聯絡維護者檢查。",
+    "recovery.scheduleReview": "排程重新整理正在等待復原。請查看上方的復原資訊。",
     "settings.saveRecoveryHint": "請在「目錄重新整理」中查看是否有未完成的復原，並檢查伺服器記錄。請保留 TuneIn 狀態檔案；如果無法完成復原，請還原相符的備份或聯絡維護者。",
     "notifications.settings": "通知",
     "notifications.hint": "在 Emby 的設定 > 通知中選擇事件和收件者。設定事件前不會傳送通知。",

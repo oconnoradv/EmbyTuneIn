@@ -2,6 +2,9 @@
   "schemaVersion": 1,
   "locale": "ko",
   "strings": {
+    "recovery.discoveryChoices": "해당 새로 고침 버튼으로 저장된 탐색을 재개하세요: {categories}. 두 개가 표시되면 다른 카테고리를 시작하기 전에 하나를 재개하세요.",
+    "recovery.unassociatedReview": "일부 복구 정보가 안전하게 연결되지 않았으며 충돌할 수 있습니다. 상태 파일을 보존하고 관리자에게 검토를 요청하세요.",
+    "recovery.scheduleReview": "예약된 새로 고침이 복구를 기다리고 있습니다. 위의 복구 정보를 확인하세요.",
     "settings.saveRecoveryHint": "카탈로그 새로 고침에서 남은 복구 작업을 확인하고 서버 로그를 살펴보세요. TuneIn 상태 파일은 보존하세요. 복구를 해결할 수 없으면 일치하는 백업을 복원하거나 유지 관리자에게 문의하세요.",
     "notifications.settings": "알림",
     "notifications.hint": "Emby 설정 > 알림에서 이벤트와 수신자를 선택하세요. 이벤트를 구성하기 전에는 알림이 전송되지 않습니다.",

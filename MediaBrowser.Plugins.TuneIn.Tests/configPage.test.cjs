@@ -4387,6 +4387,28 @@ test('unscoped interrupted imports mark all categories and explain blocked sched
     app.instance.onPause();
 });
 
+test('scheduled recovery guidance identifies verified discovery scopes and does not guess for conflicts', async () => {
+    for (const [status, expected, absent] of [
+        [{ DiscoveryResumeScopes: ['all', 'music'] }, /saved discovery.*All enabled categories, Music/i, /contact the maintainer/i],
+        [{ DiscoveryResumeScopes: ['music'] }, /saved discovery.*Music/i, /contact the maintainer/i],
+        [{ HasUnassociatedRecovery: true }, /preserve the state files and contact the maintainer/i, /refresh all enabled categories/i]
+    ]) {
+        const app = harness(true);
+        const visit = app.instance.onResume();
+        app.elements['.refreshSummary'].handlers.click({ preventDefault() {} });
+        app.reads[0].resolve({});
+        app.refresh[0].resolve({ State: 'NeverRun', Busy: false, ScheduleWaitingForRecovery: true,
+            HasCompleteBaseline: true, Categories: [{ Category: 'music', Name: 'Music', State: 'Imported' }], ...status });
+        await visit;
+        await settle();
+        const note = app.elements['.refreshCategoryNote'].textContent;
+        assert.match(note, expected);
+        assert.doesNotMatch(note, absent);
+        assert.match(note, /scheduled refreshes are waiting/i);
+        app.instance.onPause();
+    }
+});
+
 test('In Emby keeps last known values and timestamps when the settings screen reopens', async () => {
     const html = readDashboardHtml();
     assert.match(html, /\.tuneInStationCounts \[data-error="true"\][^{]*\{[^}]*display:\s*inline-block;[^}]*border:\s*0;[^}]*background:\s*linear-gradient\(transparent 45%, color-mix\(in srgb, #ffe69b 40%, transparent\) 45%\)/);
@@ -5775,7 +5797,7 @@ test('recovery preview shows each outstanding scope including disabled categorie
     assert.match(app.elements['.refreshCategoryNote'].textContent, /Talk was interrupted/);
     assert.match(app.elements['.refreshCategoryNote'].textContent, /Sports was interrupted/);
     assert.match(app.elements['.refreshCategoryNote'].textContent, /Music is disabled/);
-    assert.match(app.elements['.refreshCategoryNote'].textContent, /recovery record from an interrupted refresh is not linked/);
+    assert.match(app.elements['.refreshCategoryNote'].textContent, /not safely associated and may conflict/);
     assert.match(app.elements['.refreshCategoryNote'].textContent, /normal Emby import, not TuneIn cleanup/);
     const control = app.instance.refreshCategoryRows.get('sports').control;
     assert.equal(control.textContent, 'Reconcile');
