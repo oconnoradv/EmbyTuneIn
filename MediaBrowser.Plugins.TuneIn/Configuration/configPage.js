@@ -1656,7 +1656,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var filtering = browsingSelected(instance);
         var eligible = filtering && enabledCount > Object.keys(errors).length;
         var requirements = filtering && enabledCount > 0 && !Object.keys(errors).length;
-        var dirty = instance.setupDirty || schedulesChanged(instance);
+        var dirty = instance.setupDirty || instance.notificationDirty || schedulesChanged(instance);
         var saved = instance.setupSaved && !dirty &&
             instance.savedFilteringConfig && instance.savedFilteringConfig.SchemaVersion === 1;
         var readyItems = [];
@@ -1795,6 +1795,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var saveDisabled = disabled || instance.channelScheduleChecks.size > 0;
         instance.view.querySelector('.tuneInSettingsSave').disabled = saveDisabled;
         instance.view.querySelector('.scheduleSettingsSave').disabled = saveDisabled;
+        instance.view.querySelector('.notificationSettingsSave').disabled = saveDisabled || !instance.setupSaved;
         instance.refreshCategoryRows.forEach(function (row) { row.schedule.disabled = catalogDisabled || instance.channelScheduleChecks.size > 0; });
         var toggle = instance.view.querySelector('.settingsLocked');
         var active = instance.refreshBusy || instance.refreshAction || maintenanceInProgress(instance);
@@ -2075,6 +2076,48 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             if (epoch !== instance.viewEpoch) return;
             refreshControls(instance, false);
             pollStatus(instance, epoch);
+        });
+    }
+
+    function saveNotificationSettings(instance) {
+        if (editingBlocked(instance) || !instance.setupSaved) return;
+        var view = instance.view;
+        var scheduled = view.querySelector('.notifyScheduledRefreshes').checked;
+        var manual = view.querySelector('.notifyManualRefreshes').checked;
+        var expectedScheduled = instance.config.NotifyScheduledRefreshes !== false;
+        var expectedManual = instance.config.NotifyManualRefreshes === true;
+        if (scheduled === expectedScheduled && manual === expectedManual) return;
+        var epoch = instance.viewEpoch;
+        instance.saving = true;
+        instance.refreshGeneration = (instance.refreshGeneration || 0) + 1;
+        editing(instance);
+        return ApiClient.ajax({
+            type: 'POST', dataType: 'json', contentType: 'application/json',
+            url: ApiClient.getUrl('TuneIn/Notifications/Settings'),
+            data: JSON.stringify({ ExpectedScheduled: expectedScheduled, ExpectedManual: expectedManual,
+                Scheduled: scheduled, Manual: manual })
+        }).then(function () {
+            if (epoch !== instance.viewEpoch) return;
+            instance.config.NotifyScheduledRefreshes = scheduled;
+            instance.config.NotifyManualRefreshes = manual;
+            instance.notificationDirty = false;
+            if (instance.savedFilteringConfig) {
+                instance.savedFilteringConfig.NotifyScheduledRefreshes = scheduled;
+                instance.savedFilteringConfig.NotifyManualRefreshes = manual;
+            }
+            instance.settingsLocked = true;
+            renderReadiness(instance);
+            feedbackMessage(view.querySelector('.notificationSaveStatus'),
+                localizedText('notifications.saveOnlyResult', 'Notification settings saved and locked.'));
+        }, function () {
+            if (epoch === instance.viewEpoch)
+                feedbackMessage(view.querySelector('.notificationSaveStatus'),
+                    localizedText('notifications.saveOnlyFailed', 'Notification settings were not saved. Check the settings lock and server log, then reload settings and retry.'), true);
+        }).finally(function () {
+            instance.saving = false;
+            if (epoch !== instance.viewEpoch) return;
+            refreshControls(instance, false);
+            if (instance.refreshVisible) pollStatus(instance, epoch);
         });
     }
 
@@ -3851,6 +3894,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             if (epoch === instance.viewEpoch) {
                 instance.setupSaved = true;
                 instance.setupDirty = false;
+                instance.notificationDirty = false;
                 config.DiscoveryImportRiskToken = null;
                 if (requiresRiskToken) {
                     config.DiscoveryImportRiskVersion = 2;
@@ -3892,7 +3936,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             diagnosticsDashboardEvent(instance, 'settings_save', 'failed', diagnosticStarted);
             if (epoch !== instance.viewEpoch) return;
             console.error('Unable to save TuneIn configuration.', error);
-            message(instance, localizedText("inline.90c6fbd85b17118d0554", 'Configuration was not saved. Check the settings lock, validation, connectivity and administrator access, then retry.'));
+            message(instance, localizedText("inline.90c6fbd85b17118d0554", 'Configuration was not saved. Check the settings lock, validation, connectivity and administrator access, then retry.') + ' ' +
+                localizedText('settings.saveRecoveryHint', 'Check Catalog Refresh for outstanding recovery and inspect the server log. Preserve TuneIn state files; restore a matching backup or contact the maintainer if recovery cannot be resolved.'));
             scheduleFeedback(instance, '.scheduleSaveStatus',
                 localizedText("inline.5306d43b3d05c3c9798b", 'Settings were not saved. Check the settings lock, validation, connectivity and administrator access, then retry.'), true);
         }).finally(function () {
@@ -4068,6 +4113,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             view.querySelector('.enableDiscoveryProgressiveImport').focus();
         });
         view.querySelector('.optionalChecksRun').addEventListener('click', function () { return runOptionalChecks(instance); });
+        view.querySelector('.notificationSettingsSave').addEventListener('click', function () { return saveNotificationSettings(instance); });
         view.querySelector('.skipOptionalChecks').addEventListener('input', function (event) { event.stopPropagation(); });
         view.querySelector('.skipOptionalChecks').addEventListener('change', function (event) {
             event.stopPropagation();
@@ -4093,6 +4139,14 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         }, true);
         function settingsChanged(event) {
             if (event && event.target === view.querySelector('.settingsLocked')) return;
+            if (event && (event.target === view.querySelector('.notifyScheduledRefreshes') ||
+                event.target === view.querySelector('.notifyManualRefreshes'))) {
+                instance.notificationDirty = !!instance.config &&
+                    (view.querySelector('.notifyScheduledRefreshes').checked !== (instance.config.NotifyScheduledRefreshes !== false) ||
+                    view.querySelector('.notifyManualRefreshes').checked !== (instance.config.NotifyManualRefreshes === true));
+                renderReadiness(instance);
+                return;
+            }
             if (event && event.target === instance.invalidSettingField && event.target.validity && event.target.validity.valid) {
                 clearSettingError(instance);
                 message(instance, '', false, false);
@@ -4616,6 +4670,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             var saved = config.SettingsSaved === true || (config.SettingsSaved == null && config.SchemaVersion === 1);
             instance.setupSaved = saved;
             instance.setupDirty = false;
+            instance.notificationDirty = false;
             showSaveHistory(instance, saved, saved && !configurationRequired(config));
             var list = view.querySelector('.categories');
             list.textContent = '';

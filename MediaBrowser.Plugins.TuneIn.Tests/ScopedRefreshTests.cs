@@ -259,6 +259,9 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                     Assert.Throws<InvalidOperationException>(() => refresh.PreviewCleanup());
                     var updated = false;
                     Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() => updated = true));
+                    var notificationChange = new ConfigurationSnapshot(config).Value;
+                    notificationChange.NotifyScheduledRefreshes = false;
+                    Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() => updated = true, notificationChange));
                     Assert.False(updated);
                     Assert.Equal("<broken", File.ReadAllText(path));
                     File.WriteAllBytes(path, backup);
@@ -1313,8 +1316,50 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 using var refresh = new TuneInRefresh(directory, store, () => channel,
                     (_, __, ___, ____, _____) => throw new InvalidOperationException(),
                     (_, __, ___, ____) => throw new InvalidOperationException(), null);
-                Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() => config.EnableSports = false));
+                var checkpointBefore = File.ReadAllBytes(path);
+                var recoveryBefore = File.ReadAllBytes(path + ".recovery");
+                var incoming = System.Text.Json.JsonSerializer.Deserialize<PluginConfiguration>(
+                    System.Text.Json.JsonSerializer.Serialize(config));
+                incoming.NotifyScheduledRefreshes = false;
+                incoming.NotifyManualRefreshes = true;
+                var error = Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() =>
+                    throw new InvalidOperationException("save failed"), incoming));
+                Assert.Equal("save failed", error.Message);
+                Assert.Equal(checkpointBefore, File.ReadAllBytes(path));
+                Assert.Equal(recoveryBefore, File.ReadAllBytes(path + ".recovery"));
+                refresh.UpdateConfiguration(() =>
+                {
+                    config.NotifyScheduledRefreshes = incoming.NotifyScheduledRefreshes;
+                    config.NotifyManualRefreshes = incoming.NotifyManualRefreshes;
+                }, incoming);
+                Assert.False(config.NotifyScheduledRefreshes);
+                Assert.True(config.NotifyManualRefreshes);
+                Assert.Equal(checkpointBefore, File.ReadAllBytes(path));
+                Assert.Equal(recoveryBefore, File.ReadAllBytes(path + ".recovery"));
+                incoming = config.WithNotificationPreferences(true, true);
+                incoming.Username = "  ";
+                Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() =>
+                    config.Username = incoming.Username, incoming));
+                Assert.Null(config.Username);
+                incoming = new ConfigurationSnapshot(config).Value;
+                incoming.NotifyScheduledRefreshes = true;
+                incoming.LocalRadioSource = "regions";
+                error = Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() =>
+                    config.LocalRadioSource = "regions", incoming));
+                Assert.Contains("not safely associated", error.Message);
+                Assert.Null(config.LocalRadioSource);
+                Assert.Equal(checkpointBefore, File.ReadAllBytes(path));
+                Assert.Equal(recoveryBefore, File.ReadAllBytes(path + ".recovery"));
+                incoming = new ConfigurationSnapshot(config).Value;
+                incoming.NotifyScheduledRefreshes = true;
+                incoming.EnableSports = false;
+                error = Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() =>
+                    config.EnableSports = false, incoming));
+                Assert.Contains("not safely associated", error.Message);
                 Assert.True(config.EnableSports);
+                Assert.False(config.NotifyScheduledRefreshes);
+                Assert.Equal(checkpointBefore, File.ReadAllBytes(path));
+                Assert.Equal(recoveryBefore, File.ReadAllBytes(path + ".recovery"));
                 Assert.Equal("sports", store.ReadRecovery().RequestedCategory);
                 Assert.Equal("talk", Assert.Single(store.Read().RecoveryDebts).Category);
             }
@@ -3465,6 +3510,9 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             {
                 await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
                 Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() => fixture.Config.EnableTalk = false));
+                var notificationChange = fixture.Config.WithNotificationPreferences(false, false);
+                Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() =>
+                    fixture.Config.NotifyScheduledRefreshes = false, notificationChange));
                 Assert.Throws<InvalidOperationException>(() => refresh.SetSettingsLock(() => false));
                 Assert.True(fixture.Config.EnableTalk);
             }

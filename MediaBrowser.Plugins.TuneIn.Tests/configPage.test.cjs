@@ -68,7 +68,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.progressiveFirstEntries': new Element('input'), '.progressiveMinimumNewEntries': new Element('input'),
         '.progressiveMinimumGrowthPercent': new Element('input'), '.progressiveMinimumIntervalSeconds': new Element('input'),
         '.progressiveMaximumPasses': new Element('input'), '.storedLibraryObservationSeconds': new Element('input') };
-    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.includeMusicSubgenres', '.allowPartialCatalogImport', '.notifyScheduledRefreshes', '.notifyManualRefreshes', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableOverlappedCategoryDiscovery', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
+    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.includeMusicSubgenres', '.allowPartialCatalogImport', '.notifyScheduledRefreshes', '.notifyManualRefreshes', '.notificationSettingsSave', '.notificationSaveStatus', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableOverlappedCategoryDiscovery', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
         '.loginFields', '.globalFields', '.advancedFields', '.configurationFields', '.button-submit', '.status', '.refreshStatus', '.refreshAnnouncement', '.refreshError',
         '.rootRecovery', '.rootRecoveryTitle', '.rootRecoveryInstructions', '.rootRecoveryVerify', '.rootInspect', '.rootReportStatus', '.rootReportList', '.rootRetry',
         '.catalogRefreshPrompt', '.settingsChangeNotice', '.stationDeletionNotice', '.libraryLanguageRefreshNotice', '.playbackSecurityWarning', '.channelScheduleDialog', '.channelScheduleText',
@@ -207,6 +207,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
     const artworkRecovery = { manual: false, requests: [] };
     const artworkStorage = { responses: [], calls: 0 };
     const optionalChecks = [];
+    const notificationSettings = [];
     const libraryNames = { requests: [], current: 'TuneIn', manual: false };
     const diagnostics = [];
     const localizationRequests = [];
@@ -285,6 +286,10 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
                 if (!manualAcknowledgement) request.resolve({ Token: 'test-risk-token' });
             }
             else if (options.url.route === 'TuneIn/OptionalChecks/Preference') optionalChecks.push({ options, ...request });
+            else if (options.url.route === 'TuneIn/Notifications/Settings') {
+                notificationSettings.push({ options, ...request,
+                    resolve(value) { serverLocked = true; request.resolve(value); } });
+            }
             else if (options.url.route === 'TuneIn/Library/Name') {
                 libraryNames.requests.push({ options, ...request });
                 if (!libraryNames.manual) {
@@ -390,7 +395,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
     });
 
     return { instance: new PluginView(view), username, latLon, requestInterval, formHandlers, reads, writes, notices, errors, loader,
-        elements, selectors, enhanced, calls, handlers, help, helpSummary, refresh, locks, opens, cleanup, backup, artwork, artworkRecovery, artworkStorage, optionalChecks, diagnostics, downloads, popups, popupControl, timers, scheduledTasks,
+        elements, selectors, enhanced, calls, handlers, help, helpSummary, refresh, locks, opens, cleanup, backup, artwork, artworkRecovery, artworkStorage, optionalChecks, notificationSettings, diagnostics, downloads, popups, popupControl, timers, scheduledTasks,
         viewport, resizeObservers, windowHandlers, header, motionStorage, motionMedia, libraryNames, apiClient: ApiClient, localizationRequests };
 }
 
@@ -1630,6 +1635,73 @@ test('notification settings are accessible, default correctly and save with othe
     assert.equal(app.writes[0].config.NotifyScheduledRefreshes, false);
     assert.equal(app.writes[0].config.NotifyManualRefreshes, true);
     assert.equal(app.writes[0].config.Other, 42);
+});
+
+test('notification-only save leaves unrelated dashboard edits unsaved', async () => {
+    const app = harness();
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, SettingsSaved: true,
+        LocalRadioSource: null, UseCoordinates: false, LocalCities: [{ Id: 'r123', Enabled: true }],
+        NotifyScheduledRefreshes: true, NotifyManualRefreshes: false, Username: 'original' });
+    await visit;
+    await settle();
+    app.username.value = 'unsaved edit';
+    app.formHandlers.input({ target: app.username });
+    app.elements['.notifyScheduledRefreshes'].checked = false;
+    app.formHandlers.change({ target: app.elements['.notifyScheduledRefreshes'] });
+    const save = app.elements['.notificationSettingsSave'].click();
+    assert.equal(app.notificationSettings.length, 1);
+    assert.deepEqual(JSON.parse(app.notificationSettings[0].options.data), {
+        ExpectedScheduled: true, ExpectedManual: false, Scheduled: false, Manual: false
+    });
+    app.notificationSettings[0].resolve({});
+    await save;
+    assert.equal(app.writes.length, 0);
+    assert.equal(app.username.value, 'unsaved edit');
+    assert.match(app.elements['.notificationSaveStatus'].textContent, /saved and locked/);
+    assert.equal(app.instance.setupDirty, true);
+    assert.equal(app.instance.notificationDirty, false);
+    assert.equal(app.instance.config.Username, 'original');
+    assert.equal(app.instance.config.NotifyScheduledRefreshes, false);
+});
+
+test('notification-only save failure keeps the pending choice and gives recovery guidance on full-save failure', async () => {
+    const app = harness(false, true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, SettingsSaved: true,
+        NotifyScheduledRefreshes: true });
+    await visit;
+    await settle();
+    app.elements['.notifyScheduledRefreshes'].checked = false;
+    const save = app.elements['.notificationSettingsSave'].click();
+    app.notificationSettings[0].reject(new Error('save failed'));
+    await save;
+    assert.equal(app.instance.config.NotifyScheduledRefreshes, true);
+    assert.equal(app.elements['.notifyScheduledRefreshes'].checked, false);
+    assert.match(app.elements['.notificationSaveStatus'].textContent, /not saved/i);
+    app.formHandlers.submit({ preventDefault() {} });
+    await settle();
+    app.writes[0].reject(new Error('save failed'));
+    await settle();
+    assert.match(app.elements['.status'].textContent, /Catalog Refresh.*server log.*Preserve TuneIn state files/i);
+});
+
+test('notification-only save clears its dirty state without inventing other edits', async () => {
+    const app = harness();
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, SettingsSaved: true,
+        NotifyScheduledRefreshes: true });
+    await visit;
+    await settle();
+    app.elements['.notifyScheduledRefreshes'].checked = false;
+    app.formHandlers.change({ target: app.elements['.notifyScheduledRefreshes'] });
+    assert.equal(app.instance.notificationDirty, true);
+    assert.equal(app.instance.setupDirty, false);
+    const save = app.elements['.notificationSettingsSave'].click();
+    app.notificationSettings[0].resolve({});
+    await save;
+    assert.equal(app.instance.notificationDirty, false);
+    assert.equal(app.instance.setupDirty, false);
 });
 
 test('diagnostic destination maps existing values, including invalid values without replacing them', async () => {

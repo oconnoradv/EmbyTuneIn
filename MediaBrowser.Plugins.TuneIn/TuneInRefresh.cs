@@ -1224,7 +1224,7 @@ namespace MediaBrowser.Plugins.TuneIn
             }
         }
 
-        internal void UpdateConfiguration(Action update)
+        internal void UpdateConfiguration(Action update, PluginConfiguration incoming = null)
         {
             if (update == null) throw new ArgumentNullException(nameof(update));
             if (!Monitor.TryEnter(gate))
@@ -1235,8 +1235,14 @@ namespace MediaBrowser.Plugins.TuneIn
                 if (work != null && !work.IsCompleted)
                     throw new InvalidOperationException("TuneIn settings cannot change while refresh work is active or draining.");
                 EnsureIdentityAvailable();
-                cleanupPlan = null;
                 var previous = directory.Snapshot();
+                if (previous.IsNotificationOnlyChange(incoming))
+                {
+                    update();
+                    statusConfiguration = directory.Snapshot();
+                    return;
+                }
+                cleanupPlan = null;
                 var checkpoint = store.MigrateLegacyRecovery();
                 var existingMismatch = checkpoint != null && checkpoint.ConfigurationKey != previous.Key
                     && (checkpoint.ConfigurationChangePending || checkpoint.RecoveryDebts.Count > 0

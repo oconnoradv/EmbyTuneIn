@@ -71,6 +71,76 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Fact]
+        public void NotificationOnlyEndpointPreservesRecoveryAndRejectsStaleOrLockedChanges()
+        {
+            var root = Path.Combine(Path.GetTempPath(), $"tunein-notification-settings-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(root);
+            try
+            {
+                var paths = new Mock<MediaBrowser.Common.Configuration.IApplicationPaths>();
+                paths.SetupGet(value => value.DataPath).Returns(root);
+                paths.SetupGet(value => value.PluginConfigurationsPath).Returns(root);
+                var saved = Ready();
+                saved.EnableTalk = true;
+                saved.EnableSports = true;
+                saved.LocalRadioSource = null;
+                saved.Username = "  ";
+                saved.LocalCities.Add(new CatalogSelection { Id = "r123", Name = "City" });
+                var serializer = new Mock<MediaBrowser.Model.Serialization.IXmlSerializer>();
+                serializer.SetReturnsDefault<object>(saved);
+                serializer.SetReturnsDefault<PluginConfiguration>(saved);
+                var plugin = new Plugin(paths.Object, serializer.Object);
+                typeof(MediaBrowser.Common.Plugins.BasePlugin).GetProperty("AssemblyFilePath").SetValue(plugin, typeof(Plugin).Assembly.Location);
+                plugin.SetStartupInfo(_ => { });
+                var directory = new TuneInDirectory(() => plugin.Configuration, (_, __) => throw new InvalidOperationException());
+                var channel = new TuneInChannel(directory);
+                var path = Path.Combine(root, "checkpoint.xml");
+                var store = new TuneInRefreshStore(path);
+                var key = directory.Snapshot().Key;
+                store.Write(new TuneInRefreshCheckpoint
+                {
+                    ConfigurationKey = key, DirtyCategory = "talk", DirtyImportWasScoped = true,
+                    RecoveryDebts = new List<TuneInRefreshDebt>
+                    {
+                        new TuneInRefreshDebt { Id = Guid.NewGuid().ToString("N"), Category = "talk",
+                            ImportWasScoped = true, AffectedCategories = new List<string> { "talk" },
+                            Recovery = new TuneInRefreshRecovery { ConfigurationKey = key, RequestedCategory = "talk", Phase = "import" } }
+                    }
+                });
+                store.WriteRecovery(new TuneInRefreshRecovery { ConfigurationKey = key, RequestedCategory = "sports", Phase = "import" });
+                var checkpointBefore = File.ReadAllBytes(path);
+                var recoveryBefore = File.ReadAllBytes(path + ".recovery");
+                using var refresh = new TuneInRefresh(directory, store, () => channel,
+                    (_, __, ___, ____, _____) => throw new InvalidOperationException(),
+                    (_, __, ___, ____) => throw new InvalidOperationException(), null);
+                var service = new TuneInRefreshService(refresh);
+                var request = new SetTuneInNotificationPreferences
+                    { ExpectedScheduled = true, ExpectedManual = false, Scheduled = false, Manual = false };
+                Assert.Throws<UnauthorizedAccessException>(() => service.Post(request));
+                Assert.Equal("Admin", typeof(SetTuneInNotificationPreferences)
+                    .GetCustomAttribute<AuthenticatedAttribute>().Roles);
+                service.Request = Mock.Of<IRequest>();
+                Assert.Throws<InvalidOperationException>(() => service.Post(request));
+                plugin.SettingsLock.Set(false);
+                var result = Assert.IsType<TuneInNotificationPreferences>(service.Post(request));
+                Assert.False(result.Scheduled);
+                Assert.False(plugin.Configuration.NotifyScheduledRefreshes);
+                Assert.True(plugin.SettingsLock.IsLocked);
+                Assert.Null(plugin.Configuration.LocalRadioSource);
+                Assert.Equal("  ", plugin.Configuration.Username);
+                Assert.Equal("r123", Assert.Single(plugin.Configuration.LocalCities).Id);
+                Assert.Equal(checkpointBefore, File.ReadAllBytes(path));
+                Assert.Equal(recoveryBefore, File.ReadAllBytes(path + ".recovery"));
+                plugin.SettingsLock.Set(false);
+                Assert.Throws<InvalidOperationException>(() => service.Post(request));
+                Assert.False(plugin.Configuration.NotifyScheduledRefreshes);
+                Assert.Equal(checkpointBefore, File.ReadAllBytes(path));
+                Assert.Equal(recoveryBefore, File.ReadAllBytes(path + ".recovery"));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Fact]
         public void EquivalentSelectionOrderPreservesEachListButNotMeaningfulChanges()
         {
             CatalogSelection Selection(string id) => new CatalogSelection

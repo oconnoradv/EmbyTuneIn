@@ -2,6 +2,11 @@
   "schemaVersion": 1,
   "locale": "it",
   "strings": {
+    "notifications.saveOnly": "Salva solo notifiche",
+    "notifications.saveOnlyHint": "Salva solo queste notifiche; le altre modifiche restano non salvate. Le impostazioni verranno bloccate.",
+    "notifications.saveOnlyResult": "Impostazioni delle notifiche salvate e bloccate.",
+    "notifications.saveOnlyFailed": "Salvataggio non riuscito. Controlla blocco e registro del server, ricarica le impostazioni e riprova.",
+    "settings.saveRecoveryHint": "Controlla i recuperi in sospeso in Aggiornamento catalogo e il registro del server. Conserva i file di stato TuneIn; ripristina un backup corrispondente o contatta il manutentore.",
     "notifications.settings": "Notifiche",
     "notifications.hint": "Scegli eventi e destinatari in Impostazioni > Notifiche di Emby. Nessuna notifica viene inviata finché non è configurato un evento.",
     "notifications.scheduled": "Notifica gli aggiornamenti pianificati",

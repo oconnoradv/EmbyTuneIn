@@ -392,6 +392,9 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
                 refresh.CheckSchedules(); // A pending restart recovery may not start.
                 Assert.Throws<InvalidOperationException>(() => refresh.Start());
                 Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() => { }));
+                var notificationChange = new ConfigurationSnapshot(snapshot.Value).Value;
+                notificationChange.NotifyScheduledRefreshes = false;
+                Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() => { }, notificationChange));
                 Assert.Throws<InvalidOperationException>(() => refresh.SetSettingsLock(() => true));
                 release.Set();
                 Assert.True(SpinWait.SpinUntil(() => refresh.Status().Cleanup.State != "Running", TimeSpan.FromSeconds(5)));

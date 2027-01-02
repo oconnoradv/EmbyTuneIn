@@ -68,6 +68,15 @@ namespace MediaBrowser.Plugins.TuneIn.Configuration
         // Nullable keeps an explicit false distinct from an omitted default in JSON.
         public bool? NotifyScheduledRefreshes { get; set; } = true;
         public bool NotifyManualRefreshes { get; set; }
+
+        internal PluginConfiguration WithNotificationPreferences(bool? scheduled, bool manual)
+        {
+            var copy = (PluginConfiguration)MemberwiseClone();
+            copy.NotifyScheduledRefreshes = scheduled;
+            copy.NotifyManualRefreshes = manual;
+            return copy;
+        }
+
         public List<CategoryRefreshSchedule> RefreshSchedules { get; set; } = new List<CategoryRefreshSchedule>();
         public int SchemaVersion { get; set; }
         public bool ConfigurationCompleted { get; set; }

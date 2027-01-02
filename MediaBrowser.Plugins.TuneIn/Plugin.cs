@@ -117,7 +117,27 @@ namespace MediaBrowser.Plugins.TuneIn
                         if (accepted) TuneInRefreshService.LogDiscoveryRiskAcceptance();
                         TuneInPlayback.CancelChangedScopes();
                     });
-                });
+                }, value);
+            }
+        }
+
+        internal void SaveNotificationPreferences(bool expectedScheduled, bool expectedManual,
+            bool scheduled, bool manual, TuneInRefresh refresh)
+        {
+            if (refresh == null) throw new ArgumentNullException(nameof(refresh));
+            lock (configurationGate)
+            {
+                var previous = Configuration;
+                if (!previous.SettingsSaved)
+                    throw new InvalidOperationException("Save the initial TuneIn settings before saving notifications separately.");
+                if ((previous.NotifyScheduledRefreshes != false) != expectedScheduled ||
+                    previous.NotifyManualRefreshes != expectedManual)
+                    throw new InvalidOperationException("TuneIn notification settings changed. Reload settings before saving.");
+                if (expectedScheduled == scheduled && expectedManual == manual)
+                    throw new InvalidOperationException("TuneIn notification settings have not changed.");
+                var value = previous.WithNotificationPreferences(scheduled, manual);
+                refresh.UpdateConfiguration(() => SettingsLock.SaveConfiguration(() =>
+                    base.UpdateConfiguration(value)), value);
             }
         }
 

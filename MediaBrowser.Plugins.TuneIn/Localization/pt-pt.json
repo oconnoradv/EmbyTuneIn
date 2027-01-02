@@ -2,6 +2,11 @@
   "schemaVersion": 1,
   "locale": "pt-pt",
   "strings": {
+    "notifications.saveOnly": "Guardar apenas notifica??es",
+    "notifications.saveOnlyHint": "Guarda apenas estas notifica??es; as restantes altera??es n?o s?o guardadas. As defini??es ser?o bloqueadas.",
+    "notifications.saveOnlyResult": "Defini??es de notifica??o guardadas e bloqueadas.",
+    "notifications.saveOnlyFailed": "N?o foram guardadas. Verifique o bloqueio e o registo do servidor, recarregue as defini??es e tente novamente.",
+    "settings.saveRecoveryHint": "Verifique a recupera??o pendente em Atualiza??o do cat?logo e consulte o registo do servidor. Preserve os ficheiros de estado TuneIn; restaure uma c?pia correspondente ou contacte o respons?vel.",
     "notifications.settings": "Notificações",
     "notifications.hint": "Escolha eventos e destinatários em Definições > Notificações do Emby. Não são enviadas notificações até configurar um evento.",
     "notifications.scheduled": "Notificar atualizações agendadas",

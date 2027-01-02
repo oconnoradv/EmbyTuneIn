@@ -506,6 +506,13 @@ Translations of the new guidance are AI drafts and have not been human-reviewed.
   matching backup, or consult the maintainer; do not delete recovery files to
   bypass the warning. Changing category scope while recovery is outstanding can
   produce this warning.
+- If an unassociated recovery record blocks a settings save, notification
+  preferences can be saved separately after the initial setup: unlock settings,
+  change the notification switches, and select **Save notifications only**.
+  This locks settings and leaves all other edits unsaved. It does not resolve or
+  delete recovery records; review Catalog Refresh and the server log for those.
+  A running refresh or maintenance operation still blocks this save. The new
+  notification-save guidance translations are AI drafts, not human-reviewed.
 - Settings saves mark the existing checkpoint before changing catalog identity.
   If the save is interrupted before the updated checkpoint is committed,
   browsing, refresh and cleanup are blocked until the previous settings are

@@ -24,6 +24,7 @@ namespace MediaBrowser.Plugins.TuneIn
         private static readonly string[] SelectionCategories = { "local", "music", "language", "location" };
         private static readonly int[] ScheduleHours = { 6, 12, 24, 168, 720 };
         private IReadOnlyDictionary<string, string> itemKeys;
+        private readonly string originalSerialized;
         public PluginConfiguration Value { get; }
         public string Key { get; }
 
@@ -32,7 +33,8 @@ namespace MediaBrowser.Plugins.TuneIn
             using (var writer = new StringWriter(CultureInfo.InvariantCulture))
             {
                 Serializer.Serialize(writer, value);
-                using (var reader = new StringReader(writer.ToString()))
+                originalSerialized = writer.ToString();
+                using (var reader = new StringReader(originalSerialized))
                     Value = (PluginConfiguration)Serializer.Deserialize(reader);
                 // XML cloning can erase a whitespace-only source and incorrectly trigger legacy inference.
                 Value.LocalRadioSource = value.LocalRadioSource;
@@ -60,6 +62,16 @@ namespace MediaBrowser.Plugins.TuneIn
                 Serializer.Serialize(writer, value);
                 return writer.ToString();
             }
+        }
+
+        internal bool IsNotificationOnlyChange(PluginConfiguration incoming)
+        {
+            if (incoming == null || !Value.SettingsSaved ||
+                (incoming.NotifyScheduledRefreshes == Value.NotifyScheduledRefreshes &&
+                 incoming.NotifyManualRefreshes == Value.NotifyManualRefreshes))
+                return false;
+            var candidate = incoming.WithNotificationPreferences(Value.NotifyScheduledRefreshes, Value.NotifyManualRefreshes);
+            return string.Equals(originalSerialized, SerializeConfiguration(candidate), StringComparison.Ordinal);
         }
 
         internal string CompleteSettingsKey()

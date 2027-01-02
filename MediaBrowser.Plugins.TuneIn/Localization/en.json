@@ -2,6 +2,11 @@
   "schemaVersion": 1,
   "locale": "en",
   "strings": {
+    "notifications.saveOnly": "Save notifications only",
+    "notifications.saveOnlyHint": "Save only these notification settings; other edits remain unsaved. The settings lock will be applied.",
+    "notifications.saveOnlyResult": "Notification settings saved and locked.",
+    "notifications.saveOnlyFailed": "Notification settings were not saved. Check the settings lock and server log, then reload settings and retry.",
+    "settings.saveRecoveryHint": "Check Catalog Refresh for outstanding recovery and inspect the server log. Preserve TuneIn state files; restore a matching backup or contact the maintainer if recovery cannot be resolved.",
     "notifications.settings": "Notifications",
     "notifications.hint": "Choose events and recipients in Emby Settings > Notifications. No notifications are delivered until an event is configured there.",
     "notifications.scheduled": "Notify for scheduled refreshes",

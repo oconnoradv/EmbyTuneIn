@@ -30,6 +30,22 @@ namespace MediaBrowser.Plugins.TuneIn
         public bool? Skip { get; set; }
     }
 
+    [Route("/TuneIn/Notifications/Settings", "POST")]
+    [Authenticated(Roles = "Admin")]
+    public sealed class SetTuneInNotificationPreferences : IReturn<TuneInNotificationPreferences>
+    {
+        public bool? ExpectedScheduled { get; set; }
+        public bool? ExpectedManual { get; set; }
+        public bool? Scheduled { get; set; }
+        public bool? Manual { get; set; }
+    }
+
+    public sealed class TuneInNotificationPreferences
+    {
+        public bool Scheduled { get; set; }
+        public bool Manual { get; set; }
+    }
+
     [Route("/TuneIn/DiscoveryImport/Acknowledge", "POST")]
     [Authenticated(Roles = "Admin")]
     public sealed class AcknowledgeTuneInDiscoveryRisk : IReturn<TuneInDiscoveryRiskToken>
@@ -213,6 +229,17 @@ namespace MediaBrowser.Plugins.TuneIn
             return new TuneInOptionalChecksPreference { SkipOptionalStartupChecks = request.Skip.Value };
         }
 
+        public object Post(SetTuneInNotificationPreferences request)
+        {
+            EnsureAdmin();
+            if (!request.ExpectedScheduled.HasValue || !request.ExpectedManual.HasValue ||
+                !request.Scheduled.HasValue || !request.Manual.HasValue)
+                throw new ArgumentException("Specify current and new TuneIn notification settings.");
+            Plugin.Instance.SaveNotificationPreferences(request.ExpectedScheduled.Value, request.ExpectedManual.Value,
+                request.Scheduled.Value, request.Manual.Value, refresh);
+            return new TuneInNotificationPreferences { Scheduled = request.Scheduled.Value, Manual = request.Manual.Value };
+        }
+
         public object Post(AcknowledgeTuneInDiscoveryRisk request)
         {
             EnsureAdmin();
@@ -337,13 +364,13 @@ namespace MediaBrowser.Plugins.TuneIn
             if (Request == null) throw new UnauthorizedAccessException("This TuneIn operation requires administrator access.");
         }
 
-        internal static void UpdateConfiguration(Action update)
+        internal static void UpdateConfiguration(Action update, Configuration.PluginConfiguration incoming = null)
         {
             if (update == null) throw new ArgumentNullException(nameof(update));
             lock (SharedGate)
             {
                 if (shared == null) update();
-                else shared.UpdateConfiguration(update);
+                else shared.UpdateConfiguration(update, incoming);
             }
         }
 
