@@ -2,11 +2,7 @@
   "schemaVersion": 1,
   "locale": "fr",
   "strings": {
-    "notifications.saveOnly": "Enregistrer uniquement les notifications",
-    "notifications.saveOnlyHint": "Enregistre uniquement ces param?tres ; les autres modifications restent non enregistr?es. Les param?tres seront verrouill?s.",
-    "notifications.saveOnlyResult": "Param?tres de notification enregistr?s et verrouill?s.",
-    "notifications.saveOnlyFailed": "?chec de l?enregistrement. V?rifiez le verrouillage et le journal du serveur, rechargez les param?tres puis r?essayez.",
-    "settings.saveRecoveryHint": "V?rifiez les r?cup?rations en attente dans Actualisation du catalogue et le journal du serveur. Conservez les fichiers d??tat TuneIn ; restaurez une sauvegarde correspondante ou contactez le responsable.",
+    "settings.saveRecoveryHint": "Vérifiez dans Actualisation du catalogue s’il reste une récupération en attente et consultez le journal du serveur. Conservez les fichiers d’état de TuneIn ; restaurez une sauvegarde correspondante ou contactez le responsable si la récupération ne peut pas être résolue.",
     "notifications.settings": "Notifications",
     "notifications.hint": "Choisissez les événements et les destinataires dans Paramètres > Notifications d’Emby. Aucune notification ne sera envoyée sans événement configuré.",
     "notifications.scheduled": "Notifier les actualisations planifiées",

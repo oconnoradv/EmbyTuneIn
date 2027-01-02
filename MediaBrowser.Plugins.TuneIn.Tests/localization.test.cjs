@@ -134,6 +134,15 @@ test('bundled translations match current English message placeholders', () => {
     assert.equal(japanese.strings['localization.refreshTitle'], '\u7ffb\u8a33\u306e\u66f4\u65b0');
 });
 
+test('no catalog string has been damaged by a lossy text encoding', () => {
+    const dir = path.join(__dirname, '..', 'MediaBrowser.Plugins.TuneIn', 'Localization');
+    for (const name of fs.readdirSync(dir).filter(file => file.endsWith('.json'))) {
+        const catalog = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+        for (const [key, value] of Object.entries(catalog.strings))
+            assert.doesNotMatch(value, /\?\?|\p{L}\?\p{L}|\uFFFD/u, `${name}: ${key}`);
+    }
+});
+
 test('non-English draft catalogs disclose review status without changing English or German', () => {
     const dir = path.join(__dirname, '..', 'MediaBrowser.Plugins.TuneIn', 'Localization');
     const english = JSON.parse(fs.readFileSync(path.join(dir, 'en.json'), 'utf8'));

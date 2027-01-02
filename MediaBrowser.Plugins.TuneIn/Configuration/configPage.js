@@ -1795,7 +1795,6 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var saveDisabled = disabled || instance.channelScheduleChecks.size > 0;
         instance.view.querySelector('.tuneInSettingsSave').disabled = saveDisabled;
         instance.view.querySelector('.scheduleSettingsSave').disabled = saveDisabled;
-        instance.view.querySelector('.notificationSettingsSave').disabled = saveDisabled || !instance.setupSaved;
         instance.refreshCategoryRows.forEach(function (row) { row.schedule.disabled = catalogDisabled || instance.channelScheduleChecks.size > 0; });
         var toggle = instance.view.querySelector('.settingsLocked');
         var active = instance.refreshBusy || instance.refreshAction || maintenanceInProgress(instance);
@@ -2079,19 +2078,21 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         });
     }
 
+    // Save uses this when only the notification switches changed. It writes nothing else, so
+    // outstanding recovery and unrelated form normalization cannot block it.
     function saveNotificationSettings(instance) {
-        if (editingBlocked(instance) || !instance.setupSaved) return;
         var view = instance.view;
         var scheduled = view.querySelector('.notifyScheduledRefreshes').checked;
         var manual = view.querySelector('.notifyManualRefreshes').checked;
         var expectedScheduled = instance.config.NotifyScheduledRefreshes !== false;
         var expectedManual = instance.config.NotifyManualRefreshes === true;
-        if (scheduled === expectedScheduled && manual === expectedManual) return;
         var epoch = instance.viewEpoch;
         instance.saving = true;
         instance.refreshGeneration = (instance.refreshGeneration || 0) + 1;
         editing(instance);
-        return ApiClient.ajax({
+        scheduleFeedback(instance, '.scheduleSaveStatus', localizedText("inline.70805d7892b373e72519", 'Saving all settings...'));
+        loading.show();
+        ApiClient.ajax({
             type: 'POST', dataType: 'json', contentType: 'application/json',
             url: ApiClient.getUrl('TuneIn/Notifications/Settings'),
             data: JSON.stringify({ ExpectedScheduled: expectedScheduled, ExpectedManual: expectedManual,
@@ -2107,15 +2108,19 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             }
             instance.settingsLocked = true;
             renderReadiness(instance);
-            feedbackMessage(view.querySelector('.notificationSaveStatus'),
-                localizedText('notifications.saveOnlyResult', 'Notification settings saved and locked.'));
-        }, function () {
-            if (epoch === instance.viewEpoch)
-                feedbackMessage(view.querySelector('.notificationSaveStatus'),
-                    localizedText('notifications.saveOnlyFailed', 'Notification settings were not saved. Check the settings lock and server log, then reload settings and retry.'), true);
+            scheduleFeedback(instance, '.scheduleSaveStatus',
+                localizedText("inline.06469a364b52ab8828f2", 'Settings saved and locked. Saving did not start a refresh.'));
+            Dashboard.processPluginConfigurationUpdateResult();
+        }, function (error) {
+            if (epoch !== instance.viewEpoch) return;
+            console.error('Unable to save TuneIn configuration.', error);
+            message(instance, localizedText("inline.90c6fbd85b17118d0554", 'Configuration was not saved. Check the settings lock, validation, connectivity and administrator access, then retry.'));
+            scheduleFeedback(instance, '.scheduleSaveStatus',
+                localizedText("inline.5306d43b3d05c3c9798b", 'Settings were not saved. Check the settings lock, validation, connectivity and administrator access, then retry.'), true);
         }).finally(function () {
             instance.saving = false;
             if (epoch !== instance.viewEpoch) return;
+            loading.hide();
             refreshControls(instance, false);
             if (instance.refreshVisible) pollStatus(instance, epoch);
         });
@@ -3729,6 +3734,10 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         var epoch = instance.viewEpoch;
         if (editingBlocked(instance) || instance.channelScheduleChecks.size || instance.channelSchedulePending ||
             instance.diagnostics && instance.diagnostics.repositorySaving) return false;
+        if (instance.setupSaved && instance.notificationDirty && !instance.setupDirty && !schedulesChanged(instance)) {
+            saveNotificationSettings(instance);
+            return false;
+        }
         scheduleFeedback(instance, '.scheduleSaveStatus',
             localizedText("inline.56779d04b4bdec992b19", 'Settings were not saved. Check the validation messages above.'), true);
         clearSettingError(instance);
@@ -4113,7 +4122,6 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             view.querySelector('.enableDiscoveryProgressiveImport').focus();
         });
         view.querySelector('.optionalChecksRun').addEventListener('click', function () { return runOptionalChecks(instance); });
-        view.querySelector('.notificationSettingsSave').addEventListener('click', function () { return saveNotificationSettings(instance); });
         view.querySelector('.skipOptionalChecks').addEventListener('input', function (event) { event.stopPropagation(); });
         view.querySelector('.skipOptionalChecks').addEventListener('change', function (event) {
             event.stopPropagation();

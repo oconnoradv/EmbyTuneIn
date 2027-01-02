@@ -2,11 +2,7 @@
   "schemaVersion": 1,
   "locale": "sv",
   "strings": {
-    "notifications.saveOnly": "Spara endast aviseringar",
-    "notifications.saveOnlyHint": "Spara endast dessa aviseringar; andra ?ndringar sparas inte. Inst?llningarna l?ses.",
-    "notifications.saveOnlyResult": "Aviseringsinst?llningarna har sparats och l?sts.",
-    "notifications.saveOnlyFailed": "Kunde inte sparas. Kontrollera l?set och serverloggen, l?s in inst?llningarna p? nytt och f?rs?k igen.",
-    "settings.saveRecoveryHint": "Kontrollera v?ntande ?terst?llning under Kataloguppdatering och granska serverloggen. Beh?ll TuneIns tillst?ndsfiler; ?terst?ll en matchande s?kerhetskopia eller kontakta underh?llaren.",
+    "settings.saveRecoveryHint": "Kontrollera under Kataloguppdatering om någon återställning väntar och granska serverloggen. Behåll TuneIns tillståndsfiler; återställ en matchande säkerhetskopia eller kontakta den ansvarige om återställningen inte kan lösas.",
     "notifications.settings": "Aviseringar",
     "notifications.hint": "Välj händelser och mottagare i Embys Inställningar > Aviseringar. Inga aviseringar skickas förrän en händelse har konfigurerats.",
     "notifications.scheduled": "Avisera vid schemalagda uppdateringar",

@@ -1282,6 +1282,78 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             finally { store.Clear(); store.ClearRecovery(); }
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void LeftoverDiscoveryRecoveryBlocksFullSavesButNotNotificationPreferences(bool hasDebt)
+        {
+            var config = new PluginConfiguration
+            {
+                SchemaVersion = 1, ConfigurationCompleted = true, SettingsSaved = true,
+                EnableTalk = true, EnableSports = true
+            };
+            var directory = new TuneInDirectory(() => config, (_, __) => throw new InvalidOperationException());
+            var channel = new TuneInChannel(directory);
+            var path = Path.Combine(Path.GetTempPath(), $"tunein-leftover-discovery-{Guid.NewGuid():N}.xml");
+            var store = new TuneInRefreshStore(path);
+            var key = directory.Snapshot().Key;
+            try
+            {
+                var checkpoint = new TuneInRefreshCheckpoint { ConfigurationKey = key };
+                // An interrupted discovery of another category leaves a sidecar no debt records.
+                var sidecar = new TuneInRefreshRecovery
+                {
+                    ConfigurationKey = key, RequestedCategory = "sports", Phase = "discovery"
+                };
+                if (hasDebt)
+                {
+                    checkpoint.DirtyCategory = "talk";
+                    checkpoint.DirtyImportWasScoped = true;
+                    checkpoint.RecoveryDebts = new List<TuneInRefreshDebt>
+                    {
+                        new TuneInRefreshDebt
+                        {
+                            Id = Guid.NewGuid().ToString("N"), Category = "talk", ImportWasScoped = true,
+                            AffectedCategories = new List<string> { "talk" },
+                            Recovery = new TuneInRefreshRecovery
+                            {
+                                ConfigurationKey = key, RequestedCategory = "talk", Phase = "import"
+                            }
+                        }
+                    };
+                }
+                else
+                {
+                    sidecar.DiscoveryImports.Add(new TuneInDiscoveryImportPacing
+                    {
+                        Category = "sports", Passes = 1, Entries = 5, LastUtc = DateTime.UtcNow
+                    });
+                }
+                store.Write(checkpoint);
+                store.WriteRecovery(sidecar);
+                using var refresh = new TuneInRefresh(directory, store, () => channel,
+                    (_, __, ___, ____, _____) => throw new InvalidOperationException(),
+                    (_, __, ___, ____) => throw new InvalidOperationException(), null);
+                var checkpointBefore = File.ReadAllBytes(path);
+                var recoveryBefore = File.ReadAllBytes(path + ".recovery");
+
+                Assert.Throws<InvalidOperationException>(() => refresh.UpdateConfiguration(() =>
+                    Assert.Fail("A full save must stay blocked.")));
+                var incoming = config.WithNotificationPreferences(false, false);
+                var saved = false;
+                refresh.UpdateConfiguration(() => saved = true, incoming);
+
+                Assert.True(saved);
+                Assert.Equal(checkpointBefore, File.ReadAllBytes(path));
+                Assert.Equal(recoveryBefore, File.ReadAllBytes(path + ".recovery"));
+            }
+            finally
+            {
+                File.Delete(path);
+                File.Delete(path + ".recovery");
+            }
+        }
+
         [Fact]
         public void SettingsCannotDiscardUnassociatedActiveRecovery()
         {

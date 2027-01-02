@@ -68,7 +68,7 @@ function harness(manualStatus = false, manualSave = false, manualBackup = false,
         '.progressiveFirstEntries': new Element('input'), '.progressiveMinimumNewEntries': new Element('input'),
         '.progressiveMinimumGrowthPercent': new Element('input'), '.progressiveMinimumIntervalSeconds': new Element('input'),
         '.progressiveMaximumPasses': new Element('input'), '.storedLibraryObservationSeconds': new Element('input') };
-    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.includeMusicSubgenres', '.allowPartialCatalogImport', '.notifyScheduledRefreshes', '.notifyManualRefreshes', '.notificationSettingsSave', '.notificationSaveStatus', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableOverlappedCategoryDiscovery', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
+    for (const name of ['.localSource', '.configurationCompleted', '.hideRegionalGenres', '.includeMusicSubgenres', '.allowPartialCatalogImport', '.notifyScheduledRefreshes', '.notifyManualRefreshes', '.enableCatalogIdentityDiagnostics', '.captureCatalogErrorResponse', '.verifyStoredLibraryAfterImport', '.allowDirectHlsPlayback', '.enableOverlappedCategoryDiscovery', '.enableDiscoveryProgressiveImport', '.progressivePacing', '.categories', '.selectors',
         '.loginFields', '.globalFields', '.advancedFields', '.configurationFields', '.button-submit', '.status', '.refreshStatus', '.refreshAnnouncement', '.refreshError',
         '.rootRecovery', '.rootRecoveryTitle', '.rootRecoveryInstructions', '.rootRecoveryVerify', '.rootInspect', '.rootReportStatus', '.rootReportList', '.rootRetry',
         '.catalogRefreshPrompt', '.settingsChangeNotice', '.stationDeletionNotice', '.libraryLanguageRefreshNotice', '.playbackSecurityWarning', '.channelScheduleDialog', '.channelScheduleText',
@@ -1637,71 +1637,68 @@ test('notification settings are accessible, default correctly and save with othe
     assert.equal(app.writes[0].config.Other, 42);
 });
 
-test('notification-only save leaves unrelated dashboard edits unsaved', async () => {
-    const app = harness();
+const notificationBaseline = { SchemaVersion: 1, ConfigurationCompleted: true, SettingsSaved: true,
+    LocalRadioSource: null, UseCoordinates: false, LocalCities: [{ Id: 'r123', Enabled: true }],
+    NotifyScheduledRefreshes: true, NotifyManualRefreshes: false, Username: 'original' };
+
+async function notificationHarness(manualSave) {
+    const app = harness(false, manualSave);
     const visit = app.instance.onResume();
-    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, SettingsSaved: true,
-        LocalRadioSource: null, UseCoordinates: false, LocalCities: [{ Id: 'r123', Enabled: true }],
-        NotifyScheduledRefreshes: true, NotifyManualRefreshes: false, Username: 'original' });
+    app.reads[0].resolve(Object.assign({}, notificationBaseline));
     await visit;
     await settle();
-    app.username.value = 'unsaved edit';
-    app.formHandlers.input({ target: app.username });
     app.elements['.notifyScheduledRefreshes'].checked = false;
     app.formHandlers.change({ target: app.elements['.notifyScheduledRefreshes'] });
-    const save = app.elements['.notificationSettingsSave'].click();
+    return app;
+}
+
+test('Save writes only the notification switches when nothing else was edited', async () => {
+    const app = await notificationHarness();
+    // A value the full save would reject must not matter: it is not part of this write.
+    app.elements['.apiRequestIntervalSeconds'].value = '';
+    app.formHandlers.submit({ preventDefault() {} });
     assert.equal(app.notificationSettings.length, 1);
     assert.deepEqual(JSON.parse(app.notificationSettings[0].options.data), {
         ExpectedScheduled: true, ExpectedManual: false, Scheduled: false, Manual: false
     });
     app.notificationSettings[0].resolve({});
-    await save;
+    await settle();
     assert.equal(app.writes.length, 0);
-    assert.equal(app.username.value, 'unsaved edit');
-    assert.match(app.elements['.notificationSaveStatus'].textContent, /saved and locked/);
-    assert.equal(app.instance.setupDirty, true);
     assert.equal(app.instance.notificationDirty, false);
-    assert.equal(app.instance.config.Username, 'original');
+    assert.equal(app.instance.setupDirty, false);
+    assert.equal(app.instance.saving, false);
     assert.equal(app.instance.config.NotifyScheduledRefreshes, false);
+    assert.equal(app.elements['.settingsLocked'].checked, true);
+    assert.match(app.elements['.scheduleSaveStatus'].textContent, /saved and locked/);
 });
 
-test('notification-only save failure keeps the pending choice and gives recovery guidance on full-save failure', async () => {
-    const app = harness(false, true);
-    const visit = app.instance.onResume();
-    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, SettingsSaved: true,
-        NotifyScheduledRefreshes: true });
-    await visit;
+test('Save uses the full configuration write when other settings were also edited', async () => {
+    const app = await notificationHarness();
+    app.username.value = 'edited';
+    app.formHandlers.input({ target: app.username });
+    app.formHandlers.submit({ preventDefault() {} });
     await settle();
-    app.elements['.notifyScheduledRefreshes'].checked = false;
-    const save = app.elements['.notificationSettingsSave'].click();
+    assert.equal(app.notificationSettings.length, 0);
+    assert.equal(app.writes.length, 1);
+    assert.equal(app.writes[0].config.NotifyScheduledRefreshes, false);
+    assert.equal(app.writes[0].config.Username, 'edited');
+});
+
+test('failed notification save keeps the choice; a failed full save adds recovery guidance', async () => {
+    const app = await notificationHarness(true);
+    app.formHandlers.submit({ preventDefault() {} });
     app.notificationSettings[0].reject(new Error('save failed'));
-    await save;
+    await settle();
     assert.equal(app.instance.config.NotifyScheduledRefreshes, true);
+    assert.equal(app.instance.notificationDirty, true);
     assert.equal(app.elements['.notifyScheduledRefreshes'].checked, false);
-    assert.match(app.elements['.notificationSaveStatus'].textContent, /not saved/i);
+    assert.match(app.elements['.scheduleSaveStatus'].textContent, /not saved/i);
+    app.formHandlers.input({ target: app.username });
     app.formHandlers.submit({ preventDefault() {} });
     await settle();
     app.writes[0].reject(new Error('save failed'));
     await settle();
     assert.match(app.elements['.status'].textContent, /Catalog Refresh.*server log.*Preserve TuneIn state files/i);
-});
-
-test('notification-only save clears its dirty state without inventing other edits', async () => {
-    const app = harness();
-    const visit = app.instance.onResume();
-    app.reads[0].resolve({ SchemaVersion: 1, ConfigurationCompleted: true, SettingsSaved: true,
-        NotifyScheduledRefreshes: true });
-    await visit;
-    await settle();
-    app.elements['.notifyScheduledRefreshes'].checked = false;
-    app.formHandlers.change({ target: app.elements['.notifyScheduledRefreshes'] });
-    assert.equal(app.instance.notificationDirty, true);
-    assert.equal(app.instance.setupDirty, false);
-    const save = app.elements['.notificationSettingsSave'].click();
-    app.notificationSettings[0].resolve({});
-    await save;
-    assert.equal(app.instance.notificationDirty, false);
-    assert.equal(app.instance.setupDirty, false);
 });
 
 test('diagnostic destination maps existing values, including invalid values without replacing them', async () => {

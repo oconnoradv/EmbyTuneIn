@@ -2,11 +2,7 @@
   "schemaVersion": 1,
   "locale": "de",
   "strings": {
-    "notifications.saveOnly": "Nur Benachrichtigungen speichern",
-    "notifications.saveOnlyHint": "Nur diese Benachrichtigungseinstellungen speichern; andere ?nderungen bleiben ungespeichert. Die Einstellungen werden gesperrt.",
-    "notifications.saveOnlyResult": "Benachrichtigungseinstellungen gespeichert und gesperrt.",
-    "notifications.saveOnlyFailed": "Nicht gespeichert. Sperre und Serverprotokoll pr?fen, Einstellungen neu laden und erneut versuchen.",
-    "settings.saveRecoveryHint": "Katalogaktualisierung und Serverprotokoll auf ausstehende Wiederherstellung pr?fen. TuneIn-Statusdateien erhalten; passende Sicherung wiederherstellen oder den Maintainer kontaktieren.",
+    "settings.saveRecoveryHint": "Prüfen Sie unter Katalogaktualisierung auf ausstehende Wiederherstellungen und sehen Sie im Serverprotokoll nach. Bewahren Sie die TuneIn-Statusdateien auf; stellen Sie eine passende Sicherung wieder her oder wenden Sie sich an den Betreuer, falls sich die Wiederherstellung nicht abschließen lässt.",
     "notifications.settings": "Benachrichtigungen",
     "notifications.hint": "Ereignisse und Empfänger unter Emby Einstellungen > Benachrichtigungen auswählen. Ohne konfiguriertes Ereignis werden keine Benachrichtigungen gesendet.",
     "notifications.scheduled": "Bei geplanten Aktualisierungen benachrichtigen",

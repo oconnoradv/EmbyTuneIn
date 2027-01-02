@@ -2,11 +2,7 @@
   "schemaVersion": 1,
   "locale": "es",
   "strings": {
-    "notifications.saveOnly": "Guardar solo notificaciones",
-    "notifications.saveOnlyHint": "Guarda solo estas preferencias; las dem?s ediciones no se guardan. Se bloquear?n los ajustes.",
-    "notifications.saveOnlyResult": "Preferencias de notificaci?n guardadas y bloqueadas.",
-    "notifications.saveOnlyFailed": "No se guardaron. Comprueba el bloqueo y el registro del servidor, recarga los ajustes e int?ntalo de nuevo.",
-    "settings.saveRecoveryHint": "Comprueba la recuperaci?n pendiente en Actualizaci?n del cat?logo y el registro del servidor. Conserva los archivos de estado TuneIn; restaura una copia compatible o contacta con el responsable.",
+    "settings.saveRecoveryHint": "Consulta en Actualización del catálogo si hay recuperaciones pendientes y revisa el registro del servidor. Conserva los archivos de estado de TuneIn; restaura una copia de seguridad compatible o contacta con el responsable si no se puede resolver la recuperación.",
     "notifications.settings": "Notificaciones",
     "notifications.hint": "Elige los eventos y destinatarios en Ajustes > Notificaciones de Emby. No se envían notificaciones hasta configurar un evento.",
     "notifications.scheduled": "Notificar actualizaciones programadas",

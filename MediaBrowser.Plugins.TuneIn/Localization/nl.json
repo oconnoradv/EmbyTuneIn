@@ -2,11 +2,7 @@
   "schemaVersion": 1,
   "locale": "nl",
   "strings": {
-    "notifications.saveOnly": "Alleen meldingen opslaan",
-    "notifications.saveOnlyHint": "Sla alleen deze meldingen op; andere wijzigingen blijven onopgeslagen. De instellingen worden vergrendeld.",
-    "notifications.saveOnlyResult": "Meldingsinstellingen opgeslagen en vergrendeld.",
-    "notifications.saveOnlyFailed": "Niet opgeslagen. Controleer de vergrendeling en het serverlogboek, laad de instellingen opnieuw en probeer opnieuw.",
-    "settings.saveRecoveryHint": "Controleer Catalogus vernieuwen op uitstaand herstel en bekijk het serverlogboek. Bewaar de TuneIn-statusbestanden; herstel een passende back-up of neem contact op met de beheerder.",
+    "settings.saveRecoveryHint": "Controleer bij Catalogus vernieuwen of er nog herstel openstaat en bekijk het serverlogboek. Bewaar de TuneIn-statusbestanden; zet een passende back-up terug of neem contact op met de beheerder van de plug-in als het herstel niet kan worden afgerond.",
     "notifications.settings": "Meldingen",
     "notifications.hint": "Kies gebeurtenissen en ontvangers in Emby via Instellingen > Meldingen. Zonder geconfigureerde gebeurtenis worden geen meldingen verstuurd.",
     "notifications.scheduled": "Melden bij geplande vernieuwingen",
