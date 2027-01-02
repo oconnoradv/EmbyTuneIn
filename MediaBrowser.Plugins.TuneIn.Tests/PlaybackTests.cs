@@ -275,14 +275,31 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         public async Task SharedCooldownPrioritizesTwoPlaybackStartsThenLetsCatalogueProgress()
         {
             long ticks = DateTime.UtcNow.Ticks;
+            var clockGate = new object();
+            var observedTicks = new AsyncLocal<long>();
             var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var starts = new List<string>();
-            var pacer = new TuneInRequestPacer(() => new DateTime(Interlocked.Read(ref ticks)), async (wait, token) =>
+            var pacer = new TuneInRequestPacer(() =>
             {
-                var wasBlocked = !release.Task.IsCompleted;
-                await release.Task.WaitAsync(token);
-                if (!wasBlocked) Interlocked.Add(ref ticks, wait.Ticks);
+                observedTicks.Value = Interlocked.Read(ref ticks);
+                return new DateTime(observedTicks.Value);
+            }, (wait, token) =>
+            {
+                lock (clockGate)
+                    return observedTicks.Value + wait.Ticks <= Interlocked.Read(ref ticks)
+                        ? Task.CompletedTask : release.Task.WaitAsync(token);
             });
+            void Advance(TimeSpan amount)
+            {
+                TaskCompletionSource<bool> previous;
+                lock (clockGate)
+                {
+                    Interlocked.Add(ref ticks, amount.Ticks);
+                    previous = release;
+                    release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                }
+                previous.TrySetResult(true);
+            }
             using (await pacer.SendAsync(() => Task.FromResult(new HttpResponseInfo
             {
                 StatusCode = HttpStatusCode.ServiceUnavailable,
@@ -304,11 +321,38 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
             cancel.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.Empty(starts);
-            Interlocked.Add(ref ticks, TimeSpan.FromSeconds(75).Ticks);
-            release.SetResult(true);
+            Advance(TimeSpan.FromSeconds(75));
+            await one.WaitAsync(TimeSpan.FromSeconds(5));
+            Advance(TimeSpan.FromSeconds(1));
+            await two.WaitAsync(TimeSpan.FromSeconds(5));
+            Advance(TimeSpan.FromSeconds(1));
+            await catalog.WaitAsync(TimeSpan.FromSeconds(5));
+            Advance(TimeSpan.FromSeconds(1));
             foreach (var response in await Task.WhenAll(catalog, one, two, three).WaitAsync(TimeSpan.FromSeconds(5)))
                 response.Dispose();
             Assert.Equal(new[] { "one", "two", "catalogue", "three" }, starts);
+        }
+
+        [Fact]
+        public async Task CatalogueCanStartWhilePlaybackIsInFlightAndAnotherPlaybackWaits()
+        {
+            long ticks = DateTime.UtcNow.Ticks;
+            var held = new TaskCompletionSource<HttpResponseInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var pacer = new TuneInRequestPacer(() => new DateTime(Interlocked.Add(ref ticks, TimeSpan.TicksPerSecond)));
+            var first = pacer.SendAsync(() => held.Task, 1, CancellationToken.None);
+            var secondStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var second = pacer.SendAsync(() =>
+            {
+                secondStarted.TrySetResult(true);
+                return Task.FromResult(Text(""));
+            }, 1, CancellationToken.None);
+            using (await pacer.SendAsync(() => Task.FromResult(Text("")), 1, CancellationToken.None, catalogueRequest: true)
+                .WaitAsync(TimeSpan.FromSeconds(5))) { }
+            Assert.False(secondStarted.Task.IsCompleted);
+            held.SetResult(Text(""));
+            using (await first.WaitAsync(TimeSpan.FromSeconds(5))) { }
+            using (await second.WaitAsync(TimeSpan.FromSeconds(5))) { }
+            Assert.True(secondStarted.Task.IsCompletedSuccessfully);
         }
 
         [Fact]
