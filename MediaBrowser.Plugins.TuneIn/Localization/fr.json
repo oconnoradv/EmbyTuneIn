@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "Utilisez le bouton d’actualisation correspondant pour l’un de ces périmètres interrompus : {categories}. Démarrez-en un avant une autre catégorie.",
     "recovery.unassociatedReview": "Certaines données de récupération ne sont pas associées de façon sûre et peuvent être en conflit. Conservez les fichiers d’état et contactez le responsable pour examen.",
+    "recovery.allBeforeReconcile": "Pour réconcilier {category}, lancez l’actualisation ou la reprise de toutes les catégories activées. Les autres catégories activées sont également actualisées et cela peut prendre longtemps.",
     "recovery.scheduleReview": "Les actualisations planifiées attendent la récupération.",
     "recovery.scheduleDetails": "Consultez les informations de récupération sous Actualisation des catégories avant de choisir une action.",
     "recovery.statusStale": "L’état actuel de l’actualisation est indisponible. Attendez sa mise à jour avant de choisir une action de récupération.",

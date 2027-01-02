@@ -64,6 +64,7 @@ namespace MediaBrowser.Plugins.TuneIn
         public bool IdentityStateUnavailable { get; set; }
         public bool ScheduleWaitingForRecovery { get; set; }
         public string[] DiscoveryResumeScopes { get; set; }
+        public bool RecoveryRequiresAllFirst { get; set; }
         public string RecoveryCategory { get; set; }
         public string RecoveryId { get; set; }
         public bool RecoveryChoiceRequired { get; set; }
@@ -190,6 +191,7 @@ namespace MediaBrowser.Plugins.TuneIn
         private TuneInRefreshStatus status = new TuneInRefreshStatus();
         private TuneInRefreshStatus lastStatus = new TuneInRefreshStatus();
         private string[] discoveryResumeScopes = Array.Empty<string>();
+        private bool recoveryRequiresAllFirst;
         private ConfigurationSnapshot statusConfiguration;
         private TuneInRefreshTimings activeTimings;
         private TuneInRefreshFailureLog failureLog;
@@ -384,6 +386,7 @@ namespace MediaBrowser.Plugins.TuneIn
                 copy.IdentityStateUnavailable = directory.IdentityStateUnavailable;
                 copy.ScheduleWaitingForRecovery = scheduleWaitingForRecovery;
                 copy.DiscoveryResumeScopes = discoveryResumeScopes.ToArray();
+                copy.RecoveryRequiresAllFirst = recoveryRequiresAllFirst;
                 copy.RecoveryCategory = copy.Busy ? null : (snapshot.Enabled(dirtyCategory) ? dirtyCategory : null) ??
                     (copy.State == "Error" && snapshot.Enabled(activeRequest ?? copy.Category) ? activeRequest ?? copy.Category : null);
                 copy.RecoveryId = copy.RecoveryCategory == null ? null : recoveryId;
@@ -829,6 +832,23 @@ namespace MediaBrowser.Plugins.TuneIn
         {
             var other = checkpoint?.UnassociatedLegacyRecovery;
             var records = new[] { recovery, other }.Where(item => item != null).ToArray();
+            recoveryRequiresAllFirst = checkpoint != null && snapshot.Ready
+                && checkpoint.ConfigurationKey == snapshot.Key && !checkpoint.ConfigurationChangePending
+                && HasCompleteBaseline(checkpoint) && checkpoint.DirtyCategory != null
+                && snapshot.Enabled(checkpoint.DirtyCategory) && checkpoint.DirtyImportWasScoped
+                && checkpoint.RecoveryDebts.Count > 0
+                && checkpoint.RecoveryDebts.All(debt => debt.Category == checkpoint.DirtyCategory
+                    && debt.ImportWasScoped && debt.DiscoveryPreview && debt.Recovery != null && debt.PreviousRecovery == null
+                    && debt.Recovery.ConfigurationKey == snapshot.Key && debt.Recovery.DebtId == debt.Id
+                    && debt.Recovery.PhasePresent && debt.Recovery.Phase == "discovery"
+                    && debt.Recovery.RequestedCategory == debt.Category
+                    && debt.AffectedCategories.Count == 1 && debt.AffectedCategories[0] == debt.Category)
+                && other != null && other.RequestedCategory == null && other.ConfigurationKey == snapshot.Key
+                && other.Retries < InterruptionRetryLimit && HoldsNoImportState(other)
+                && recovery != null && recovery.RequestedCategory != null
+                && recovery.RequestedCategory != checkpoint.DirtyCategory && snapshot.Enabled(recovery.RequestedCategory)
+                && recovery.ConfigurationKey == snapshot.Key && recovery.Retries < InterruptionRetryLimit
+                && HoldsNoImportState(recovery) && !SameRecovery(other, recovery);
             discoveryResumeScopes = records.Length > 0 && checkpoint != null
                 && snapshot.Ready && checkpoint.ConfigurationKey == snapshot.Key
                 && !checkpoint.ConfigurationChangePending && checkpoint.DirtyCategory == null
@@ -1677,6 +1697,7 @@ namespace MediaBrowser.Plugins.TuneIn
             recoveryDebts.Clear();
             hasUnassociatedRecovery = false;
             discoveryResumeScopes = Array.Empty<string>();
+            recoveryRequiresAllFirst = false;
             recoveryConfigurationMismatch = false;
             configurationChangeInterrupted = false;
             categoryStateKey = snapshot.Key;

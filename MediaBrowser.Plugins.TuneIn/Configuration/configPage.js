@@ -2588,7 +2588,7 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             playbackWarning.hidden = !blocked;
         }
         renderArtworkPacks(instance, status);
-        var refreshRequired = status.ScheduleWaitingForRecovery || status.Activity === 'Waiting for refresh state' ||
+        var refreshRequired = status.ScheduleWaitingForRecovery || status.RecoveryRequiresAllFirst || status.Activity === 'Waiting for refresh state' ||
             status.HasCompleteBaseline === false || !!status.RecoveryCategory || !!status.DirtyCategory ||
             status.State === 'NeverRun' && status.HasRefreshBeenStarted === false && !status.StartedUtc;
         if (instance.refreshDefaultPending) {
@@ -2913,6 +2913,11 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
         if (stale) {
             waitingText = localizedText('recovery.statusStale',
                 'Current refresh status is unavailable. Wait for it to update before choosing a recovery action.');
+        } else if (status.RecoveryRequiresAllFirst && !status.Busy && !status.HasUnassociatedRecovery
+            && !status.RecoveryConfigurationMismatch && !status.IdentityStateUnavailable && !status.ConfigurationChangeInterrupted) {
+            waitingText = localizedText('recovery.allBeforeReconcile',
+                'To reconcile {category}, start Refresh all enabled categories (or Resume all categories). This also refreshes every other enabled category and may take a long time.',
+                { category: refreshName(status, status.DirtyCategory) });
         } else if (status.ScheduleWaitingForRecovery && !status.Busy) {
             waitingText = localizedText('recovery.scheduleReview', 'Scheduled refreshes are waiting for recovery.');
             if (discoveryScopes.length && !status.HasUnassociatedRecovery && !status.RecoveryConfigurationMismatch &&
@@ -3397,7 +3402,8 @@ define(['baseView', 'loading', 'jQuery', 'emby-input', 'emby-button', 'emby-chec
             || !!instance.refreshComparisonAttempted;
         instance.refreshCategoryRows.forEach(function (row, category) {
             row.control.disabled = blocked(category) || !!(status && status.HasCompleteBaseline === false
-                && (status.Categories || []).length > 1);
+                && (status.Categories || []).length > 1) || !!(status && status.RecoveryRequiresAllFirst
+                    && !status.Busy && status.DirtyCategory === category);
             row.fresh.disabled = cannotStart || !status || status.Busy;
         });
         var cannotClean = !available || !!instance.refreshBusy || !!instance.refreshAction || !!instance.saving ||

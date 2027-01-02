@@ -4419,12 +4419,14 @@ test('scheduled recovery guidance identifies verified discovery scopes and does 
 
 test('waiting notice withholds cached or unsafe recovery choices', async () => {
     for (const [extra, expected] of [
-        [{ Activity: 'Waiting for refresh state', Busy: true }, /current refresh status is unavailable/i],
+        [{ Activity: 'Waiting for refresh state', Busy: true, RecoveryRequiresAllFirst: true, DirtyCategory: 'music' },
+            /current refresh status is unavailable/i],
         [{ RecoveryDebts: [{ Category: 'music', ImportWasScoped: true, CategoryEnabled: true }] },
             /review the recovery information under Category Refresh/i],
         [{ HasUnassociatedRecovery: true }, /preserve the state files and contact the maintainer/i],
         [{ RecoveryConfigurationMismatch: true }, /different saved configuration/i],
-        [{ IdentityStateUnavailable: true }, /cannot read its refresh state/i]
+        [{ IdentityStateUnavailable: true, RecoveryRequiresAllFirst: true, DirtyCategory: 'music' },
+            /cannot read its refresh state/i]
     ]) {
         const app = harness(true);
         const visit = app.instance.onResume();
@@ -4476,6 +4478,28 @@ test('verified waiting scope uses the existing category refresh action', async (
     assert.equal(app.refresh[1].options.url.route, 'TuneIn/Refresh/Start');
     assert.equal(app.refresh[1].options.url.params.Category, 'music');
     app.refresh[1].resolve({ State: 'Running', Busy: true, Category: 'music', Categories: [] });
+    await action;
+    app.instance.onPause();
+});
+
+test('all-first recovery explains the full run and disables the rejected reconciliation action', async () => {
+    const app = harness(true);
+    const visit = app.instance.onResume();
+    app.reads[0].resolve({});
+    app.refresh[0].resolve({ State: 'NeverRun', Busy: false, ScheduleWaitingForRecovery: true,
+        RecoveryRequiresAllFirst: true, DirtyCategory: 'music', HasCompleteBaseline: true,
+        RecoveryDebts: [{ Category: 'music', Name: 'Music', ImportWasScoped: true, CategoryEnabled: true }],
+        Categories: [{ Category: 'music', Name: 'Music', State: 'Imported' }] });
+    await visit;
+    await settle();
+    const notice = app.elements['.refreshRecoveryNotice'];
+    assert.match(notice.textContent, /reconcile Music.*Refresh all enabled categories.*every other enabled category.*long time/i);
+    assert.equal(app.instance.refreshCategoryRows.get('music').control.disabled, true);
+    assert.equal(app.elements['.refreshStart'].disabled, false);
+    const action = app.elements['.refreshStart'].click();
+    assert.equal(app.refresh[1].options.url.route, 'TuneIn/Refresh/Start');
+    assert.equal(app.refresh[1].options.url.params, undefined);
+    app.refresh[1].resolve({ State: 'Running', Busy: true, Categories: [] });
     await action;
     app.instance.onPause();
 });

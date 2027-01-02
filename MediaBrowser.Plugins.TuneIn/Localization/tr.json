@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "Kesintiye uğrayan şu kapsamlardan biri için ilgili yenileme düğmesini kullanın: {categories}. Başka bir kategoriden önce birini başlatın.",
     "recovery.unassociatedReview": "Bazı kurtarma bilgileri güvenli şekilde ilişkilendirilmemiştir ve çakışabilir. Durum dosyalarını koruyun ve inceleme için bakım sorumlusuna başvurun.",
+    "recovery.allBeforeReconcile": "{category} için uzlaştırma yapmak üzere etkin tüm kategorilerin yenilenmesini veya sürdürülmesini başlatın. Diğer tüm etkin kategoriler de yenilenir ve bu uzun sürebilir.",
     "recovery.scheduleReview": "Zamanlanmış yenilemeler kurtarmayı bekliyor.",
     "recovery.scheduleDetails": "Bir işlem seçmeden önce Kategori Yenileme bölümündeki kurtarma bilgilerini inceleyin.",
     "recovery.statusStale": "Geçerli yenileme durumu kullanılamıyor. Bir kurtarma işlemi seçmeden önce durumun güncellenmesini bekleyin.",

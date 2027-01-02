@@ -507,6 +507,13 @@ Translations of the new guidance are AI drafts and have not been human-reviewed.
   recovery information is unassociated or conflicting, preserve the state
   files and consult the maintainer instead of guessing a refresh to run. The new
   guidance is AI-translated and has not been human-reviewed.
+- If an interrupted scoped preview import is blocked by two verified
+  discovery-only recovery records, the dashboard may direct you to start
+  **Refresh all enabled categories** (or **Resume all categories**) instead
+  of the affected category's Reconcile button. This processes the affected
+  category and all other enabled categories; it may be a lengthy run.
+  Import recovery debts remain until their reconciliation conditions
+  are met. Incomplete or conflicting records are not treated as safe.
 - After replacing a plugin build without changing its version, Emby may serve
   a cached older dashboard even though the plugin reports the new build.
   Reload the dashboard bypassing the browser cache; if it still shows old

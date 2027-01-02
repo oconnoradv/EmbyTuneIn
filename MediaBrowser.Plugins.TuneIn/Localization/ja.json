@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "中断された次の範囲のいずれかに対応する更新ボタンを使ってください: {categories}。別のカテゴリーの前に1件を開始してください。",
     "recovery.unassociatedReview": "一部の復旧情報は安全に関連付けられておらず、競合している可能性があります。状態ファイルを保持し、管理者に確認を依頼してください。",
+    "recovery.allBeforeReconcile": "{category}を照合するには、有効なすべてのカテゴリーの更新または再開を開始してください。他の有効なカテゴリーも更新されるため、長時間かかる場合があります。",
     "recovery.scheduleReview": "予定された更新は復旧を待っています。",
     "recovery.scheduleDetails": "操作を選ぶ前に、カテゴリー更新の復旧情報を確認してください。",
     "recovery.statusStale": "現在の更新状態を取得できません。復旧操作を選ぶ前に状態が更新されるまでお待ちください。",

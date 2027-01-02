@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "Usa il pulsante di aggiornamento corrispondente per uno di questi ambiti interrotti: {categories}. Avviane uno prima di un’altra categoria.",
     "recovery.unassociatedReview": "Alcuni dati di ripristino non sono associati in modo sicuro e potrebbero essere in conflitto. Conserva i file di stato e contatta il manutentore per una verifica.",
+    "recovery.allBeforeReconcile": "Per riconciliare {category}, avvia l’aggiornamento o la ripresa di tutte le categorie abilitate. Verranno aggiornate anche tutte le altre categorie abilitate e potrebbe volerci molto tempo.",
     "recovery.scheduleReview": "Gli aggiornamenti pianificati attendono il ripristino.",
     "recovery.scheduleDetails": "Prima di scegliere un'azione, controlla le informazioni di ripristino in Aggiornamento categoria.",
     "recovery.statusStale": "Lo stato attuale dell'aggiornamento non è disponibile. Attendi che si aggiorni prima di scegliere un'azione di ripristino.",

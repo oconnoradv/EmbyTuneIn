@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "Use o botão de atualização correspondente para um destes âmbitos interrompidos: {categories}. Inicie um antes de outra categoria.",
     "recovery.unassociatedReview": "Algumas informações de recuperação não estão associadas em segurança e podem entrar em conflito. Preserve os ficheiros de estado e contacte o responsável para revisão.",
+    "recovery.allBeforeReconcile": "Para reconciliar {category}, inicie a atualização ou retoma de todas as categorias ativadas. As restantes categorias ativadas também são atualizadas e o processo pode demorar.",
     "recovery.scheduleReview": "As atualizações agendadas aguardam a recuperação.",
     "recovery.scheduleDetails": "Consulte as informações de recuperação em Atualização de categoria antes de escolher uma ação.",
     "recovery.statusStale": "O estado atual da atualização não está disponível. Aguarde pela atualização do estado antes de escolher uma ação de recuperação.",

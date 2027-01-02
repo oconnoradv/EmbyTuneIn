@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "请使用对应的刷新按钮处理以下某个中断范围：{categories}。开始其他类别前，请先启动其中一项。",
     "recovery.unassociatedReview": "部分恢复信息未安全关联，可能存在冲突。请保留状态文件并联系维护人员进行检查。",
+    "recovery.allBeforeReconcile": "要协调{category}，请启动刷新或继续所有已启用类别。这也会刷新所有其他已启用类别，可能需要很长时间。",
     "recovery.scheduleReview": "计划刷新正在等待恢复。",
     "recovery.scheduleDetails": "选择操作前，请查看“类别刷新”下的恢复信息。",
     "recovery.statusStale": "当前刷新状态不可用。请选择恢复操作前等待状态更新。",

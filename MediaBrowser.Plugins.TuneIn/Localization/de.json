@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "Verwenden Sie die passende Aktualisierungsschaltfläche für einen dieser unterbrochenen Bereiche: {categories}. Starten Sie einen davon vor einer anderen Kategorie.",
     "recovery.unassociatedReview": "Einige Wiederherstellungsdaten sind nicht sicher zugeordnet und können in Konflikt stehen. Bewahren Sie die Statusdateien auf und wenden Sie sich zur Prüfung an den Betreuer.",
+    "recovery.allBeforeReconcile": "Starten Sie zum Abgleichen von {category} die Aktualisierung bzw. Fortsetzung aller aktivierten Kategorien. Dabei werden auch alle anderen aktivierten Kategorien aktualisiert; dies kann lange dauern.",
     "recovery.scheduleReview": "Geplante Aktualisierungen warten auf die Wiederherstellung.",
     "recovery.scheduleDetails": "Prüfen Sie vor einer Aktion die Wiederherstellungsinformationen unter Kategorieaktualisierung.",
     "recovery.statusStale": "Der aktuelle Aktualisierungsstatus ist nicht verfügbar. Warten Sie auf eine Aktualisierung, bevor Sie eine Wiederherstellungsaktion wählen.",

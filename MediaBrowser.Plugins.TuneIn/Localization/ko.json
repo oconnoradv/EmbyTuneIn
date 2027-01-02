@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "중단된 다음 범위 중 하나에 해당하는 새로 고침 버튼을 사용하세요: {categories}. 다른 카테고리보다 먼저 하나를 시작하세요.",
     "recovery.unassociatedReview": "일부 복구 정보가 안전하게 연결되지 않았으며 충돌할 수 있습니다. 상태 파일을 보존하고 관리자에게 검토를 요청하세요.",
+    "recovery.allBeforeReconcile": "{category}을(를) 조정하려면 활성화된 모든 카테고리 새로 고침 또는 재개를 시작하세요. 다른 모든 활성 카테고리도 새로 고치므로 시간이 오래 걸릴 수 있습니다.",
     "recovery.scheduleReview": "예약된 새로 고침이 복구를 기다리고 있습니다.",
     "recovery.scheduleDetails": "작업을 선택하기 전에 카테고리 새로 고침의 복구 정보를 확인하세요.",
     "recovery.statusStale": "현재 새로 고침 상태를 사용할 수 없습니다. 복구 작업을 선택하기 전에 상태가 업데이트될 때까지 기다리세요.",

@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "Usa el botón de actualización correspondiente para uno de estos ámbitos interrumpidos: {categories}. Inicia uno antes de otra categoría.",
     "recovery.unassociatedReview": "Algunos datos de recuperación no están asociados de forma segura y pueden entrar en conflicto. Conserva los archivos de estado y contacta con el mantenedor para revisarlos.",
+    "recovery.allBeforeReconcile": "Para reconciliar {category}, inicia la actualización o reanudación de todas las categorías habilitadas. También se actualizan las demás categorías habilitadas y puede tardar mucho.",
     "recovery.scheduleReview": "Las actualizaciones programadas esperan la recuperación.",
     "recovery.scheduleDetails": "Revisa la información de recuperación en Actualización de categoría antes de elegir una acción.",
     "recovery.statusStale": "El estado actual de actualización no está disponible. Espera a que se actualice antes de elegir una acción de recuperación.",

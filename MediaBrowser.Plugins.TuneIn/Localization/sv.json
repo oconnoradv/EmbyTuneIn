@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "Använd motsvarande uppdateringsknapp för ett av dessa avbrutna områden: {categories}. Starta ett innan en annan kategori.",
     "recovery.unassociatedReview": "Viss återställningsinformation är inte säkert kopplad och kan stå i konflikt. Bevara statusfilerna och kontakta ansvarig för granskning.",
+    "recovery.allBeforeReconcile": "För att stämma av {category}, starta uppdatering eller återupptagning av alla aktiverade kategorier. Även alla andra aktiverade kategorier uppdateras och det kan ta lång tid.",
     "recovery.scheduleReview": "Schemalagda uppdateringar väntar på återställning.",
     "recovery.scheduleDetails": "Granska återställningsinformationen under kategoriuppdatering innan du väljer en åtgärd.",
     "recovery.statusStale": "Aktuell uppdateringsstatus är inte tillgänglig. Vänta tills den uppdateras innan du väljer en återställningsåtgärd.",

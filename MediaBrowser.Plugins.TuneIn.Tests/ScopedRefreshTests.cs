@@ -2747,6 +2747,132 @@ namespace MediaBrowser.Plugins.TuneIn.Tests
         }
 
         [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task DiscoveryPrerequisiteCanRunBeforeScopedPreviewDebtReconciliation(bool failImport)
+        {
+            using var fixture = new ExperimentalImportFixture(includeMusic: true);
+            using (var baseline = fixture.Create(allowScoped: true))
+            {
+                baseline.Start();
+                await WaitUntilIdle(baseline);
+                Assert.Equal("Completed", baseline.Status().State);
+            }
+            var checkpoint = fixture.Store.Read();
+            checkpoint.UnassociatedLegacyRecovery = new TuneInRefreshRecovery
+            {
+                ConfigurationKey = checkpoint.ConfigurationKey, Phase = "discovery", Revision = 1,
+                DiscoveryImports = new[] { "talk", "sports", "music" }
+                    .Select(category => new TuneInDiscoveryImportPacing { Category = category }).ToList()
+            };
+            foreach (var revision in new[] { 4, 2 })
+            {
+                var id = Guid.NewGuid().ToString("N");
+                checkpoint.RecoveryDebts.Add(new TuneInRefreshDebt
+                {
+                    Id = id, Category = "music", ImportWasScoped = true, DiscoveryPreview = true,
+                    AffectedCategories = new List<string> { "music" },
+                    Recovery = new TuneInRefreshRecovery
+                    {
+                        ConfigurationKey = checkpoint.ConfigurationKey, RequestedCategory = "music",
+                        DebtId = id, Revision = revision, Retries = 1, Phase = "discovery",
+                        DiscoveryImports = new List<TuneInDiscoveryImportPacing>
+                        {
+                            new TuneInDiscoveryImportPacing { Category = "music", Passes = 2, Entries = 602 }
+                        }
+                    }
+                });
+            }
+            checkpoint.DirtyCategory = "music";
+            checkpoint.DirtyImportWasScoped = true;
+            checkpoint.DirtyDiscoveryPreview = true;
+            fixture.Store.Write(checkpoint);
+            fixture.Store.WriteRecovery(new TuneInRefreshRecovery
+                { ConfigurationKey = checkpoint.ConfigurationKey, RequestedCategory = "sports", Phase = "discovery", Revision = 1 });
+            using var refresh = fixture.Create(allowScoped: true);
+            var status = refresh.Status();
+            Assert.Equal(2, status.RecoveryDebts.Length);
+            Assert.True(status.RecoveryRequiresAllFirst);
+            Assert.Contains("Resume the saved", Assert.Throws<InvalidOperationException>(() => refresh.Start("music")).Message);
+            var originalDebts = checkpoint.RecoveryDebts.Select(debt => debt.Id).ToArray();
+            if (failImport)
+                fixture.Manager.BeforeImport = (_, _) => Task.FromException(new InvalidOperationException("Import failed"));
+            refresh.Start();
+            await WaitUntilIdle(refresh);
+            checkpoint = fixture.Store.Read();
+            Assert.Equal("sports", checkpoint.UnassociatedLegacyRecovery?.RequestedCategory);
+            if (failImport)
+            {
+                Assert.Equal("Error", refresh.Status().State);
+                Assert.All(originalDebts, id => Assert.Contains(checkpoint.RecoveryDebts, debt => debt.Id == id));
+            }
+            else
+            {
+                Assert.Equal("Completed", refresh.Status().State);
+                Assert.Empty(checkpoint.RecoveryDebts);
+                Assert.False(refresh.Status().RecoveryRequiresAllFirst);
+            }
+        }
+
+        [Theory]
+        [InlineData("sidecar-import")]
+        [InlineData("sidecar-pacing")]
+        [InlineData("sidecar-mismatch")]
+        [InlineData("sidecar-retries")]
+        [InlineData("set-aside-import")]
+        [InlineData("debt-import")]
+        [InlineData("debt-unscoped")]
+        [InlineData("missing-baseline")]
+        public async Task AllFirstGuidanceRequiresVerifiedDiscoveryOnlyState(string variant)
+        {
+            using var fixture = new ExperimentalImportFixture(includeMusic: true);
+            using (var baseline = fixture.Create(allowScoped: true))
+            {
+                baseline.Start();
+                await WaitUntilIdle(baseline);
+                Assert.Equal("Completed", baseline.Status().State);
+            }
+            var checkpoint = fixture.Store.Read();
+            checkpoint.UnassociatedLegacyRecovery = new TuneInRefreshRecovery
+                { ConfigurationKey = checkpoint.ConfigurationKey, Phase = "discovery", Revision = 1 };
+            var id = Guid.NewGuid().ToString("N");
+            var debt = new TuneInRefreshDebt
+            {
+                Id = id, Category = "music", ImportWasScoped = true, DiscoveryPreview = true,
+                AffectedCategories = new List<string> { "music" },
+                Recovery = new TuneInRefreshRecovery
+                {
+                    ConfigurationKey = checkpoint.ConfigurationKey, RequestedCategory = "music",
+                    DebtId = id, Phase = "discovery", Revision = 1
+                }
+            };
+            checkpoint.RecoveryDebts.Add(debt);
+            checkpoint.DirtyCategory = "music";
+            checkpoint.DirtyImportWasScoped = true;
+            checkpoint.DirtyDiscoveryPreview = true;
+            var sidecar = new TuneInRefreshRecovery
+                { ConfigurationKey = checkpoint.ConfigurationKey, RequestedCategory = "sports", Phase = "discovery", Revision = 1 };
+            switch (variant)
+            {
+                case "sidecar-import": sidecar.Phase = "import"; break;
+                case "sidecar-pacing": sidecar.DiscoveryImports.Add(new TuneInDiscoveryImportPacing { Category = "sports", Passes = 1 }); break;
+                case "sidecar-mismatch": sidecar.ConfigurationKey = new string('0', 64); break;
+                case "sidecar-retries": sidecar.Retries = 3; break;
+                case "set-aside-import": checkpoint.UnassociatedLegacyRecovery.Phase = "import"; break;
+                case "debt-import": debt.Recovery.Phase = "import"; break;
+                case "debt-unscoped":
+                    debt.ImportWasScoped = false; debt.DiscoveryPreview = false;
+                    checkpoint.DirtyImportWasScoped = false; checkpoint.DirtyDiscoveryPreview = false;
+                    break;
+                case "missing-baseline": checkpoint.CompleteBaseline = false; break;
+            }
+            fixture.Store.Write(checkpoint);
+            fixture.Store.WriteRecovery(sidecar);
+            using var refresh = fixture.Create(allowScoped: true);
+            Assert.False(refresh.Status().RecoveryRequiresAllFirst);
+        }
+
+        [Theory]
         [InlineData("Passes")]
         [InlineData("Entries")]
         [InlineData("Phase")]

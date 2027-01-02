@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "Gebruik de bijbehorende vernieuwingsknop voor een van deze onderbroken bereiken: {categories}. Start er één vóór een andere categorie.",
     "recovery.unassociatedReview": "Sommige herstelgegevens zijn niet veilig gekoppeld en kunnen conflicteren. Bewaar de statusbestanden en neem contact op met de beheerder voor controle.",
+    "recovery.allBeforeReconcile": "Start voor het afstemmen van {category} de vernieuwing of hervatting van alle ingeschakelde categorieën. Ook alle andere ingeschakelde categorieën worden vernieuwd; dit kan lang duren.",
     "recovery.scheduleReview": "Geplande vernieuwingen wachten op herstel.",
     "recovery.scheduleDetails": "Bekijk de herstelinformatie onder Categorie vernieuwen voordat u een actie kiest.",
     "recovery.statusStale": "De huidige vernieuwingsstatus is niet beschikbaar. Wacht tot deze is bijgewerkt voordat u een herstelactie kiest.",

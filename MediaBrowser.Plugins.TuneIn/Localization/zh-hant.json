@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "請使用對應的重新整理按鈕處理以下某個中斷範圍：{categories}。開始其他類別前，請先啟動其中一項。",
     "recovery.unassociatedReview": "部分復原資訊未安全關聯，可能發生衝突。請保留狀態檔案並聯絡維護者檢查。",
+    "recovery.allBeforeReconcile": "若要協調{category}，請開始重新整理或繼續所有已啟用類別。這也會重新整理所有其他已啟用類別，可能需要很長時間。",
     "recovery.scheduleReview": "排程重新整理正在等待復原。",
     "recovery.scheduleDetails": "選擇動作前，請查看「類別重新整理」下的復原資訊。",
     "recovery.statusStale": "目前重新整理狀態無法使用。請先等待狀態更新，再選擇復原動作。",

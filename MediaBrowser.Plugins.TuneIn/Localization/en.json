@@ -4,6 +4,7 @@
   "strings": {
     "recovery.discoveryChoices": "Use the matching refresh button for one of these interrupted scopes: {categories}. Start one before another category.",
     "recovery.unassociatedReview": "Some recovery information is not safely associated and may conflict. Preserve the state files and contact the maintainer for review.",
+    "recovery.allBeforeReconcile": "To reconcile {category}, start Refresh all enabled categories (or Resume all categories). This also refreshes every other enabled category and may take a long time.",
     "recovery.scheduleReview": "Scheduled refreshes are waiting for recovery.",
     "recovery.scheduleDetails": "Review the recovery information under Category Refresh before choosing an action.",
     "recovery.statusStale": "Current refresh status is unavailable. Wait for it to update before choosing a recovery action.",
